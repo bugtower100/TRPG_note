@@ -11,7 +11,9 @@ import {
   parseCustomThemeFile,
 } from '../features/themes/themeService';
 import { useDirectContentEditPreference } from '../hooks/useDirectContentEditPreference';
+import RuleLibrarySettings from '../features/rule-library/RuleLibrarySettings';
 import { useSearchParams } from 'react-router-dom';
+import { useGuide } from '../components/common/InteractiveGuide';
 
 const ImportAssistant = lazy(() => import('./ImportAssistant'));
 const PrepPackageManager = lazy(() => import('../features/prep-packages/components/PrepPackageManager'));
@@ -24,6 +26,7 @@ const sectionFallback = (
 );
 
 const Settings: React.FC = () => {
+  const { openUpdates } = useGuide();
   const [searchParams] = useSearchParams();
   const { currentCampaignId, user } = useCampaignSession();
   const {
@@ -61,10 +64,10 @@ const Settings: React.FC = () => {
     }
   };
 
-  const handleExportCurrentBackup = async (includeAssets: boolean) => {
+  const handleExportCurrentBackup = async (includeAssets: boolean, documentIds: string[]) => {
     if (!currentCampaignId) return;
     try {
-      await backupService.exportCampaign(currentCampaignId, user, includeAssets);
+      await backupService.exportCampaign(currentCampaignId, user, includeAssets, documentIds);
     } catch (error) {
       window.alert(error instanceof Error ? error.message : '单模组备份导出失败');
     }
@@ -216,8 +219,13 @@ const Settings: React.FC = () => {
         </label>
       </section>
 
+      {activeSection === 'general' && <RuleLibrarySettings campaignId={currentCampaignId} />}
+
       <section hidden={activeSection !== 'updates'} className="settings-section">
-        <h3 className="font-semibold mb-3">关于应用</h3>
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h3 className="font-semibold">关于应用</h3>
+          <button type="button" className="text-sm text-primary hover:underline" onClick={openUpdates}>本次更新与手册</button>
+        </div>
         <Suspense fallback={sectionFallback}>
           <ReleaseUpdatePanel compact className="settings-update-panel" />
         </Suspense>
@@ -261,10 +269,10 @@ const Settings: React.FC = () => {
       <BackupExportDialog
         open={exportDialogOpen}
         title="选择当前模组备份方式"
-        description="完整备份会把这个模组引用到的图片资源一起打包，轻量备份只保留文字与结构数据。"
-        onSelect={(includeAssets) => {
+        campaignId={currentCampaignId}
+        onSelect={(includeAssets, documentIds) => {
           setExportDialogOpen(false);
-          void handleExportCurrentBackup(includeAssets);
+          void handleExportCurrentBackup(includeAssets, documentIds);
         }}
         onCancel={() => setExportDialogOpen(false)}
       />

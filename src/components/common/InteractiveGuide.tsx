@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { ACTIONS, EVENTS, EventData, Joyride, STATUS, Step } from 'react-joyride';
 import { HelpCircle } from 'lucide-react';
+import UpdateGuideDialog, { needsUpdateGuide } from '../../features/help/UpdateGuideDialog';
 
 export type GuideId =
   | 'landing'
@@ -15,6 +16,8 @@ export type GuideId =
   | 'session-tasks';
 
 interface GuideContextValue {
+  updatesOpen: boolean;
+  openUpdates: () => void;
   currentGuideId: GuideId | null;
   isGuideRunning: boolean;
   startGuide: (guideId: GuideId, onFinish?: () => void) => void;
@@ -36,6 +39,12 @@ const GUIDE_STEPS: Record<GuideId, Step[]> = {
     },
   ],
   landing: [
+    {
+      target: '[data-tour="landing-updates"]',
+      skipBeacon: true,
+      placement: 'bottom',
+      content: '点“本次更新与手册”可以重看新功能，选择一项直接打开对应教程。完整手册也在这里。',
+    },
     {
       target: '[data-tour="landing-create-campaign"]',
       skipBeacon: true,
@@ -126,7 +135,13 @@ const GUIDE_STEPS: Record<GuideId, Step[]> = {
       target: '[data-tour="entity-detail-name"]',
       skipBeacon: true,
       placement: 'bottom',
-      content: '这里可以直接修改名称。',
+      content: '在这里修改名称。进入正文编辑后，粘贴文字可整理断行，粘贴图片可直接入库。选中属性还可以创建 NPC、怪物或角色卡。',
+    },
+    {
+      target: '.prep-toggle',
+      skipBeacon: true,
+      placement: 'bottom',
+      content: '点“双栏备团”，在右侧打开 PDF 或 Word。先点左侧正文，再选中原文点“摘录至笔记”。以后点摘录出处就能跳回原页。',
     },
   ],
   settings: [
@@ -134,7 +149,7 @@ const GUIDE_STEPS: Record<GuideId, Step[]> = {
       target: '[data-tour="settings-general-tab"]',
       skipBeacon: true,
       placement: 'bottom',
-      content: '在“基本设置”中切换配色、管理自定义主题或调整编辑偏好。',
+      content: '在“基本设置”中切换配色、调整编辑偏好。下方的“规则库”可以选择当前模组的检定规则、开关高亮或编辑建卡模板。',
     },
     {
       target: '[data-tour="settings-resources-tab"]',
@@ -143,16 +158,16 @@ const GUIDE_STEPS: Record<GuideId, Step[]> = {
       content: '在“资源管理”中上传图片、整理目录和处理引用中的资源。',
     },
     {
-      target: '[data-tour="settings-general-tab"]',
+      target: '[data-tour="settings-help-tab"]',
       skipBeacon: true,
       placement: 'top',
-      content: '在“基本设置”中调整正文的编辑方式。',
+      content: '打开“官方手册”，搜索双栏、检定或建卡查看步骤。在“版本与更新”中可以重看本次更新。',
     },
     {
       target: '[data-tour="settings-data-tab"]',
       skipBeacon: true,
       placement: 'top',
-      content: '在“备份与导入”中导出完整模组或备团包，也可以预览并导入数据包。',
+      content: '在“备份与导入”中导出模组或备团包。需要接收者也能打开原文时，勾选要附带的文档。',
     },
     {
       target: '[data-tour="settings-recycle-tab"]',
@@ -226,6 +241,7 @@ const GUIDE_STEPS: Record<GuideId, Step[]> = {
 const GuideContext = createContext<GuideContextValue | null>(null);
 
 export const GuideProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [updatesOpen, setUpdatesOpen] = useState(needsUpdateGuide);
   const [currentGuideId, setCurrentGuideId] = useState<GuideId | null>(null);
   const [steps, setSteps] = useState<Step[]>([]);
   const [run, setRun] = useState(false);
@@ -268,14 +284,17 @@ export const GuideProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, [stopGuide]);
 
   const value = useMemo<GuideContextValue>(() => ({
+    updatesOpen,
+    openUpdates: () => setUpdatesOpen(true),
     currentGuideId,
     isGuideRunning: run,
     startGuide,
-  }), [currentGuideId, run, startGuide]);
+  }), [currentGuideId, run, startGuide, updatesOpen]);
 
   return (
     <GuideContext.Provider value={value}>
       {children}
+      {updatesOpen && <UpdateGuideDialog onClose={() => setUpdatesOpen(false)} />}
       <Joyride
         steps={steps}
         run={run}

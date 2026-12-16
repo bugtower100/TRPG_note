@@ -24,7 +24,7 @@ const Dashboard: React.FC = () => {
   const { campaignData, setCampaignData } = useCampaignData();
   const { currentCampaignId, user, reloadCampaignList, reloadCurrentCampaign } = useCampaignSession();
   const navigate = useNavigate();
-  const { startGuide } = useGuide();
+  const { startGuide, updatesOpen } = useGuide();
   const [notes, setNotes] = useState(campaignData.notes || '');
   const sharedCharacters = useReceivedShares('characters');
   const sharedMonsters = useReceivedShares('monsters');
@@ -48,13 +48,13 @@ const Dashboard: React.FC = () => {
 
   useEffect(() => {
     const hasSeen = localStorage.getItem('trpg_has_seen_guide');
-    if (hasSeen) return;
+    if (hasSeen || updatesOpen) return;
     const timer = window.setTimeout(() => {
       startGuide('dashboard', () => navigate('/settings?section=help'));
       localStorage.setItem('trpg_has_seen_guide', 'true');
     }, 180);
     return () => window.clearTimeout(timer);
-  }, [navigate, startGuide]);
+  }, [navigate, startGuide, updatesOpen]);
 
   useEffect(() => {
     const buildVersion = searchBuildVersionRef.current + 1;

@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useCampaignSession, useCampaignTheme } from '../context/CampaignContext';
 import { Download, Upload, Plus, ChevronDown, HardDrive, LogOut } from 'lucide-react';
 import { dataService } from '../services/dataService';
-import { GuideHelpButton } from '../components/common/InteractiveGuide';
+import { GuideHelpButton, useGuide } from '../components/common/InteractiveGuide';
 import ReleaseUpdateButton from '../components/common/ReleaseUpdateButton';
 import { CampaignConfig } from '../types';
 import { APP_VERSION } from '../constants/appVersion';
@@ -17,6 +17,7 @@ import { useLandingCampaigns } from '../features/landing/hooks/useLandingCampaig
 import { BUILTIN_THEME_OPTIONS } from '../features/themes/themeService';
 
 const LandingPage: React.FC = () => {
+  const { openUpdates } = useGuide();
   const { 
     user, login, logout, 
     campaignList, switchCampaign, createNewCampaign, 
@@ -155,31 +156,31 @@ const LandingPage: React.FC = () => {
     }
   };
 
-  const handleExportAllBackups = async (includeAssets: boolean) => {
+  const handleExportAllBackups = async (includeAssets: boolean, documentIds: string[]) => {
     try {
-      await backupService.exportAll(user, includeAssets);
+      await backupService.exportAll(user, includeAssets, documentIds);
     } catch (error) {
       window.alert(error instanceof Error ? error.message : '全量备份导出失败');
     }
   };
 
-  const handleExportCampaignBackup = async (campaignId: string, includeAssets: boolean) => {
+  const handleExportCampaignBackup = async (campaignId: string, includeAssets: boolean, documentIds: string[]) => {
     try {
-      await backupService.exportCampaign(campaignId, user, includeAssets);
+      await backupService.exportCampaign(campaignId, user, includeAssets, documentIds);
     } catch (error) {
       window.alert(error instanceof Error ? error.message : '单模组备份导出失败');
     }
   };
 
-  const handleExportSelection = async (includeAssets: boolean) => {
+  const handleExportSelection = async (includeAssets: boolean, documentIds: string[]) => {
     const target = exportDialogTarget;
     setExportDialogTarget(null);
     if (!target) return;
     if (target.type === 'all') {
-      await handleExportAllBackups(includeAssets);
+      await handleExportAllBackups(includeAssets, documentIds);
       return;
     }
-    await handleExportCampaignBackup(target.campaignId, includeAssets);
+    await handleExportCampaignBackup(target.campaignId, includeAssets, documentIds);
   };
 
   const handleSaveLoginPassword = () => {
@@ -272,6 +273,7 @@ const LandingPage: React.FC = () => {
           </div>
           <div className="flex flex-wrap gap-3 items-center">
              <GuideHelpButton guideId="landing" />
+            <button type="button" data-tour="landing-updates" className="text-sm font-medium text-primary hover:underline" onClick={openUpdates}>本次更新与手册</button>
             <details className="compact-actions landing-tools">
               <summary>工具与备份</summary>
               <div className="compact-actions__menu">
@@ -552,12 +554,8 @@ const LandingPage: React.FC = () => {
         <BackupExportDialog
           open={Boolean(exportDialogTarget)}
           title={exportDialogTarget?.type === 'all' ? '选择全量备份方式' : '选择模组备份方式'}
-          description={
-            exportDialogTarget?.type === 'all'
-              ? '完整备份会把图片资源一起打包，轻量备份只保留文字与结构数据。'
-              : '完整备份会把这个模组引用到的图片资源一起打包，轻量备份只保留文字与结构数据。'
-          }
-          onSelect={(includeAssets) => void handleExportSelection(includeAssets)}
+          campaignId={exportDialogTarget?.type === 'campaign' ? exportDialogTarget.campaignId : undefined}
+          onSelect={handleExportSelection}
           onCancel={() => setExportDialogTarget(null)}
         />
       </div>

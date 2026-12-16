@@ -10,6 +10,7 @@ import CharacterSheetPreview from '../features/character-sheets/components/Chara
 import {
   cloneSheet,
   createDefaultDraft,
+  getRecord,
   getCharacterSheetMemberPermission,
   sanitizeCharacterSheetPayload,
   type CharacterSheetSystem,
@@ -20,6 +21,9 @@ import { queryKeys } from '../query/queryKeys';
 import { characterSheetService } from '../services/characterSheetService';
 import { teamNotesService } from '../services/teamNotesService';
 import { isCampaignManagerRole } from '../utils/campaignRoles';
+import { useRuleLibrary } from '../features/rule-library/library';
+import { isSheetPack, templatePayload } from '../features/character-sheets/templates';
+import type { CardData } from '../features/character-sheets/cardFile';
 
 const CharacterSheets: React.FC = () => {
   const { campaignData } = useCampaignData();
@@ -28,7 +32,12 @@ const CharacterSheets: React.FC = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [createName, setCreateName] = useState('');
-  const [createSystem, setCreateSystem] = useState<CharacterSheetSystem>('coc7');
+  const packs = useRuleLibrary(state => state.packs);
+  const templates = packs.filter(isSheetPack);
+  const system = useRuleLibrary(state => state.settings.campaigns[currentCampaignId || '']);
+  const [templateId, setTemplateId] = useState('');
+  const selectedTemplate = templates.find(item => item.id === templateId)
+    ?? templates.find(item => item.system === system) ?? templates[0];
   const [searchText, setSearchText] = useState('');
   const [systemFilter, setSystemFilter] = useState<'all' | CharacterSheetSystem>('all');
   const [editing, setEditing] = useState(false);
@@ -139,23 +148,35 @@ const CharacterSheets: React.FC = () => {
     });
   }, [listQuery.data, searchText, systemFilter]);
 
-  const handleCreate = async () => {
-    if (!currentCampaignId || !user || !canCreateSheet) return;
+  const createCard = async (card: CardData) => {
+    if (!currentCampaignId || !user || !canCreateSheet) throw new Error('当前没有创建角色卡的权限。');
     setBusy(true);
     try {
-      const created = await characterSheetService.create(currentCampaignId, {
-        name: createName.trim() || (createSystem === 'dnd5e' ? '新的 DND 角色卡' : '新的 CoC 角色卡'),
-        system: createSystem,
-        summary: '',
-      }, user);
-      setCreateName('');
+      const created = await characterSheetService.create(currentCampaignId, card, user);
+      queryClient.setQueryData(queryKeys.campaigns.characterSheetDetail(currentCampaignId, created.id, user.id), created);
+      setCompareSheetIds([]);
+      setEditing(false);
+      setSystemFilter('all');
+      setSearchText('');
       setStatusText('角色卡已创建。');
-      await queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.characterSheets(currentCampaignId, user.id) });
       navigate(`/characters/sheets/${created.id}`);
-    } catch (error) {
-      setStatusText(error instanceof Error ? error.message : '角色卡创建失败');
+      void queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.characterSheets(currentCampaignId, user.id) });
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleCreate = async () => {
+    try {
+      await createCard({
+        name: createName.trim() || (selectedTemplate.system === 'dnd5e' ? '新的 DND 角色卡' : '新的 CoC 角色卡'),
+        system: selectedTemplate.system,
+        summary: '',
+        payload: templatePayload(selectedTemplate),
+      });
+      setCreateName('');
+    } catch (error) {
+      setStatusText(error instanceof Error ? error.message : '角色卡创建失败');
     }
   };
 
@@ -219,55 +240,53 @@ const CharacterSheets: React.FC = () => {
     if (!currentCampaignId || !user) {
       throw new Error('当前模组或用户信息缺失');
     }
+    if (preview.system !== 'coc7' && preview.system !== 'dnd5e') throw new Error('不支持此角色卡系统。');
+    if (!importTarget) {
+      const template = selectedTemplate.system === preview.system ? selectedTemplate : templates.find(p => p.system === preview.system)!;
+      const payload = templatePayload(template);
+      payload.base = preview.payload.base;
+      const defaults = payload[preview.system]!;
+      const imported = getRecord(preview.payload[preview.system]);
+      payload[preview.system] = {
+        ...defaults, ...imported,
+        stats: { ...getRecord(defaults.stats), ...getRecord(imported.stats) },
+        derived: { ...getRecord(defaults.derived), ...getRecord(imported.derived) },
+      };
+      await createCard({ name: preview.name, system: preview.system, summary: preview.summary || '', payload });
+      return;
+    }
     setBusy(true);
     try {
-      if (importTarget) {
-        const currentSheet = detailQuery.data?.id === importTarget.sheetId ? detailQuery.data : null;
-        if (!currentSheet) {
-          throw new Error('当前角色卡详情尚未加载完成，请稍后再试。');
-        }
-        if (preview.system !== currentSheet.system) {
-          throw new Error('覆盖现有角色卡时，导入系统必须与当前角色卡一致。');
-        }
-        const nextSheet: CharacterSheetDocument = sanitizeCharacterSheetPayload({
-          ...cloneSheet(currentSheet),
-          summary: currentSheet.summary || preview.summary || '',
-          payload: {
-            ...currentSheet.payload,
-            base: {
-              ...currentSheet.payload.base,
-              avatarAssetPath: currentSheet.avatarAssetPath || currentSheet.payload.base.avatarAssetPath || '',
-            },
-            [currentSheet.system]: preview.payload[currentSheet.system],
-          },
-        });
-        const saved = await characterSheetService.update(currentCampaignId, nextSheet, user);
-        queryClient.setQueryData(queryKeys.campaigns.characterSheetDetail(currentCampaignId, saved.id, user.id), saved);
-        await queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.characterSheets(currentCampaignId, user.id) });
-        setDraft(cloneSheet(saved));
-        setEditing(false);
-        setStatusText('已按文本导入覆盖当前角色卡的属性与技能。');
-        return;
+      const currentSheet = detailQuery.data?.id === importTarget.sheetId ? detailQuery.data : null;
+      if (!currentSheet) {
+        throw new Error('当前角色卡详情尚未加载完成，请稍后再试。');
       }
-
-      const created = await characterSheetService.create(currentCampaignId, {
-        name: preview.name,
-        system: preview.system,
-        summary: preview.summary || '',
-      }, user);
-      const nextSheet: CharacterSheetDocument = {
-        ...cloneSheet(created),
-        name: preview.name,
-        system: preview.system,
-        summary: preview.summary || '',
-        payload: preview.payload,
-        avatarAssetPath: preview.payload.base.avatarAssetPath || created.avatarAssetPath,
-      };
-      const saved = await characterSheetService.update(currentCampaignId, sanitizeCharacterSheetPayload(nextSheet), user);
-      await queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.characterSheets(currentCampaignId, user.id) });
+      if (preview.system !== currentSheet.system) {
+        throw new Error('覆盖现有角色卡时，导入系统必须与当前角色卡一致。');
+      }
+      const nextSheet: CharacterSheetDocument = sanitizeCharacterSheetPayload({
+        ...cloneSheet(currentSheet),
+        summary: currentSheet.summary || preview.summary || '',
+        payload: {
+          ...currentSheet.payload,
+          base: {
+            ...currentSheet.payload.base,
+            avatarAssetPath: currentSheet.avatarAssetPath || currentSheet.payload.base.avatarAssetPath || '',
+          },
+          [currentSheet.system]: {
+            ...preview.payload[currentSheet.system],
+            sheetTemplate: currentSheet.payload[currentSheet.system]?.sheetTemplate,
+            extra: currentSheet.payload[currentSheet.system]?.extra,
+            noteSource: currentSheet.payload[currentSheet.system]?.noteSource,
+          },
+        },
+      });
+      const saved = await characterSheetService.update(currentCampaignId, nextSheet, user);
       queryClient.setQueryData(queryKeys.campaigns.characterSheetDetail(currentCampaignId, saved.id, user.id), saved);
-      setStatusText('角色卡已根据文本导入创建。');
-      navigate(`/characters/sheets/${saved.id}`);
+      await queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.characterSheets(currentCampaignId, user.id) });
+      setDraft(cloneSheet(saved));
+      setEditing(false);
+      setStatusText('已按文本导入覆盖当前角色卡的属性与技能。');
     } finally {
       setBusy(false);
     }
@@ -297,7 +316,8 @@ const CharacterSheets: React.FC = () => {
       <CharacterSheetListPanel
         memberRole={memberRole}
         createName={createName}
-        createSystem={createSystem}
+        templates={templates}
+        templateId={selectedTemplate.id}
         canCreateSheet={canCreateSheet}
         busy={busy}
         searchText={searchText}
@@ -307,7 +327,8 @@ const CharacterSheets: React.FC = () => {
         activeSheetId={sheetId}
         isLoading={listQuery.isLoading}
         onCreateNameChange={setCreateName}
-        onCreateSystemChange={setCreateSystem}
+        onTemplateChange={setTemplateId}
+        onImportCard={createCard}
         onSearchTextChange={setSearchText}
         onSystemFilterChange={setSystemFilter}
         onCreate={() => void handleCreate()}
@@ -364,7 +385,7 @@ const CharacterSheets: React.FC = () => {
           </>
         ) : (
           <div className="min-h-[360px] flex items-center justify-center text-sm theme-text-secondary">
-            请选择一张角色卡，或先在左侧创建新的角色卡。
+            {statusText || '请选择一张角色卡，或先在左侧创建新的角色卡。'}
           </div>
         )}
       </section>

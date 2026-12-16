@@ -3,6 +3,7 @@ export const queryKeys = {
     v2List: (userId?: string) => ['campaigns', 'v2-list', userId ?? 'anonymous'] as const,
     publicList: (userId?: string) => ['campaigns', 'public', userId ?? 'anonymous'] as const,
     config: (campaignId: string, userId?: string) => ['campaigns', campaignId, 'config', userId ?? 'anonymous'] as const,
+    attachments: (campaignId: string, userId: string) => ['campaigns', campaignId, 'attachments', userId] as const,
     teamNotes: (campaignId: string, userId?: string) => ['campaigns', campaignId, 'team-notes', userId ?? 'anonymous'] as const,
     shares: (campaignId: string, view: 'received' | 'managed', userId?: string) =>
       ['campaigns', campaignId, 'shares', view, userId ?? 'anonymous'] as const,

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"io"
 	"io/fs"
 	"log"
 	"mime"
@@ -25,6 +24,9 @@ import (
 	"github.com/spf13/viper"
 	"gorm.io/gorm"
 )
+
+// Portable test builds bind to loopback via -ldflags to keep bundled notes local.
+var listenHost = "0.0.0.0"
 
 type Config struct {
 	Port   int    `mapstructure:"port"`
@@ -796,6 +798,13 @@ func openDB(cfg Config) *gorm.DB {
 	if err != nil {
 		log.Fatalf("failed to open database: %v", err)
 	}
+	// SQLite has one writer. Sharing one connection prevents a history write
+	// from racing a bundle transaction that is upgrading its read lock.
+	sqlDB, err := db.DB()
+	if err != nil {
+		log.Fatalf("failed to get database connection: %v", err)
+	}
+	sqlDB.SetMaxOpenConns(1)
 	if err := db.AutoMigrate(&KV{}, &AppMeta{}, &SchemaMigration{}); err != nil {
 		log.Fatalf("failed to migrate database: %v", err)
 	}
@@ -1106,13 +1115,16 @@ func main() {
 	automaticBackupManager.registerRoutes(backupAPI)
 	automaticBackupManager.start()
 	registerLocationMapRoutes(campaignAPI, db)
+	registerCampaignAttachmentRoutes(campaignAPI, db, filepath.Dir(cfg.DBPath))
 	registerRecycleBinRoutes(campaignAPI, db)
 	go func() {
 		cleanupRecycleBins(db)
+		cleanupAttachmentUploads(filepath.Dir(cfg.DBPath))
 		ticker := time.NewTicker(time.Hour)
 		defer ticker.Stop()
 		for range ticker.C {
 			cleanupRecycleBins(db)
+			cleanupAttachmentUploads(filepath.Dir(cfg.DBPath))
 		}
 	}()
 	registerLocationMapDrawingRoutes(campaignAPI, db)
@@ -1347,6 +1359,14 @@ func main() {
 		if err := c.ShouldBindJSON(&body); err != nil {
 			c.JSON(400, gin.H{"error": "invalid_payload"})
 			return
+		}
+		if body.Payload != nil {
+			validCoC := body.System == characterSheetSystemCoC7 && body.Payload.CoC7 != nil && body.Payload.Dnd5e == nil
+			validDnd := body.System == characterSheetSystemDnd5e && body.Payload.Dnd5e != nil && body.Payload.CoC7 == nil
+			if !validCoC && !validDnd {
+				c.JSON(400, gin.H{"error": "invalid_sheet_system"})
+				return
+			}
 		}
 		doc, err := createCharacterSheet(db, campaignID, userID, username, body)
 		if err != nil {
@@ -3065,15 +3085,15 @@ func main() {
 			c.JSON(400, gin.H{"error": "missing_identity"})
 			return
 		}
-		cfg, accessOK := loadCampaignConfigForRequest(c, db, campaignID, userID, username)
+		campaignCfg, accessOK := loadCampaignConfigForRequest(c, db, campaignID, userID, username)
 		if !accessOK {
 			return
 		}
-		if cfg.OwnerUserID != userID {
+		if campaignCfg.OwnerUserID != userID {
 			c.JSON(403, gin.H{"error": "forbidden"})
 			return
 		}
-		if err := deleteV2Campaign(db, campaignID); err != nil {
+		if err := deleteV2Campaign(db, campaignID, filepath.Dir(cfg.DBPath)); err != nil {
 			c.JSON(500, gin.H{"error": "database_error"})
 			return
 		}
@@ -3219,68 +3239,7 @@ func main() {
 		c.JSON(200, meta)
 	})
 
-	resourceAPI.POST("/upload", func(c *gin.Context) {
-		file, header, err := c.Request.FormFile("file")
-		if err != nil {
-			c.JSON(400, gin.H{"error": "file_required"})
-			return
-		}
-		defer file.Close()
-		ext := strings.ToLower(filepath.Ext(header.Filename))
-		switch ext {
-		case ".png", ".jpg", ".jpeg", ".webp":
-		default:
-			c.JSON(400, gin.H{"error": "unsupported_file_type"})
-			return
-		}
-		content, err := io.ReadAll(file)
-		if err != nil {
-			c.JSON(500, gin.H{"error": "read_file_failed"})
-			return
-		}
-		sum := sha256.Sum256(content)
-		hash := fmt.Sprintf("%x", sum[:])
-		if ref, ok := findExistingResourceRefByHash(assetDir, hash); ok {
-			c.JSON(200, gin.H{
-				"ref": ref,
-				"url": buildResourceURL(ref),
-			})
-			return
-		}
-		targetFolder, ok := normalizeResourceFolderPath(c.PostForm("folderPath"))
-		if !ok {
-			c.JSON(400, gin.H{"error": "invalid_folder_path"})
-			return
-		}
-		targetDir := resourceRefToFullPath(filepath.Dir(cfg.DBPath), targetFolder)
-		if err := os.MkdirAll(targetDir, 0o755); err != nil {
-			c.JSON(500, gin.H{"error": "create_folder_failed"})
-			return
-		}
-		displayBase := sanitizeFilenameBase(header.Filename)
-		filename := hash + "__" + displayBase + ext
-		dstPath := filepath.Join(targetDir, filename)
-		dst, err := os.Create(dstPath)
-		if err != nil {
-			c.JSON(500, gin.H{"error": "create_file_failed"})
-			return
-		}
-		defer dst.Close()
-		if _, err := dst.Write(content); err != nil {
-			c.JSON(500, gin.H{"error": "write_file_failed"})
-			return
-		}
-		rel, err := filepath.Rel(filepath.Dir(cfg.DBPath), dstPath)
-		if err != nil {
-			c.JSON(500, gin.H{"error": "build_ref_failed"})
-			return
-		}
-		ref := filepath.ToSlash(rel)
-		c.JSON(200, gin.H{
-			"ref": ref,
-			"url": buildResourceURL(ref),
-		})
-	})
+	registerResourceUploadRoutes(resourceAPI, assetDir)
 
 	resourceAPI.GET("/list", func(c *gin.Context) {
 		folders, items, err := scanResourceLibrary(assetDir)
@@ -3597,6 +3556,6 @@ func main() {
 		}
 		serveWeb(c, p)
 	})
-	addr := fmt.Sprintf("0.0.0.0:%d", cfg.Port)
+	addr := fmt.Sprintf("%s:%d", listenHost, cfg.Port)
 	startPlatformApp(router, addr, *showConsole, *hideUI)
 }

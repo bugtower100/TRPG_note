@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCampaignSession } from '../context/CampaignContext';
 import { backupService, type BackupImportMode, type BackupPreviewResult } from '../services/backupService';
+import { DocumentIcon, formatSize } from '../features/prep-documents/documentInfo';
 
 type ImportJob = { id: string; fileName: string; status: 'running' | 'success' | 'failed'; message: string };
 
@@ -27,6 +28,7 @@ const ImportAssistant: React.FC = () => {
 
   const handlePickFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
+    event.target.value = '';
     if (!file) return;
     if (!backupService.isBundleFile(file)) {
       window.alert('仅支持新版 `.zip` / `.trpgzip` 备份包；');
@@ -50,7 +52,9 @@ const ImportAssistant: React.FC = () => {
     setJobs((current) => [{ id: jobId, fileName: selectedFile.name, status: 'running', message: '正在导入…' }, ...current]);
     setBusy(true);
     try {
-      const result = await backupService.importBundle(selectedFile, user, mode, preview?.packageType === 'selective' ? currentCampaignId || undefined : undefined);
+      const result = await backupService.importBundle(selectedFile, user, mode, preview?.packageType === 'selective' ? currentCampaignId || undefined : undefined, preview?.previewToken);
+      setSelectedFile(null);
+      setPreview(null);
       if (result.packageType === 'selective') {
         if (currentCampaignId) {
           await reloadCurrentCampaign();
@@ -60,7 +64,10 @@ const ImportAssistant: React.FC = () => {
         }
       } else {
         await reloadCampaignList();
-        if (currentCampaignId && result.campaigns.some((item) => item.id === currentCampaignId)) await reloadCurrentCampaign();
+        if (currentCampaignId && result.campaigns.some((item) => item.id === currentCampaignId)) {
+          await reloadCurrentCampaign();
+          await queryClient.invalidateQueries({ queryKey: ['campaigns', currentCampaignId] });
+        }
       }
       setJobs((current) => current.map((job) => job.id === jobId ? {
         ...job,
@@ -87,7 +94,7 @@ const ImportAssistant: React.FC = () => {
         <input ref={fileInputRef} type="file" accept=".zip,.trpgzip,application/zip" onChange={(event) => void handlePickFile(event)} className="hidden" />
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" onClick={() => fileInputRef.current?.click()} disabled={busy} className="rounded border border-theme px-3 py-2 hover:bg-primary-light disabled:opacity-50">选择 `.trpgzip` 导出包</button>
-          <span className="text-sm theme-text-secondary">{selectedFile?.name || '尚未选择文件'}</span>
+          <span className="text-sm theme-text-secondary">{busy ? '正在处理导出包…' : selectedFile?.name || '尚未选择文件'}</span>
         </div>
       </section>
       {preview && <section className="page-section space-y-4">
@@ -120,6 +127,13 @@ const ImportAssistant: React.FC = () => {
         {actionSummary && <div className="text-sm theme-text-secondary">预计新增 {actionSummary.add} 个，覆盖 {actionSummary.overwrite} 个，跳过 {actionSummary.skip} 个。</div>}
         <div className="space-y-2">{preview.campaigns.map((campaign) => <div key={`${campaign.originalCampaignId}-${campaign.name}`} className="rounded border border-theme px-3 py-2">
           <div className="font-medium">{campaign.name}</div><div className="mt-1 text-xs theme-text-secondary">资料条目 {Object.values(campaign.collectionCounts).reduce((total, count) => total + count, 0)} · 图片资源 {campaign.assetCount}</div>
+          {!!campaign.documents?.length && <details className="mt-2 text-sm">
+            <summary className="cursor-pointer">随包原文 {campaign.documents.length} 份 · {formatSize(campaign.documents.reduce((sum, doc) => sum + doc.size, 0))}</summary>
+            {campaign.documents.map(doc => <div key={doc.id} className="mt-1 flex items-center gap-2 text-xs theme-text-secondary">
+              <DocumentIcon type={doc.type} /><span className="min-w-0 flex-1 truncate" title={doc.name}>{doc.name}</span>{formatSize(doc.size)}
+            </div>)}
+          </details>}
+          {!!campaign.missingDocumentCount && <p className="mt-2 text-xs theme-text-secondary">有 {campaign.missingDocumentCount} 份引用的原文未随包导出。摘录仍会保留，点击出处可重新关联。</p>}
         </div>)}</div>
       </section>}
       <section className="page-section">

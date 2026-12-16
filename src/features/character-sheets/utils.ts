@@ -272,3 +272,16 @@ export const formatDndSkillProficiency = (value: number) => {
   if (value === 0.5) return '半熟练';
   return '未熟练';
 };
+
+export function dndSkillCards(data: Record<string, unknown>) {
+  const stats = getRecord(data.stats);
+  const skills = getRecord(data.skills);
+  const totals = getRecord(data.skillTotals);
+  const bonus = getNumberValue(data.proficiencyBonus, 2);
+  return DND_SKILL_DEFINITIONS.map(([name, key, label]) => {
+    const proficiency = getNumberValue(skills[name], 0);
+    const computed = getAbilityModifier(getNumberValue(stats[key], 10)) + Math.floor(bonus * proficiency);
+    const mode = typeof totals[name] === 'number' ? '固定加值' : formatDndSkillProficiency(proficiency);
+    return { name, meta: label + ' / ' + mode, value: formatSignedNumber(getNumberValue(totals[name], computed)) };
+  });
+}

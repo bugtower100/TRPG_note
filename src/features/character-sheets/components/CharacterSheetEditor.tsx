@@ -6,6 +6,7 @@ import { getCampaignRoleLabel } from '../../../utils/campaignRoles';
 import CharacterSheetAvatarPickerDialog from './CharacterSheetAvatarPickerDialog';
 import CoCSheetFields from './CoCSheetFields';
 import DndSheetFields from './DndSheetFields';
+import TemplateFields from './TemplateFields';
 import {
   createDefaultSystemPayload,
   getCharacterSheetMemberPermission,
@@ -210,6 +211,8 @@ const CharacterSheetEditor: React.FC<CharacterSheetEditorProps> = ({
             value={draft.system}
             onChange={(event) => {
               const nextSystem = event.target.value as 'coc7' | 'dnd5e';
+              if (draft.payload[draft.system]?.sheetTemplate &&
+                !window.confirm('切换系统会清空当前卡的属性、技能和扩展字段。继续切换吗？')) return;
               const nextPayload = createDefaultSystemPayload(nextSystem);
               onChange(sanitizeCharacterSheetPayload({
                 ...draft,
@@ -437,6 +440,7 @@ const CharacterSheetEditor: React.FC<CharacterSheetEditorProps> = ({
         />
       )}
 
+      <TemplateFields sheet={draft} onChange={updateSystemNestedField} />
       <label className="space-y-1 text-sm block">
         <span className="theme-text-secondary">备注</span>
         <textarea

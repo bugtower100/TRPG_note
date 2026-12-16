@@ -119,6 +119,7 @@ const SectionedEntityContent = <T extends BaseEntity>({
         >
           <CustomSubItemsEditor
             title="内容"
+            imageNamePrefix={entity.name}
             compact
             items={getSectionItems(section.key)}
             onChange={(items) => onSectionItemsChange(section.key, items)}

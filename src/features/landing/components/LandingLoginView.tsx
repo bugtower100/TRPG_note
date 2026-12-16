@@ -1,5 +1,6 @@
 import React from 'react';
 import { ChevronDown } from 'lucide-react';
+import { useGuide } from '../../../components/common/InteractiveGuide';
 import './LandingLoginView.css';
 
 interface LoginUserOption {
@@ -44,6 +45,7 @@ const LandingLoginView: React.FC<LandingLoginViewProps> = ({
   onRefreshLatency,
   onSubmit,
 }) => {
+  const { openUpdates } = useGuide();
   return (
     <main className="login-page theme-page">
       <svg className="login-stars login-stars--left" viewBox="0 0 220 160" aria-hidden="true" focusable="false">
@@ -61,7 +63,7 @@ const LandingLoginView: React.FC<LandingLoginViewProps> = ({
           <div className="login-header">
             <span className="login-eyebrow">欢迎回到冒险之中</span>
             <h1>TRPG 模组笔记</h1>
-            <p className="login-version">{appVersion}</p>
+            <button type="button" className="login-version hover:underline" onClick={openUpdates}>{appVersion} · 本次更新与手册</button>
             <p className="login-subtitle">登录后继续整理模组与跑团记录</p>
             <img
               src="/login-illustration.gif"

@@ -809,8 +809,8 @@ export const CampaignProvider: React.FC<{ children: ReactNode }> = ({ children }
           tab.id === current.id
             ? {
                 ...tab,
-                targetSectionTitleLower: targetSectionTitleLower || tab.targetSectionTitleLower,
-                targetSubItemId: targetSubItemId || tab.targetSubItemId,
+                targetSectionTitleLower,
+                targetSubItemId,
               }
             : tab
         );

@@ -1,10 +1,11 @@
 import React, { useMemo } from 'react';
 import type { CharacterSheetDocument } from '../../../generated/api';
 import { buildResourceFileUrl } from '../../../services/resourceService';
+import TemplateFields from './TemplateFields';
+import CardTransfer from './CardTransfer';
 import type { CampaignMember, Character } from '../../../types';
 import {
-  DND_SKILL_DEFINITIONS,
-  formatDndSkillProficiency,
+  dndSkillCards,
   formatCharacterSheetSystem,
   formatCharacterSheetPermission,
   formatSignedNumber,
@@ -55,6 +56,7 @@ const CharacterSheetPreview: React.FC<CharacterSheetPreviewProps> = ({
   }, [members, sheet]);
 
   const tags = getStringArrayValue(sheet.payload.base.tags);
+  const template = getRecord(sheet.payload[sheet.system]?.sheetTemplate);
   const avatarPath = sheet.avatarAssetPath || sheet.payload.base.avatarAssetPath || '';
 
   const quickCards = useMemo(() => {
@@ -117,20 +119,7 @@ const CharacterSheetPreview: React.FC<CharacterSheetPreviewProps> = ({
 
   const skillCards = useMemo(() => {
     if (sheet.system === 'dnd5e') {
-      const dnd = getRecord(sheet.payload.dnd5e);
-      const stats = getRecord(dnd.stats);
-      const skillMap = getRecord(dnd.skills);
-      const proficiencyBonus = getNumberValue(dnd.proficiencyBonus, 2);
-      return DND_SKILL_DEFINITIONS.map(([name, abilityKey, abilityLabel]) => {
-        const proficiency = getNumberValue(skillMap[name], 0);
-        const abilityModifier = getAbilityModifier(getNumberValue(stats[abilityKey], 10));
-        const total = abilityModifier + Math.floor(proficiencyBonus * proficiency);
-        return {
-          name,
-          meta: `${abilityLabel} / ${formatDndSkillProficiency(proficiency)}`,
-          value: `${total >= 0 ? '+' : ''}${total}`,
-        };
-      });
+      return dndSkillCards(getRecord(sheet.payload.dnd5e));
     }
 
     const coc = getRecord(sheet.payload.coc7);
@@ -194,6 +183,7 @@ const CharacterSheetPreview: React.FC<CharacterSheetPreviewProps> = ({
               <div className="flex flex-wrap gap-2">
                 <span className="px-2.5 py-1 rounded-full text-xs border border-theme theme-text-secondary">
                   {formatCharacterSheetSystem(sheet.system)}
+                  {template.id && template.id !== sheet.system && ' · ' + getStringValue(template.name)}
                 </span>
                 <span className="px-2.5 py-1 rounded-full text-xs border border-theme theme-text-secondary">
                   {formatCharacterSheetVisibility(sheet.visibility)}
@@ -223,7 +213,8 @@ const CharacterSheetPreview: React.FC<CharacterSheetPreviewProps> = ({
             </div>
           </div>
           {canEditSheet && (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <CardTransfer sheet={sheet} busy={busy} />
               <button
                 type="button"
                 onClick={onOpenImport}
@@ -279,6 +270,7 @@ const CharacterSheetPreview: React.FC<CharacterSheetPreviewProps> = ({
             </div>
           </section>
 
+          <TemplateFields sheet={sheet} />
           <section className="page-section">
             <div className="text-sm font-medium mb-3">{sheet.system === 'dnd5e' ? '技能' : '技能列表'}</div>
             {skillCards.length > 0 ? (

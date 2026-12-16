@@ -61,7 +61,7 @@ const EntityDetailHeader = <T extends BaseEntity>({
           value={entity.name}
           onChange={(e) => onChange('name' as keyof T, e.target.value as T[keyof T])}
           className="flex-1 min-w-0 text-xl sm:text-2xl font-bold border-b border-transparent hover:border-gray-300 focus:border-primary focus:outline-none bg-transparent"
-          style={{ color: entity.titleColor || '#111827' }}
+          style={{ color: entity.titleColor || 'var(--entity-title-color, #111827)' }}
         />
       </div>
 

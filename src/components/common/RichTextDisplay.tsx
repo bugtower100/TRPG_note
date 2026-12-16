@@ -11,6 +11,9 @@ import {
   decorateRichHtml,
 } from './richTextReference';
 import KeywordPreviewSheet from './KeywordPreviewSheet';
+import { useRuleLibrary } from '../../features/rule-library/library';
+import { markChecks } from '../../features/rule-library/noteChecks';
+import CheckHint from '../../features/rule-library/CheckHint';
 
 const getEntityCollection = (campaignData: CampaignData, entityType: string) =>
   (campaignData as unknown as Record<string, any[]>)[entityType];
@@ -39,6 +42,11 @@ const RichTextDisplay: React.FC<RichTextDisplayProps> = ({ content, className = 
   const [mobileSheetTooltip, setMobileSheetTooltip] = useState<TooltipState | null>(null);
 
   const keywordData = React.useMemo(() => buildRichKeywordData(campaignData), [campaignData]);
+  const compiled = useRuleLibrary(state => state.compiled);
+  const highlight = useRuleLibrary(state => state.settings.highlight);
+  const system = useRuleLibrary(state => state.settings.campaigns[campaignData.id || '']);
+  const rules = React.useMemo(() => compiled.filter(pack => !system || system === pack.system)
+    .flatMap(pack => pack.rules), [compiled, system]);
 
   useEffect(() => {
     const mediaQuery = window.matchMedia('(max-width: 767px)');
@@ -48,7 +56,7 @@ const RichTextDisplay: React.FC<RichTextDisplayProps> = ({ content, className = 
     return () => mediaQuery.removeEventListener('change', apply);
   }, []);
 
-  const renderedHtml = React.useMemo(() => {
+  const { renderedHtml, hits } = React.useMemo(() => {
     const rawHtml = marked.parse(content || '', {
       async: false,
       gfm: true,
@@ -57,8 +65,12 @@ const RichTextDisplay: React.FC<RichTextDisplayProps> = ({ content, className = 
     const cleanHtml = DOMPurify.sanitize(rawHtml, {
       ADD_ATTR: ['data-rte-color', 'data-rte-bg'],
     });
-    return decorateRichHtml(cleanHtml, keywordData);
-  }, [content, keywordData]);
+    let hits: ReturnType<typeof markChecks> = [];
+    const renderedHtml = decorateRichHtml(cleanHtml, keywordData, root => {
+      hits = markChecks(root, rules, highlight);
+    });
+    return { renderedHtml, hits };
+  }, [content, keywordData, rules, highlight]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -156,6 +168,7 @@ const RichTextDisplay: React.FC<RichTextDisplayProps> = ({ content, className = 
         dangerouslySetInnerHTML={{ __html: renderedHtml }}
       />
       
+      {hits.length > 0 && <CheckHint container={containerRef} hits={hits} />}
       {tooltip.visible && createPortal(
         <div 
           className="fixed z-[120] bg-theme-card p-3 rounded shadow-lg border border-theme pointer-events-none text-left animate-in fade-in zoom-in-95 duration-100"

@@ -48,6 +48,7 @@ export type CharacterSheetCreateRequest = {
     readonly $schema?: string;
     linkedEntityId?: string;
     name: string;
+    payload?: CharacterSheetPayload;
     summary: string;
     system: string;
 };
@@ -579,6 +580,7 @@ export type CampaignConfigDocWritable = {
 export type CharacterSheetCreateRequestWritable = {
     linkedEntityId?: string;
     name: string;
+    payload?: CharacterSheetPayload;
     summary: string;
     system: string;
 };

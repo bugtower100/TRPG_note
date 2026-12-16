@@ -1,0 +1,350 @@
+.prep-toggle[aria-pressed="true"],
+.prep-switch button[aria-pressed="true"],
+.prep-tabs .detail-panel__tabs button[aria-pressed="true"] {
+  background: var(--primary-light);
+  color: var(--text-primary);
+  box-shadow: inset 0 2px var(--primary-color);
+}
+
+@media (min-width: 1024px) {
+  .shell-icon-button.prep-toggle {
+    width: auto;
+    padding-inline: 12px;
+    gap: 8px;
+    font-size: 13px;
+  }
+}
+
+.prep-switch {
+  display: flex;
+  justify-content: center;
+  background: var(--bg-card);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.prep-switch button {
+  padding: 8px 24px;
+  font-size: 14px;
+}
+
+.prep-editor:not([hidden]),
+.prep-document:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg-card);
+}
+
+.prep-editor {
+  --entity-title-color: var(--text-primary);
+  flex: 1;
+  container-type: inline-size;
+}
+
+.prep-editor .app-content,
+.prep-editor .detail-panel__content {
+  padding: 16px;
+}
+
+.prep-editor .app-content .workspace-surface {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.prep-editor .prep-tabs {
+  order: -1;
+  height: auto;
+  border-left: 0;
+}
+
+.prep-editor .prep-tabs:has(.detail-panel__content:not([hidden])) {
+  flex: 1;
+}
+
+.prep-size {
+  display: grid;
+  place-items: center;
+  flex: 0 0 42px;
+  align-self: stretch;
+  margin-left: auto;
+  position: sticky;
+  right: 0;
+  background: var(--bg-card);
+}
+
+.prep-size:hover {
+  background: var(--primary-light);
+}
+
+.app-panels a:is([href^="#trpg-pdf/"], [href^="#trpg-docx/"]) {
+  display: inline-block;
+  max-width: 100%;
+  margin-inline: 0.3em;
+  padding: 0 5px;
+  border-radius: 4px;
+  overflow: hidden;
+  vertical-align: middle;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: color-mix(in srgb, var(--primary-color) 9%, transparent);
+  color: var(--primary-color);
+  font-size: 12px;
+  line-height: 1.7;
+  cursor: pointer;
+}
+
+.app-panels :is(.rich-text-content, .ProseMirror) a:is([href^="#trpg-pdf/"], [href^="#trpg-docx/"]):not(:hover) {
+  text-decoration: none;
+}
+
+.app-panels a .source-name {
+  display: inline-block;
+  max-width: 6em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+
+.app-panels a:is([href^="#trpg-pdf/"], [href^="#trpg-docx/"])::before {
+  content: '↗ ';
+}
+
+.app-panels a:is([href^="#trpg-pdf/"], [href^="#trpg-docx/"]):hover {
+  text-decoration: underline;
+}
+
+.prep-document {
+  position: relative;
+  border-left: 1px solid var(--border-color);
+}
+
+.prep-document__header {
+  display: flex;
+  align-items: center;
+  flex: 0 0 44px;
+  min-width: 0;
+  gap: 4px;
+  border-bottom: 1px solid var(--border-color);
+  font-size: 14px;
+}
+
+.prep-file-tab {
+  display: flex;
+  flex: none;
+  align-items: center;
+  max-width: 190px;
+  gap: 4px;
+  padding-right: 4px;
+  border-right: 1px solid var(--border-color);
+  font-size: 13px;
+}
+
+.prep-file-tab:has([aria-pressed="true"]) {
+  background: var(--primary-light);
+  box-shadow: inset 0 2px var(--primary-color);
+}
+
+.prep-file-view:not([hidden]) {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.prep-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 5px;
+  color: var(--text-secondary);
+}
+
+.prep-icon:hover {
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--primary-color) 14%, transparent);
+}
+
+.prep-picker,
+.prep-transfer-menu,
+.prep-file-menu {
+  background: linear-gradient(var(--bg-card), var(--bg-card)), var(--primary-light);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  box-shadow: 0 8px 32px rgb(0 0 0 / 14%);
+  font-size: 14px;
+}
+
+.prep-transfers {
+  position: relative;
+}
+
+.shell-icon-button.prep-transfer-toggle {
+  gap: 7px;
+  background: var(--primary-light);
+  color: var(--text-primary);
+}
+
+.prep-transfer-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 7px);
+  display: flex;
+  flex-direction: column;
+  width: min(420px, 100vw - 24px);
+  max-height: min(70dvh, 550px);
+}
+
+.prep-transfer-menu progress {
+  appearance: none;
+  border: none;
+  background: var(--border-color);
+  accent-color: var(--primary-color);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.prep-transfer-menu progress::-webkit-progress-bar {
+  background: var(--border-color);
+}
+
+.prep-transfer-menu progress::-webkit-progress-value {
+  background: var(--primary-color);
+}
+
+@media (min-width: 1024px) {
+  .shell-icon-button.prep-transfer-toggle {
+    width: auto;
+    padding-inline: 12px;
+  }
+}
+
+@media (max-width: 840px) {
+  .prep-transfers {
+    position: static;
+  }
+
+  .prep-transfer-menu {
+    top: calc(100% - 3px);
+    right: 12px;
+  }
+}
+
+.prep-picker {
+  margin: auto;
+  width: min(550px, 94vw);
+  max-height: 92dvh;
+}
+
+.prep-picker::backdrop {
+  background: rgb(18 12 27 / 38%);
+}
+
+.prep-file-menu {
+  position: absolute;
+  right: 6px;
+  width: 154px;
+  padding: 4px;
+}
+
+.prep-file-menu button,
+.prep-action,
+.prep-input {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 7px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 14px;
+}
+
+.prep-file-menu button {
+  width: 100%;
+  gap: 10px;
+}
+
+.prep-action:not(.text-white):hover,
+.prep-file-menu button:hover {
+  background: var(--primary-light);
+}
+
+.prep-action.text-white:hover {
+  filter: brightness(0.92);
+}
+
+.prep-action:disabled {
+  opacity: 0.55;
+}
+
+.prep-input {
+  border: 1px solid var(--border-color);
+}
+
+.prep-input:focus-within {
+  border-color: var(--primary-color);
+}
+
+.prep-input input {
+  min-width: 0;
+  flex: 1;
+  background: transparent;
+  outline: none;
+}
+
+.prep-document__content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 20px;
+  text-align: center;
+  overflow: auto;
+}
+
+.prep-divider {
+  position: absolute;
+  z-index: 30;
+  inset: 0 auto 0 -8px;
+  width: 16px;
+  display: grid;
+  place-items: center;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.prep-divider::after {
+  content: "";
+  width: 4px;
+  height: 48px;
+  background: var(--scrollbar-thumb);
+  border-radius: 4px;
+}
+
+.prep-divider:is(:hover, :focus-visible, :active)::after {
+  background: var(--primary-color);
+}
+
+@container (max-width: 540px) {
+  .prep-editor .subitem-heading > .flex-1 {
+    flex-basis: calc(100% - 120px);
+  }
+
+  .prep-editor .entity-detail-page > :first-child {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+@container (max-width: 700px) {
+  .prep-editor .workspace-surface div:has(> div > [data-tour="entity-list-search"]) {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

@@ -2,10 +2,8 @@ import React from 'react';
 import type { CharacterSheetDocument } from '../../../generated/api';
 import { buildResourceFileUrl } from '../../../services/resourceService';
 import {
-  DND_SKILL_DEFINITIONS,
-  formatDndSkillProficiency,
+  dndSkillCards,
   formatCharacterSheetSystem,
-  formatSignedNumber,
   getAbilityModifier,
   getNumberValue,
   getRecord,
@@ -49,19 +47,7 @@ const CharacterSheetComparePanel: React.FC<CharacterSheetComparePanelProps> = ({
           const hp = getRecord(derived.hp);
           const avatarPath = sheet.avatarAssetPath || sheet.payload.base.avatarAssetPath || '';
           const skillEntries = sheet.system === 'dnd5e'
-            ? (() => {
-              const skillMap = getRecord(systemData.skills);
-              const proficiencyBonus = getNumberValue(systemData.proficiencyBonus, 2);
-              return DND_SKILL_DEFINITIONS.map(([name, abilityKey, abilityLabel]) => {
-                const proficiency = getNumberValue(skillMap[name], 0);
-                const abilityModifier = getAbilityModifier(getNumberValue(stats[abilityKey], 10));
-                return {
-                  name,
-                  meta: `${abilityLabel} / ${formatDndSkillProficiency(proficiency)}`,
-                  value: formatSignedNumber(abilityModifier + Math.floor(proficiencyBonus * proficiency)),
-                };
-              });
-            })()
+            ? dndSkillCards(systemData)
             : (Array.isArray(systemData.skills) ? systemData.skills : [])
               .map((item) => {
                 const skill = getRecord(item);

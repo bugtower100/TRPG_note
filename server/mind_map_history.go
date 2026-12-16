@@ -110,20 +110,25 @@ func updateMindMapHistoryDocument(
 	campaignID string,
 	request MindMapHistoryUpdateRequest,
 ) (MindMapHistoryDocument, error) {
-	current, err := loadMindMapHistoryDocument(db, campaignID)
-	if err != nil {
-		return MindMapHistoryDocument{}, err
-	}
-	if request.ExpectedVersion > 0 && request.ExpectedVersion != current.Version {
-		return MindMapHistoryDocument{}, &MindMapHistoryConflictError{Current: current}
-	}
-	next := MindMapHistoryDocument{
-		CampaignID: campaignID,
-		Histories:  normalizeMindMapHistoryStates(request.Histories),
-		Version:    current.Version + 1,
-	}
-	if err := saveMindMapHistoryDocument(db, campaignID, next); err != nil {
-		return MindMapHistoryDocument{}, err
-	}
-	return loadMindMapHistoryDocument(db, campaignID)
+	var saved MindMapHistoryDocument
+	err := db.Transaction(func(tx *gorm.DB) error {
+		current, err := loadMindMapHistoryDocument(tx, campaignID)
+		if err != nil {
+			return err
+		}
+		if request.ExpectedVersion > 0 && request.ExpectedVersion != current.Version {
+			return &MindMapHistoryConflictError{Current: current}
+		}
+		next := MindMapHistoryDocument{
+			CampaignID: campaignID,
+			Histories:  normalizeMindMapHistoryStates(request.Histories),
+			Version:    current.Version + 1,
+		}
+		if err := saveMindMapHistoryDocument(tx, campaignID, next); err != nil {
+			return err
+		}
+		saved, err = loadMindMapHistoryDocument(tx, campaignID)
+		return err
+	})
+	return saved, err
 }

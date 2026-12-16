@@ -15,7 +15,7 @@ const labels: Record<GraphEntityType, string> = {
 };
 const entityTypes = Object.keys(labels) as GraphEntityType[];
 
-export default function QuickReferencePanel({ onClose, onOpenEntity }: { onClose: () => void; onOpenEntity: () => void }) {
+export default function QuickReferencePanel({ onClose, onOpenEntity, preparing }: { onClose: () => void; onOpenEntity: () => void; preparing?: boolean }) {
   const { campaignData } = useCampaignData();
   const { currentCampaignId, user } = useCampaignSession();
   const { openInTab } = useCampaignTabs();
@@ -95,7 +95,7 @@ export default function QuickReferencePanel({ onClose, onOpenEntity }: { onClose
           {entityTypes.map((value) => <option key={value} value={value}>{labels[value]}</option>)}
         </select>
       </div>
-      <p className="my-3 text-xs theme-text-secondary" role="status">{configQuery.isPending ? '正在读取权限…' : configQuery.isError ? '权限读取失败，请重新打开浮窗。' : `${keyword ? '匹配' : '最近更新'} ${matches.length} 项${matches.length > 40 ? '，显示前 40 项' : ''} · 点击在右侧打开`}</p>
+      <p className="my-3 text-xs theme-text-secondary" role="status">{configQuery.isPending ? '正在读取权限…' : configQuery.isError ? '权限读取失败，请重新打开浮窗。' : `${keyword ? '匹配' : '最近更新'} ${matches.length} 项${matches.length > 40 ? '，显示前 40 项' : ''} · 点击在${preparing ? '编辑区' : '右侧'}打开`}</p>
       {shares.isError && <button type="button" className="mb-2 text-xs text-primary" onClick={() => void shares.refetch()}>共享资料读取失败，点击重试</button>}
       <div className="quick-reference__results" aria-busy={query.trim().toLowerCase() !== keyword}>
         {matches.slice(0, 40).map((entry) => (

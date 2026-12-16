@@ -68,7 +68,7 @@ const EntityCard: React.FC<EntityCardProps> = ({
               <GripVertical size={16} />
             </span>
           )}
-          <h3 className="text-base font-semibold truncate" style={{ color: entity.titleColor || '#111827' }}>{entity.name}</h3>
+          <h3 className="text-base font-semibold truncate" style={{ color: entity.titleColor || 'var(--entity-title-color, #111827)' }}>{entity.name}</h3>
         </div>
         <button
           data-tour="entity-card-split"

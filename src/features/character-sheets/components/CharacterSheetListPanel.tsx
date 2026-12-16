@@ -2,11 +2,15 @@ import React from 'react';
 import type { CharacterSheetSummary } from '../../../generated/api';
 import { getCampaignRoleLabel } from '../../../utils/campaignRoles';
 import { formatCharacterSheetSystem, type CharacterSheetSystem } from '../utils';
+import CardTransfer from './CardTransfer';
+import type { CardData } from '../cardFile';
+import type { SheetPack } from '../templates';
 
 interface CharacterSheetListPanelProps {
   memberRole: string;
   createName: string;
-  createSystem: CharacterSheetSystem;
+  templates: SheetPack[];
+  templateId: string;
   canCreateSheet: boolean;
   busy: boolean;
   searchText: string;
@@ -16,7 +20,8 @@ interface CharacterSheetListPanelProps {
   activeSheetId?: string;
   isLoading: boolean;
   onCreateNameChange: (value: string) => void;
-  onCreateSystemChange: (value: CharacterSheetSystem) => void;
+  onTemplateChange: (value: string) => void;
+  onImportCard: (card: CardData) => Promise<void>;
   onSearchTextChange: (value: string) => void;
   onSystemFilterChange: (value: 'all' | CharacterSheetSystem) => void;
   onCreate: () => void;
@@ -29,7 +34,8 @@ interface CharacterSheetListPanelProps {
 const CharacterSheetListPanel: React.FC<CharacterSheetListPanelProps> = ({
   memberRole,
   createName,
-  createSystem,
+  templates,
+  templateId,
   canCreateSheet,
   busy,
   searchText,
@@ -39,7 +45,8 @@ const CharacterSheetListPanel: React.FC<CharacterSheetListPanelProps> = ({
   activeSheetId,
   isLoading,
   onCreateNameChange,
-  onCreateSystemChange,
+  onTemplateChange,
+  onImportCard,
   onSearchTextChange,
   onSystemFilterChange,
   onCreate,
@@ -58,7 +65,10 @@ const CharacterSheetListPanel: React.FC<CharacterSheetListPanelProps> = ({
       </div>
 
       <div className="page-section space-y-3">
-        <div className="text-sm font-medium">新建角色卡</div>
+        <div className="flex items-center justify-between gap-2 text-sm font-medium">
+          新建角色卡
+          {canCreateSheet && <CardTransfer busy={busy} onImport={onImportCard} />}
+        </div>
         <input
           value={createName}
           onChange={(event) => onCreateNameChange(event.target.value)}
@@ -66,12 +76,14 @@ const CharacterSheetListPanel: React.FC<CharacterSheetListPanelProps> = ({
           className="w-full px-3 py-2 border border-theme rounded bg-transparent text-sm"
         />
         <select
-          value={createSystem}
-          onChange={(event) => onCreateSystemChange(event.target.value as CharacterSheetSystem)}
+          value={templateId}
+          aria-label="角色卡模板"
+          onChange={(event) => onTemplateChange(event.target.value)}
           className="w-full px-3 py-2 border border-theme rounded bg-transparent text-sm"
         >
-          <option value="coc7">CoC 7版</option>
-          <option value="dnd5e">DND 5e</option>
+          {templates.map(pack => <option key={pack.id} value={pack.id}>
+            {pack.name}{pack.id !== pack.system && ' · ' + formatCharacterSheetSystem(pack.system)}
+          </option>)}
         </select>
         <div className="grid grid-cols-2 gap-2">
           <button

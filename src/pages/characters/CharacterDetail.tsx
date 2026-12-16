@@ -9,6 +9,19 @@ import { Character, CustomSubItem } from '../../types';
 import { queryKeys } from '../../query/queryKeys';
 import { characterSheetService } from '../../services/characterSheetService';
 import { useCampaignMemberRole } from '../../hooks/useCampaignMemberRole';
+import AttributeOffer from '../../features/smart-paste/AttributeOffer';
+import { markdownToPreviewText } from '../../components/common/richTextReference';
+
+function cardText(character: Character) {
+  const sections = character.sectionSubItems;
+  const items = [...(sections?.basic ?? []), ...(sections?.goals ?? [])];
+  const text = items.filter(item => item.content.trim()).map(item => {
+    const body = markdownToPreviewText(item.content);
+    return item.title === '能力' ? '能力：' + body : body;
+  });
+  if (!items.some(item => item.title === '属性') && character.attributes) text.unshift(character.attributes);
+  return text.length ? text.join('\n') : [character.details, character.desireOrGoal].join('\n');
+}
 
 interface CharacterDetailProps {
   entityId?: string;
@@ -21,6 +34,7 @@ const CharacterDetail: React.FC<CharacterDetailProps> = ({ entityId }) => {
   const { campaignData, deleteEntity, updateEntity } = useCampaignData();
   const { saveCampaign, currentCampaignId, user } = useCampaignSession();
   const { canManageCampaignContent } = useCampaignMemberRole();
+  const [quickId, setQuickId] = React.useState('');
   const sectionDefs = [
     { key: 'basic', title: '基本信息' },
     { key: 'goals', title: '属性与目标' },
@@ -119,6 +133,11 @@ const CharacterDetail: React.FC<CharacterDetailProps> = ({ entityId }) => {
             >
               打开角色卡管理
             </button>
+            {quickId === character.id && currentCampaignId
+              ? <AttributeOffer key={character.id} character={character} campaignId={currentCampaignId}
+                text={cardText(character)} dismiss={() => setQuickId('')} />
+              : <button type="button" className="px-3 py-2 rounded border border-theme hover:bg-primary-light text-sm"
+                onClick={() => setQuickId(character.id)}>快速建卡</button>}
           {linkedSheetsQuery.isLoading ? (
             <div className="text-sm theme-text-secondary">正在加载关联角色卡...</div>
           ) : linkedSheetsQuery.isError ? (

@@ -5,8 +5,12 @@ import RichTextEditor from './RichTextEditor';
 import RichTextDisplay from './RichTextDisplay';
 import ConfirmDialog from './ConfirmDialog';
 import { CustomSubItem } from '../../types';
+import { useCampaignSession } from '../../context/CampaignContext';
+import AttributeOffer from '../../features/smart-paste/AttributeOffer';
+import { selectedAttributes } from '../../features/rule-library/extractAttributes';
 
 interface CustomSubItemsEditorProps {
+  imageNamePrefix?: string;
   compact?: boolean;
   items: CustomSubItem[];
   onChange: (items: CustomSubItem[]) => void;
@@ -19,6 +23,7 @@ interface CustomSubItemsEditorProps {
 }
 
 const CustomSubItemsEditor: React.FC<CustomSubItemsEditorProps> = ({
+  imageNamePrefix,
   compact = false,
   items,
   onChange,
@@ -32,6 +37,8 @@ const CustomSubItemsEditor: React.FC<CustomSubItemsEditorProps> = ({
   const [search, setSearch] = useState('');
   const [removingItem, setRemovingItem] = useState<CustomSubItem | null>(null);
   const [editingIds, setEditingIds] = useState<string[]>([]);
+  const { currentCampaignId } = useCampaignSession();
+  const [selection, setSelection] = useState<{ id: string; input: ReturnType<typeof selectedAttributes> }>();
 
   useEffect(() => {
     if (ensureOneItem && items.length === 0) {
@@ -201,6 +208,8 @@ const CustomSubItemsEditor: React.FC<CustomSubItemsEditorProps> = ({
               <button
                 type="button"
                 onClick={() => toggleCollapse(item.id)}
+                data-role="subitem-toggle"
+                aria-expanded={!collapsed}
                 className="text-xs theme-text-secondary hover:text-primary px-2 py-1 border border-theme rounded"
               >
                 {collapsed ? '展开' : '收起'}
@@ -267,6 +276,8 @@ const CustomSubItemsEditor: React.FC<CustomSubItemsEditorProps> = ({
               isEditing ? (
                 <div data-direct-content-editor-id={item.id} className={compact ? 'subitem-editor' : undefined}>
                   <RichTextEditor
+                    imageNamePrefix={imageNamePrefix || item.title}
+                    excerptLabel={[imageNamePrefix, item.title].filter(Boolean).join(' / ')}
                     value={item.content}
                     onChange={(val) => updateItem(item.id, { content: val })}
                     placeholder="子项目内容..."
@@ -282,6 +293,10 @@ const CustomSubItemsEditor: React.FC<CustomSubItemsEditorProps> = ({
                   tabIndex={directEditOnContentClick ? 0 : undefined}
                   aria-label={directEditOnContentClick ? `编辑${item.title || '未命名子项目'}的内容` : undefined}
                   onDoubleClick={(event) => handleContentDoubleClick(event, item.id)}
+                  onMouseUp={event => {
+                    const input = selectedAttributes(event.currentTarget);
+                    setSelection(input ? { id: item.id, input } : undefined);
+                  }}
                   onKeyDown={(event) => handleContentKeyDown(event, item.id)}
                 >
                   {item.content?.trim() ? (
@@ -293,6 +308,10 @@ const CustomSubItemsEditor: React.FC<CustomSubItemsEditorProps> = ({
                   )}
                 </div>
               )
+            )}
+            {!collapsed && !isEditing && selection?.id === item.id && selection.input && (
+              <AttributeOffer key={selection.input.text} campaignId={currentCampaignId} {...selection.input}
+                dismiss={() => setSelection(undefined)} />
             )}
           </div>
         );

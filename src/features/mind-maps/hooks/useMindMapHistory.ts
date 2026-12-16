@@ -30,6 +30,16 @@ const EMPTY_HISTORY: MindMapHistoryState = {
   future: [],
 };
 
+const createHistorySession = () => ({
+  histories: {} as Record<string, MindMapHistoryState>,
+  version: 1,
+  hydrated: false,
+  dirty: false,
+  active: true,
+  keepalive: false,
+  savePromise: null as Promise<void> | null,
+});
+
 export const recordMindMapHistory = (
   history: MindMapHistoryState,
   current: MindMapDocument
@@ -89,12 +99,8 @@ export const useMindMapHistory = ({
 }: UseMindMapHistoryOptions) => {
   const [histories, setHistories] = useState<Record<string, MindMapHistoryState>>({});
   const [syncStatus, setSyncStatus] = useState<MindMapHistorySyncStatus>('loading');
-  const historiesRef = useRef<Record<string, MindMapHistoryState>>({});
-  const versionRef = useRef(1);
-  const hydratedRef = useRef(false);
-  const dirtyRef = useRef(false);
+  const sessionRef = useRef(createHistorySession());
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const requestGenerationRef = useRef(0);
 
   const activeHistory = useMemo(
     () => (activeMindMap ? histories[activeMindMap.id] || EMPTY_HISTORY : EMPTY_HISTORY),
@@ -102,56 +108,52 @@ export const useMindMapHistory = ({
   );
 
   const persistHistories = useCallback(async (keepalive = false) => {
-    if (!campaignId || !user || !hydratedRef.current || !dirtyRef.current) return;
-    const requestGeneration = ++requestGenerationRef.current;
-    let payload = historiesRef.current;
-    if (!keepalive) {
-      setSyncStatus('saving');
-    }
-
-    try {
-      let saved;
+    const session = sessionRef.current;
+    if (!campaignId || !user || !session.hydrated || !session.dirty) return;
+    session.keepalive ||= keepalive;
+    if (session.savePromise) return session.savePromise;
+    const savePromise = (async () => {
+      if (session.active) setSyncStatus('saving');
       try {
-        saved = await mindMapHistoryService.save(
-          campaignId,
-          user,
-          payload,
-          versionRef.current,
-          keepalive
-        );
-      } catch (error) {
-        if (!(error instanceof MindMapHistoryConflictError)) throw error;
-        versionRef.current = error.current.version;
-        const localPayload = payload;
-        payload = mergeLoadedHistories(error.current.histories || {}, localPayload);
-        if (historiesRef.current === localPayload) {
-          historiesRef.current = payload;
-          setHistories(payload);
+        while (session.dirty) {
+          let payload = session.histories;
+          let saved;
+          try {
+            saved = await mindMapHistoryService.save(
+              campaignId, user, payload, session.version, session.keepalive
+            );
+          } catch (error) {
+            if (!(error instanceof MindMapHistoryConflictError)) throw error;
+            session.version = error.current.version;
+            // Local entries already contain their history; concatenating full
+            // snapshots on conflict duplicates undo steps. Use the latest edits.
+            payload = { ...error.current.histories, ...session.histories };
+            session.histories = payload;
+            if (session.active) setHistories(payload);
+            saved = await mindMapHistoryService.save(
+              campaignId, user, payload, session.version, session.keepalive
+            );
+          }
+          session.version = saved.version;
+          session.dirty = session.histories !== payload;
         }
-        saved = await mindMapHistoryService.save(
-          campaignId,
-          user,
-          payload,
-          versionRef.current,
-          keepalive
-        );
+        if (session.active) setSyncStatus('ready');
+      } catch {
+        if (session.active) setSyncStatus('error');
       }
-      if (requestGeneration !== requestGenerationRef.current) return;
-      versionRef.current = saved.version;
-      dirtyRef.current = historiesRef.current !== payload;
-      if (!keepalive) {
-        setSyncStatus(dirtyRef.current ? 'saving' : 'ready');
-      }
-    } catch {
-      if (!keepalive && requestGeneration === requestGenerationRef.current) {
-        setSyncStatus('error');
-      }
+    })();
+    session.savePromise = savePromise;
+    try {
+      await savePromise;
+    } finally {
+      session.savePromise = null;
+      session.keepalive = false;
     }
   }, [campaignId, user]);
 
   const scheduleHistorySave = useCallback(() => {
-    dirtyRef.current = true;
-    if (!hydratedRef.current) return;
+    sessionRef.current.dirty = true;
+    if (!sessionRef.current.hydrated) return;
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current);
     }
@@ -166,29 +168,25 @@ export const useMindMapHistory = ({
       current: Record<string, MindMapHistoryState>
     ) => Record<string, MindMapHistoryState>
   ) => {
-    const next = updater(historiesRef.current);
-    historiesRef.current = next;
+    const next = updater(sessionRef.current.histories);
+    sessionRef.current.histories = next;
     setHistories(next);
     scheduleHistorySave();
   }, [scheduleHistorySave]);
 
   useEffect(() => {
-    let active = true;
+    const session = createHistorySession();
+    sessionRef.current = session;
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
     }
-    historiesRef.current = {};
     setHistories({});
-    versionRef.current = 1;
-    hydratedRef.current = false;
-    dirtyRef.current = false;
-    requestGenerationRef.current += 1;
 
     if (!campaignId || !user) {
       setSyncStatus('error');
       return () => {
-        active = false;
+        session.active = false;
       };
     }
 
@@ -205,33 +203,33 @@ export const useMindMapHistory = ({
     document.addEventListener('visibilitychange', flushWhenHidden);
     void mindMapHistoryService.load(campaignId, user)
       .then((document) => {
-        if (!active) return;
-        versionRef.current = document.version;
-        const merged = mergeLoadedHistories(document.histories || {}, historiesRef.current);
-        const hadLocalChanges = dirtyRef.current;
-        historiesRef.current = merged;
+        if (!session.active) return;
+        session.version = document.version;
+        const merged = mergeLoadedHistories(document.histories || {}, session.histories);
+        const hadLocalChanges = session.dirty;
+        session.histories = merged;
         setHistories(merged);
-        hydratedRef.current = true;
+        session.hydrated = true;
         setSyncStatus('ready');
         if (hadLocalChanges) {
           scheduleHistorySave();
         }
       })
       .catch(() => {
-        if (!active) return;
-        hydratedRef.current = true;
+        if (!session.active) return;
+        session.hydrated = true;
         setSyncStatus('error');
       });
 
     return () => {
-      active = false;
+      session.active = false;
       window.removeEventListener('pagehide', flushBeforePageExit);
       document.removeEventListener('visibilitychange', flushWhenHidden);
       if (saveTimerRef.current) {
         clearTimeout(saveTimerRef.current);
         saveTimerRef.current = null;
       }
-      if (hydratedRef.current && dirtyRef.current) {
+      if (session.hydrated && session.dirty) {
         void persistHistories(true);
       }
     };
@@ -257,7 +255,7 @@ export const useMindMapHistory = ({
 
   const undo = useCallback(() => {
     if (!activeMindMap) return;
-    const history = historiesRef.current[activeMindMap.id] || EMPTY_HISTORY;
+    const history = sessionRef.current.histories[activeMindMap.id] || EMPTY_HISTORY;
     const result = undoMindMapHistory(history, activeMindMap);
     if (!result) return;
     updateHistories((current) => ({
@@ -269,7 +267,7 @@ export const useMindMapHistory = ({
 
   const redo = useCallback(() => {
     if (!activeMindMap) return;
-    const history = historiesRef.current[activeMindMap.id] || EMPTY_HISTORY;
+    const history = sessionRef.current.histories[activeMindMap.id] || EMPTY_HISTORY;
     const result = redoMindMapHistory(history, activeMindMap);
     if (!result) return;
     updateHistories((current) => ({
@@ -280,7 +278,7 @@ export const useMindMapHistory = ({
   }, [activeMindMap, persistMindMap, updateHistories]);
 
   const discardHistory = useCallback((mindMapId: string) => {
-    if (!historiesRef.current[mindMapId]) return;
+    if (!sessionRef.current.histories[mindMapId]) return;
     updateHistories((current) => {
       const next = { ...current };
       delete next[mindMapId];

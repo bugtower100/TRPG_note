@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Archive, ChevronDown, ChevronRight, Download, X } from 'lucide-react';
 import { useCampaignSession } from '../../../context/CampaignContext';
 import { prepPackageService, type PrepPackageCatalogCategory } from '../../../services/prepPackageService';
+import DocumentExportOptions from '../../prep-documents/DocumentExportOptions';
 
 type SelectionState = Record<string, string[]>;
 
@@ -10,11 +11,24 @@ const PrepPackageManager: React.FC = () => {
   const [catalog, setCatalog] = useState<PrepPackageCatalogCategory[]>([]);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [selections, setSelections] = useState<SelectionState>({});
+  const [documents, setDocuments] = useState<string[]>([]);
   const [packageName, setPackageName] = useState('');
   const [exportDialogOpen, setExportDialogOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState('');
+
+  const cited = useMemo(() => {
+    const ids = new Set<string>();
+    for (const category of catalog) {
+      const selected = new Set(selections[category.key]);
+      for (const item of category.items) {
+        if (selected.has(item.id)) item.documentIds?.forEach(id => ids.add(id));
+      }
+    }
+    return ids;
+  }, [catalog, selections]);
+  const documentIds = documents.filter(id => cited.has(id));
 
   const missingDependencies = useMemo(() => {
     const entries = new Map<string, PrepPackageCatalogCategory['items'][number] & { key: string; label: string }>(
@@ -49,12 +63,14 @@ const PrepPackageManager: React.FC = () => {
   };
 
   const loadCatalog = async () => {
+    setDocuments([]);
+    setSelections({});
+    setCatalog([]);
     if (!currentCampaignId) return;
     if (hasUnsavedChanges || isCampaignSaving) { setStatus('请先保存当前修改，再读取导出清单。'); return; }
     setLoading(true);
     try {
       setCatalog(await prepPackageService.getCatalog(currentCampaignId, user));
-      setSelections({});
       setStatus('');
     } catch (error) {
       setStatus(error instanceof Error ? error.message : '读取可导出内容失败。');
@@ -82,8 +98,8 @@ const PrepPackageManager: React.FC = () => {
     setBusy(true);
     setStatus('');
     try {
-      await prepPackageService.exportPackage(currentCampaignId, user, packageName.trim(), selections);
-      setStatus(`已导出 ${selectedCount} 个条目；引用到的图片资源已自动随包打包。`);
+      await prepPackageService.exportPackage(currentCampaignId, user, packageName.trim(), selections, documentIds);
+      setStatus(`已导出 ${selectedCount} 个条目和引用的图片资源，附带 ${documentIds.length} 份原文。`);
       setExportDialogOpen(false);
     } catch (error) {
       setStatus(error instanceof Error ? error.message : '备团包导出失败。');
@@ -104,12 +120,12 @@ const PrepPackageManager: React.FC = () => {
       {status && <div className="rounded border border-theme px-3 py-2 text-sm theme-text-secondary">{status}</div>}
       {exportDialogOpen ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="选择备团包导出内容" onClick={() => { if (!busy) setExportDialogOpen(false); }}>
-          <div className="theme-card flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-theme shadow-2xl" onClick={(event) => event.stopPropagation()}>
+          <div className="prep-export-dialog flex max-h-[90vh] w-full max-w-3xl flex-col overflow-y-auto rounded-xl border border-theme shadow-2xl" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-start justify-between gap-4 border-b border-theme px-5 py-4">
               <div><h4 className="text-lg font-semibold">选择备团包内容</h4><p className="mt-1 text-sm theme-text-secondary">直接勾选板块可全选；展开后可以只选其中部分条目。</p></div>
               <button type="button" onClick={() => setExportDialogOpen(false)} disabled={busy} className="rounded border border-theme p-2 hover:bg-primary-light disabled:opacity-50" aria-label="关闭备团包导出窗口"><X size={18} /></button>
             </div>
-            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
+            <div className="min-h-24 flex-1 space-y-4 overflow-y-auto p-5">
               <input value={packageName} onChange={(event) => setPackageName(event.target.value)} placeholder="备团包名称（留空则使用模组名）" className="w-full rounded border border-theme bg-transparent px-3 py-2 text-sm" />
               <p className="text-xs theme-text-secondary">团队笔记、任务看板、成员权限、回收站和区块模板不会导出。图片资源会自动随包导出；未选条目的关联关系和地图点位不会保留。</p>
               {missingDependencies.length > 0 && <div className="rounded border border-amber-400 p-3 space-y-2 text-sm">
@@ -147,6 +163,9 @@ const PrepPackageManager: React.FC = () => {
                 </div>
               )}
             </div>
+            {cited.size > 0 && <div className="shrink-0 px-5 pb-3">
+              <DocumentExportOptions campaignId={currentCampaignId} cited={cited} selected={documentIds} onChange={setDocuments} />
+            </div>}
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-theme px-5 py-4">
               <span className="text-sm theme-text-secondary">已选择 {selectedCount} 个条目</span>
               <div className="flex gap-2">

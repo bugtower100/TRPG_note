@@ -1,6 +1,8 @@
 package main
 
 import (
+	"log"
+	"os"
 	"strings"
 	"time"
 
@@ -138,8 +140,11 @@ func createV2Campaign(db *gorm.DB, userID, username, name, description string) (
 	}, nil
 }
 
-func deleteV2Campaign(db *gorm.DB, campaignID string) error {
-	return db.Transaction(func(tx *gorm.DB) error {
+func deleteV2Campaign(db *gorm.DB, campaignID, baseDir string) error {
+	err := db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("campaign_id = ?", campaignID).Delete(&campaignAttachment{}).Error; err != nil {
+			return err
+		}
 		if err := tx.Where("campaign_id = ?", campaignID).Delete(&V2CampaignDocument{}).Error; err != nil {
 			return err
 		}
@@ -175,4 +180,11 @@ func deleteV2Campaign(db *gorm.DB, campaignID string) error {
 		}
 		return removePublicCampaignIndex(tx, campaignID)
 	})
+	if err != nil {
+		return err
+	}
+	if err := os.RemoveAll(campaignAttachmentDir(baseDir, campaignID)); err != nil {
+		log.Printf("failed to remove campaign attachments: %v", err)
+	}
+	return nil
 }

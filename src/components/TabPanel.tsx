@@ -5,7 +5,8 @@ import EntityDetailView from './common/EntityDetailView';
 
 interface TabPanelProps {
   maximized: boolean;
-  onToggleMaximize: () => void;
+  onToggleMaximize?: () => void;
+  workspaceLabel?: string;
   mobileMode?: boolean;
   mobileOpen?: boolean;
   onCloseMobile?: () => void;
@@ -18,6 +19,7 @@ const MAIN_CONTENT_MIN_WIDTH = 280;
 const TabPanel: React.FC<TabPanelProps> = ({
   maximized,
   onToggleMaximize,
+  workspaceLabel,
   mobileMode = false,
   mobileOpen = false,
   onCloseMobile,
@@ -90,6 +92,7 @@ const TabPanel: React.FC<TabPanelProps> = ({
 
     const escapeAttr = (value: string) => value.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
 
+    let timer: number;
     const runJump = (attempt = 0) => {
       const sectionSelector = activeTab.targetSectionTitleLower
         ? `[data-section-title="${escapeAttr(activeTab.targetSectionTitleLower)}"]`
@@ -106,34 +109,42 @@ const TabPanel: React.FC<TabPanelProps> = ({
         : section;
 
       if (target) {
+        if (activeTab.targetSubItemId) {
+          target.querySelector<HTMLButtonElement>('[data-role="subitem-toggle"][aria-expanded="false"]')?.click();
+          if (target.dataset.timelineNode) target.click();
+        }
         target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        if (workspaceLabel && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          target.animate([{ backgroundColor: 'var(--primary-light)' }, { backgroundColor: 'transparent' }], 1400);
+        }
         return;
       }
 
       if (attempt < 8) {
-        window.setTimeout(() => runJump(attempt + 1), 70);
+        timer = window.setTimeout(() => runJump(attempt + 1), 70);
       }
     };
 
-    window.setTimeout(() => runJump(0), 30);
-  }, [activeTab]);
+    timer = window.setTimeout(() => runJump(0), 30);
+    return () => window.clearTimeout(timer);
+  }, [activeTab, workspaceLabel]);
 
-  if (tabs.length === 0) return null;
+  if (!workspaceLabel && tabs.length === 0) return null;
   if (mobileMode && !mobileOpen) return null;
 
   return (
     <div
       ref={panelRef}
       className={`detail-panel relative border-l border-theme bg-theme-card flex flex-col h-full min-h-0 z-20 ${
-        mobileMode ? 'fixed top-0 right-0 w-full max-w-full' : `${maximized ? 'w-full' : 'flex-none'}`
+        workspaceLabel ? 'prep-tabs' : mobileMode ? 'fixed top-0 right-0 w-full max-w-full' : `${maximized ? 'w-full' : 'flex-none'}`
       }`}
-      style={!mobileMode && !maximized ? {
+      style={!workspaceLabel && !mobileMode && !maximized ? {
         width: panelWidth === null ? '50%' : `${panelWidth}px`,
         minWidth: `${PANEL_MIN_WIDTH}px`,
         maxWidth: `calc(100% - ${MAIN_CONTENT_MIN_WIDTH}px)`,
       } : undefined}
     >
-      {!mobileMode && !maximized ? (
+      {!workspaceLabel && !mobileMode && !maximized ? (
         <div
           role="separator"
           aria-label="调整右侧详情面板宽度"
@@ -155,24 +166,35 @@ const TabPanel: React.FC<TabPanelProps> = ({
       ) : null}
       {/* Tab Headers */}
       <div className="detail-panel__tabs flex shrink-0 overflow-x-auto border-b border-theme bg-transparent">
-        <div className="flex items-center px-3 border-r border-theme">
-          {mobileMode && (
-            <button
-              onClick={onCloseMobile}
-              className="flex items-center gap-1 text-xs px-2 py-1 rounded border border-theme theme-text-secondary hover:text-primary hover:border-primary mr-2"
-            >
-              <X size={14} />
-              关闭
-            </button>
-          )}
+        {workspaceLabel ? (
           <button
-            onClick={onToggleMaximize}
-            className="flex items-center gap-1 text-xs px-2 py-1 rounded border border-theme theme-text-secondary hover:text-primary hover:border-primary"
+            type="button"
+            className="shrink-0 px-4 text-sm border-r border-theme"
+            aria-pressed={!activeTab}
+            onClick={() => setActiveTabId(null)}
           >
-            {maximized ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
-            {maximized ? '还原' : '最大化'}
+            {workspaceLabel}
           </button>
-        </div>
+        ) : (
+          <div className="flex items-center px-3 border-r border-theme">
+            {mobileMode && (
+              <button
+                onClick={onCloseMobile}
+                className="flex items-center gap-1 text-xs px-2 py-1 rounded border border-theme theme-text-secondary hover:text-primary hover:border-primary mr-2"
+              >
+                <X size={14} />
+                关闭
+              </button>
+            )}
+            <button
+              onClick={onToggleMaximize}
+              className="flex items-center gap-1 text-xs px-2 py-1 rounded border border-theme theme-text-secondary hover:text-primary hover:border-primary"
+            >
+              {maximized ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+              {maximized ? '还原' : '最大化'}
+            </button>
+          </div>
+        )}
         {tabs.map(tab => (
           <div
             key={tab.id}
@@ -194,10 +216,15 @@ const TabPanel: React.FC<TabPanelProps> = ({
             </button>
           </div>
         ))}
+        {workspaceLabel && onToggleMaximize && (
+          <button type="button" className="prep-size" onClick={onToggleMaximize} title={maximized ? '还原双栏' : '最大化编辑区'}>
+            {maximized ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+          </button>
+        )}
       </div>
 
       {/* Tab Content */}
-      <div ref={contentRef} className="detail-panel__content flex-1 min-h-0 overflow-y-auto bg-theme-card">
+      <div ref={contentRef} hidden={!!workspaceLabel && !activeTab} className="detail-panel__content flex-1 min-h-0 overflow-y-auto bg-theme-card">
         {activeTab && renderContent(activeTab)}
       </div>
     </div>

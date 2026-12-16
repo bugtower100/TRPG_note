@@ -28,6 +28,7 @@ const DndSheetFields: React.FC<DndSheetFieldsProps> = ({
   const hp = getRecord(derived.hp);
   const currency = getRecord(data.currency);
   const skills = getRecord(data.skills);
+  const totals = getRecord(data.skillTotals);
 
   const statKeys = [
     ['str', '力量'],
@@ -245,7 +246,15 @@ const DndSheetFields: React.FC<DndSheetFieldsProps> = ({
                 <span className="font-medium">{name}</span>
                 <span className="ml-1.5 text-xs theme-text-secondary">{ability}</span>
               </span>
-              <select
+              {typeof totals[name] === 'number' ? (
+                <span className="flex items-center gap-1">
+                  <input type="number" aria-label={name + ' 固定加值'} className="w-16 rounded border border-theme bg-transparent p-1"
+                    value={Number(totals[name])}
+                    onChange={event => onNestedFieldChange('skillTotals', name, Number(event.target.value))} />
+                  <button type="button" className="text-xs text-primary" title="取消固定加值，改用属性与熟练度计算"
+                    onClick={() => onNestedFieldChange('skillTotals', name, '')}>改用熟练度</button>
+                </span>
+              ) : <select
                 value={getNumberValue(skills[name], 0)}
                 onChange={(event) => onSkillsChange({ ...skills, [name]: Number(event.target.value) })}
                 className="px-2 py-1.5 border border-theme rounded bg-transparent"
@@ -254,7 +263,7 @@ const DndSheetFields: React.FC<DndSheetFieldsProps> = ({
                 <option value={0.5}>半熟练</option>
                 <option value={1}>熟练</option>
                 <option value={2}>专精</option>
-              </select>
+              </select>}
             </label>
           ))}
         </div>

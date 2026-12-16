@@ -53,11 +53,14 @@ function AppContent() {
     return <StartupSplashScreen message="正在恢复用户与最近打开的模组..." />;
   }
 
-  // If not logged in or no campaign selected, show Landing Page
-  if (!user || !currentCampaignId) {
-    return <LandingPage />;
-  }
+  return (
+    <GuideProvider>
+      {!user || !currentCampaignId ? <LandingPage /> : <Workspace />}
+    </GuideProvider>
+  );
+}
 
+function Workspace() {
   return (
     <ErrorBoundary>
       <Router>
@@ -118,9 +121,7 @@ function AppContent() {
 function App() {
   return (
     <CampaignProvider>
-      <GuideProvider>
-        <AppContent />
-      </GuideProvider>
+      <AppContent />
     </CampaignProvider>
   );
 }

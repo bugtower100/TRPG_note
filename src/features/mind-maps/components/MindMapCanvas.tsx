@@ -8,7 +8,6 @@ import {
   ReactFlow,
   ReactFlowProvider,
   useNodesState,
-  useReactFlow,
   type NodeTypes,
   type Connection,
 } from '@xyflow/react';
@@ -23,6 +22,7 @@ import type {
 } from '../../../components/common/richTextReference';
 import { RichTextTooltipContent } from '../../../components/common/richTextReference';
 import MindMapNodeCard from './MindMapNodeCard';
+import MindMapViewport from './MindMapViewport';
 import { layoutMindMap, type MindMapFlowNode } from '../utils/layoutMindMap';
 import {
   tokenizeMindMapKeywords,
@@ -75,7 +75,6 @@ const MindMapCanvasInner = ({
   onOpenTarget,
   onNodePositionChange,
 }: MindMapCanvasInnerProps) => {
-  const { fitView } = useReactFlow<MindMapFlowNode>();
   const [previewTooltip, setPreviewTooltip] = useState<TooltipState | null>(null);
   const showPreview = useCallback((
     target: TooltipTargetPayload,
@@ -162,19 +161,30 @@ const MindMapCanvasInner = ({
   );
 
   useEffect(() => {
-    setNodes(derivedNodes);
+    setNodes((current) => {
+      const previous = new Map(current.map((node) => [node.id, node]));
+      return derivedNodes.map((node) => {
+        const existing = previous.get(node.id);
+        return {
+          ...node,
+          measured: existing?.data.imageRef === node.data.imageRef ? existing?.measured : undefined,
+          ...(existing?.dragging ? { position: existing.position, dragging: true } : {}),
+        };
+      });
+    });
   }, [derivedNodes, setNodes]);
 
   useEffect(() => {
     setPreviewTooltip(null);
   }, [mindMap.id]);
 
-  useEffect(() => {
-    const frameId = window.requestAnimationFrame(() => {
-      void fitView({ padding: 0.18, duration: 280, maxZoom: 1.25 });
-    });
-    return () => window.cancelAnimationFrame(frameId);
-  }, [fitRequest, fitView, layoutResult.nodes.length, mindMap.id, mindMap.layoutDirection]);
+  const fitKey = JSON.stringify([
+    fitRequest, mindMap.layoutDirection, layoutResult.nodes.map((node) => node.id),
+  ]);
+  // Do not let a new fit request run against nodes from the previous render.
+  const nodesSynchronized = nodes.length === derivedNodes.length
+    && nodes.every((node, index) => node.data === derivedNodes[index].data
+      && node.selected === derivedNodes[index].selected);
 
   return (
     <>
@@ -185,12 +195,9 @@ const MindMapCanvasInner = ({
       nodesDraggable
       nodesConnectable
       elementsSelectable
-      onlyRenderVisibleElements
       deleteKeyCode={null}
-      minZoom={0.2}
+      minZoom={0.01}
       maxZoom={2}
-      fitView
-      fitViewOptions={{ padding: 0.18, maxZoom: 1.25 }}
       className="mind-map-flow"
       aria-label={`${mindMap.name}思维导图/白板画布`}
       onNodeClick={(_, node) => {
@@ -207,13 +214,14 @@ const MindMapCanvasInner = ({
       onNodesChange={onNodesChange}
       onPaneClick={onClearSelection}
     >
+      <MindMapViewport nodes={nodes} requestKey={fitKey} ready={nodesSynchronized} />
       <Background
         variant={BackgroundVariant.Dots}
         gap={22}
         size={1.2}
         color="var(--border-color)"
       />
-      <Controls showInteractive={false} />
+      <Controls showInteractive={false} fitViewOptions={{ padding: 0.18, minZoom: 0, maxZoom: 1.25 }} />
       <MiniMap<MindMapFlowNode>
         className="mind-map-minimap"
         nodeColor={(node) => (
@@ -271,7 +279,7 @@ interface MindMapCanvasProps {
 }
 
 const MindMapCanvas = (props: MindMapCanvasProps) => (
-  <ReactFlowProvider>
+  <ReactFlowProvider key={props.mindMap.id}>
     <MindMapCanvasInner {...props} />
   </ReactFlowProvider>
 );

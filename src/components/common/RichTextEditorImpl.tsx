@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Image as ImageIcon, Link, Bold, Italic, List, Eye, Edit, Underline, Palette, Highlighter } from 'lucide-react';
-import { Editor, defaultValueCtx, editorViewCtx, remarkStringifyOptionsCtx, rootCtx } from '@milkdown/core';
+import { Editor, defaultValueCtx, editorViewCtx, remarkStringifyOptionsCtx, rootCtx, serializerCtx } from '@milkdown/core';
 import { commonmark, insertImageCommand, toggleEmphasisCommand, toggleLinkCommand, toggleStrongCommand, wrapInBulletListCommand } from '@milkdown/preset-commonmark';
 import { gfm } from '@milkdown/preset-gfm';
 import { history } from '@milkdown/plugin-history';
@@ -12,6 +12,14 @@ import { Decoration, DecorationSet } from '@milkdown/prose/view';
 import { createPortal } from 'react-dom';
 import { useCampaignData, useCampaignTabs } from '../../context/CampaignContext';
 import { CampaignData } from '../../types';
+import SmartPasteMenu from '../../features/smart-paste/SmartPasteMenu';
+import AttributeOffer from '../../features/smart-paste/AttributeOffer';
+import { mayHaveAttributes, selectedAttributes } from '../../features/rule-library/extractAttributes';
+import ImagePasteNotice from '../../features/smart-paste/ImagePasteNotice';
+import { createImagePastePlugin, type ImagePasteResult } from '../../features/smart-paste/imagePastePlugin';
+import { createSmartPastePlugin, insertExcerpt, type PasteOptions } from '../../features/smart-paste/smartPastePlugin';
+import { ExcerptContext } from '../../features/prep-documents/excerptContext';
+import { splitSourceLabel, type SourceLink } from '../../features/prep-documents/documentSources';
 import {
   buildResourceTree,
   filterResourceItems,
@@ -19,6 +27,7 @@ import {
   ResourceItem,
   resourceFolderDisplayName,
   resourceService,
+  type UploadedResource,
   RESOURCE_ROOT_PATH,
 } from '../../services/resourceService';
 import RichTextDisplay from './RichTextDisplay';
@@ -39,6 +48,8 @@ const getEntityCollection = (campaignData: CampaignData, entityType: string) =>
   (campaignData as unknown as Record<string, any[]>)[entityType];
 
 export interface RichTextEditorProps {
+  excerptLabel?: string;
+  imageNamePrefix?: string;
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
@@ -257,6 +268,17 @@ const createRichStyleDecorationPlugin = () =>
           > = [];
 
           state.doc.descendants((node, pos) => {
+            if (node.isText) {
+              const link = node.marks.find(mark => mark.type.name === 'link');
+              const source = link && splitSourceLabel(link.attrs.href, node.text);
+              if (!source) return;
+              const stemEnd = pos + source.stem.length;
+              const nameEnd = pos + source.filename.length;
+              decorations.push(Decoration.inline(pos, stemEnd, { class: 'source-name', title: node.text }));
+              decorations.push(Decoration.inline(stemEnd, nameEnd, { class: 'rte-hidden-html-marker' }));
+              decorations.push(Decoration.inline(nameEnd, pos + node.nodeSize, { title: node.text }));
+              return;
+            }
             if (node.type.name !== 'html') return;
             const value = String(node.attrs.value || '').trim();
 
@@ -315,6 +337,7 @@ const createRichStyleDecorationPlugin = () =>
   );
 
 interface MilkdownEditorInnerProps extends RichTextEditorProps {
+  offerAttributes: (text: string, source?: SourceLink) => void;
   keywordData: ReturnType<typeof buildRichKeywordData>;
   onOpenImageContextMenu: (payload: {
     x: number;
@@ -326,6 +349,9 @@ interface MilkdownEditorInnerProps extends RichTextEditorProps {
 }
 
 const MilkdownEditorInner: React.FC<MilkdownEditorInnerProps> = ({
+  offerAttributes,
+  excerptLabel,
+  imageNamePrefix,
   value,
   onChange,
   placeholder,
@@ -338,12 +364,16 @@ const MilkdownEditorInner: React.FC<MilkdownEditorInnerProps> = ({
   const colorPanelRef = useRef<HTMLDivElement>(null);
   const bgColorPanelRef = useRef<HTMLDivElement>(null);
   const keywordDataRef = useRef(keywordData);
+  const imagePrefixRef = useRef(imageNamePrefix);
+  const [imagePaste, setImagePaste] = useState<ImagePasteResult>({ images: [] });
   const onChangeRef = useRef(onChange);
   const latestValueRef = useRef(value);
   const isSyncingRef = useRef(false);
   const { campaignData } = useCampaignData();
   const { openInTab } = useCampaignTabs();
   const [isFocused, setIsFocused] = useState(false);
+  const [pasteOptions, setPasteOptions] = useState<PasteOptions | null>(null);
+  const dismissPasteOptions = useCallback(() => setPasteOptions(null), []);
   const [isDraggingImage, setIsDraggingImage] = useState(false);
   const [isResourcePickerOpen, setIsResourcePickerOpen] = useState(false);
   const [resourceBusy, setResourceBusy] = useState(false);
@@ -370,8 +400,15 @@ const MilkdownEditorInner: React.FC<MilkdownEditorInnerProps> = ({
   const [mobileSheetTooltip, setMobileSheetTooltip] = useState<TooltipState | null>(null);
 
   keywordDataRef.current = keywordData;
+  imagePrefixRef.current = imageNamePrefix;
   onChangeRef.current = onChange;
   latestValueRef.current = value;
+
+  const syncMarkdown = useCallback((markdown: string) => {
+    if (isSyncingRef.current || markdown === latestValueRef.current) return;
+    latestValueRef.current = markdown;
+    onChangeRef.current(markdown);
+  }, []);
 
   const applyEditorImagePresentation = useCallback(() => {
     const host = editorHostRef.current;
@@ -411,23 +448,71 @@ const MilkdownEditorInner: React.FC<MilkdownEditorInnerProps> = ({
             delete handlers.strong;
             return { ...options, handlers };
           });
-          ctx.get(listenerCtx).markdownUpdated((_, markdown) => {
-            if (isSyncingRef.current) return;
-            if (markdown === latestValueRef.current) return;
-            latestValueRef.current = markdown;
-            onChangeRef.current(markdown);
+          ctx.get(listenerCtx).mounted(ctx => {
+            const view = ctx.get(editorViewCtx);
+            const serialize = ctx.get(serializerCtx);
+            // A debounced paste notification can arrive after a rename.
+            ctx.get(listenerCtx).updated(() => syncMarkdown(serialize(view.state.doc)));
           });
         })
         .use(commonmark)
         .use(gfm)
         .use(history)
         .use(listener)
+        .use($prose(() => createImagePastePlugin(() => imagePrefixRef.current || '', setImagePaste)))
+        .use($prose(() => createSmartPastePlugin(setPasteOptions, offerAttributes)))
         .use(createRichStyleDecorationPlugin())
         .use(createEntityDecorationPlugin(keywordDataRef)),
     []
   );
 
   const [loading, getEditor] = useInstance();
+  const excerpt = React.useContext(ExcerptContext);
+  const setTarget = excerpt?.setTarget;
+  const editorId = React.useId();
+  useEffect(() => () => {
+    setTarget?.(current => current?.id === editorId ? null : current);
+  }, [setTarget, editorId]);
+
+  const selectExcerptTarget = () => {
+    if (!setTarget || excerpt?.target?.id === editorId) return;
+    const view = getEditor()?.action(ctx => ctx.get(editorViewCtx));
+    if (!view) return;
+    setTarget({
+      id: editorId,
+      insert(text, source) {
+        if (!view.dom.isConnected || !insertExcerpt(view, text, source)) return false;
+        offerAttributes(text, source);
+        // The editor may still be hidden until the mobile pane switches back.
+        requestAnimationFrame(() => {
+          if (view.isDestroyed || !view.dom.getClientRects().length) return;
+          view.focus();
+          view.dispatch(view.state.tr.scrollIntoView());
+        });
+        return true;
+      },
+    });
+  };
+
+  const updatePastedImage = (image: UploadedResource, saved: UploadedResource) => {
+    getEditor()?.action(ctx => {
+      const view = ctx.get(editorViewCtx);
+      const tr = view.state.tr;
+      view.state.doc.descendants((node, pos) => {
+        if (node.type.name !== 'image' || node.attrs.src !== image.url) return;
+        const { width, align } = parseImageTitleMetadata(node.attrs.title);
+        tr.setNodeAttribute(pos, 'src', saved.url)
+          .setNodeAttribute(pos, 'alt', saved.displayName)
+          .setNodeAttribute(pos, 'title', buildImageTitleMetadata(saved.displayName, width, align));
+      });
+      if (tr.docChanged) {
+        // Renaming a shared file is not an undoable text edit. Milkdown
+        // skips non-history transactions, so persist its new URL directly.
+        view.dispatch(tr.setMeta('addToHistory', false));
+        syncMarkdown(getMarkdown()(ctx));
+      }
+    });
+  };
 
   useEffect(() => {
     if (loading) return;
@@ -784,20 +869,6 @@ const MilkdownEditorInner: React.FC<MilkdownEditorInnerProps> = ({
       Array.from(files || []).some((file) => file.type.startsWith('image/'))
     );
 
-    const getClipboardImageFiles = (items: DataTransferItemList | null) => (
-      Array.from(items || [])
-        .filter((item) => item.kind === 'file' && item.type.startsWith('image/'))
-        .map((item) => item.getAsFile())
-        .filter((file): file is File => Boolean(file))
-    );
-
-    const handlePaste = (event: ClipboardEvent) => {
-      const files = getClipboardImageFiles(event.clipboardData?.items || null);
-      if (files.length === 0) return;
-      event.preventDefault();
-      void uploadAndInsertImages(files);
-    };
-
     const handleDragOver = (event: DragEvent) => {
       if (!hasImageFile(event.dataTransfer?.files || null)) return;
       event.preventDefault();
@@ -818,13 +889,11 @@ const MilkdownEditorInner: React.FC<MilkdownEditorInnerProps> = ({
       void uploadAndInsertImages(files);
     };
 
-    host.addEventListener('paste', handlePaste);
     host.addEventListener('dragover', handleDragOver);
     host.addEventListener('dragleave', handleDragLeave);
     host.addEventListener('drop', handleDrop);
 
     return () => {
-      host.removeEventListener('paste', handlePaste);
       host.removeEventListener('dragover', handleDragOver);
       host.removeEventListener('dragleave', handleDragLeave);
       host.removeEventListener('drop', handleDrop);
@@ -988,6 +1057,8 @@ const MilkdownEditorInner: React.FC<MilkdownEditorInnerProps> = ({
       <div
         className="relative milkdown-theme-bridge resize-y overflow-y-auto overscroll-contain"
         ref={editorHostRef}
+        onFocus={selectExcerptTarget}
+        onClick={selectExcerptTarget}
         style={{
           height: minHeight,
           minHeight: '6rem',
@@ -1012,8 +1083,22 @@ const MilkdownEditorInner: React.FC<MilkdownEditorInnerProps> = ({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-x-3 px-3 py-1 bg-theme-card/50 text-xs theme-text-secondary border-t border-theme">
-        <span>支持 Markdown，自动识别实体并增强</span>
-        <span>拖动编辑区右下角可调整高度</span>
+        {imagePaste.message && <div role="status" className="flex w-full items-center justify-between py-1">
+          {imagePaste.message}
+          <button type="button" className="px-1 hover:text-primary"
+            onClick={() => setImagePaste(prev => ({ images: prev.images }))}>关闭</button>
+        </div>}
+        {imagePaste.images.map((image, index, images) => images.findIndex(item => item.ref === image.ref) === index && (
+          <ImagePasteNotice key={image.ref} image={image} onRename={saved => updatePastedImage(image, saved)}
+            dismiss={() => setImagePaste(prev => ({ ...prev, images: prev.images.filter(item => item.ref !== image.ref) }))} />
+        ))}
+        {excerpt?.target?.id === editorId && (
+          <span className="min-w-0 truncate py-1 text-primary">摘录位置 · {excerptLabel || '当前笔记'}</span>
+        )}
+        {pasteOptions ? <SmartPasteMenu options={pasteOptions} dismiss={dismissPasteOptions} /> : excerpt?.target?.id !== editorId && !imagePaste.message && !imagePaste.images.length && <>
+          <span>支持 Markdown，自动识别实体并增强</span>
+          <span>拖动编辑区右下角可调整高度</span>
+        </>}
       </div>
 
       {tooltip.visible && createPortal(
@@ -1145,11 +1230,24 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
   value, 
   onChange, 
   placeholder = '支持 Markdown 格式...', 
+  excerptLabel,
+  imageNamePrefix,
   className = '',
   minHeight = '150px',
   mode = 'toggle',
 }) => {
   const [isPreview, setIsPreview] = useState(mode === 'preview');
+  const insertionId = useRef(0);
+  const [attributeInput, setAttributeInput] = useState<{ text: string; source?: SourceLink; key: number } | null>(null);
+  const offerAttributes = useCallback((text: string, source?: SourceLink) => {
+    setAttributeInput(mayHaveAttributes(text) ? { text, source, key: ++insertionId.current } : null);
+  }, []);
+  const readSelection = (event: React.SyntheticEvent) => {
+    const host = (event.target as Element).closest('.ProseMirror, .rich-text-content');
+    const selected = selectedAttributes(host);
+    if (selected) offerAttributes(selected.text, selected.source ??
+      (attributeInput?.text.includes(selected.text) ? attributeInput.source : undefined));
+  };
   const [imageContextMenu, setImageContextMenu] = useState<ImageContextMenuState | null>(null);
   const [customImageWidth, setCustomImageWidth] = useState('50');
   const { campaignData } = useCampaignData();
@@ -1218,9 +1316,12 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
   }, []);
 
   return (
-    <div className={`border border-theme rounded-md overflow-visible bg-theme-card focus-within:ring-2 focus-within:ring-primary focus-within:border-transparent ${className}`}>
-      <div className="flex items-center justify-between p-2 border-b border-theme bg-theme-card/50">
+    <div onMouseUp={readSelection} onKeyUp={readSelection}
+      className={`border border-theme rounded-md overflow-visible bg-theme-card focus-within:ring-2 focus-within:ring-primary focus-within:border-transparent ${className}`}>
+      <div className="flex flex-wrap items-center justify-between gap-1 p-2 border-b border-theme bg-theme-card/50">
         <div className="text-xs theme-text-secondary">{isPreview ? '预览模式' : '编辑模式'}</div>
+        {attributeInput && campaignData.id && <AttributeOffer key={attributeInput.key} campaignId={campaignData.id}
+          text={attributeInput.text} source={attributeInput.source} dismiss={() => setAttributeInput(null)} />}
         {mode === 'toggle' && (
           <button
             type="button"
@@ -1271,6 +1372,9 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
       ) : (
         <MilkdownProvider>
           <MilkdownEditorInner
+            offerAttributes={offerAttributes}
+            excerptLabel={excerptLabel}
+            imageNamePrefix={imageNamePrefix}
             value={value}
             onChange={onChange}
             placeholder={placeholder}

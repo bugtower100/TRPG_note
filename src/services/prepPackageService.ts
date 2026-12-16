@@ -1,7 +1,7 @@
 import type { UserProfile } from '../types';
 import { buildUserHeaders, readApiPayload } from './apiClient';
 
-export interface PrepPackageCatalogItem { id: string; name: string; dependencies?: Array<{ key: string; id: string }> }
+export interface PrepPackageCatalogItem { id: string; name: string; documentIds?: string[]; dependencies?: Array<{ key: string; id: string }> }
 export interface PrepPackageCatalogCategory { key: string; label: string; items: PrepPackageCatalogItem[] }
 const readDownloadFileName = (response: Response) => {
   const disposition = response.headers.get('Content-Disposition') || '';
@@ -28,6 +28,8 @@ const readError = async (response: Response, fallback: string) => {
   switch (payload?.error) {
     case 'forbidden': return '只有 GM 和副 GM 可以导入或导出备团包。';
     case 'empty_selection': return '请至少选择一个要导出的条目。';
+    case 'uncited_document':
+    case 'not_found': return '所选条目的原文已变化，请刷新清单后重新选择。';
     case 'unsupported_package': return '这不是受支持的备团包，或包版本过新。';
     case 'invalid_zip':
     case 'invalid_package': return '备团包文件已损坏或格式不正确。';
@@ -46,11 +48,11 @@ export const prepPackageService = {
     return payload.categories;
   },
 
-  async exportPackage(campaignId: string, user: UserProfile | null, name: string, selections: Record<string, string[]>) {
+  async exportPackage(campaignId: string, user: UserProfile | null, name: string, selections: Record<string, string[]>, documentIds: string[]) {
     const response = await fetch(`/api/prep-packages/campaigns/${encodeURIComponent(campaignId)}/export`, {
       method: 'POST',
       headers: buildUserHeaders(user, { campaignId, includeJson: true }),
-      body: JSON.stringify({ name, selections }),
+      body: JSON.stringify({ name, selections, documentIds }),
     });
     if (!response.ok) throw new Error(await readError(response, '备团包导出失败。'));
     await downloadResponse(response);

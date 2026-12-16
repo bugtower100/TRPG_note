@@ -131,6 +131,12 @@
   .bg-theme-card {
     background-color: var(--bg-card) !important;
   }
+
+  .prep-export-dialog {
+    background: linear-gradient(var(--bg-card), var(--bg-card)), var(--primary-light);
+    color: var(--text-primary);
+    accent-color: var(--primary-color);
+  }
   
   .border-theme {
     border-color: var(--border-color) !important;
@@ -144,6 +150,37 @@
     color: var(--text-secondary) !important;
   }
   
+  .rich-text-content .note-check {
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--check-color, transparent) 26%, transparent);
+    cursor: help;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+  }
+
+  .rich-text-content .note-check[role="button"] {
+    cursor: pointer;
+  }
+
+  .note-check:is(:hover, :focus-visible) {
+    text-decoration: underline dotted;
+    text-underline-offset: 3px;
+  }
+
+  .note-check-hint {
+    background-image: linear-gradient(var(--bg-card), var(--bg-card));
+    position: fixed;
+    pointer-events: none;
+    z-index: 150;
+    max-width: min(300px, 95vw);
+    max-height: 135px;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    padding: 9px 12px;
+    font-size: 13px;
+    line-height: 1.6;
+  }
+
   .entity-link {
     @apply cursor-pointer font-semibold underline decoration-dotted decoration-2 underline-offset-2 hover:decoration-solid transition-all;
     color: var(--primary-color) !important;

@@ -1,9 +1,13 @@
 import { parseJsonResponse } from './apiClient';
 
-export interface ResourceItem {
+export interface UploadedResource {
   ref: string;
   url: string;
   displayName: string;
+  renameToken?: string;
+}
+
+export interface ResourceItem extends UploadedResource {
   size: number;
   updatedAt: number;
   parentPath: string;
@@ -234,16 +238,32 @@ export const resourceService = {
     };
   },
 
-  async upload(file: File, folderPath?: string): Promise<{ ref: string; url: string }> {
+  async upload(file: File, folderPath?: string, pastePrefix?: string): Promise<UploadedResource> {
     const compressedFile = await this.compressImage(file);
     const formData = new FormData();
-    formData.append('file', compressedFile);
+    // Clipboard files can lack the extension required by the upload endpoint.
+    const format = pastePrefix && /^image\/(png|jpe?g|webp)$/.exec(compressedFile.type)?.[1];
+    formData.append('file', compressedFile, format ? `image.${format}` : compressedFile.name);
     formData.append('folderPath', normalizeFolderPath(folderPath));
+    if (pastePrefix) formData.append('pastePrefix', pastePrefix);
     const res = await fetch('/api/resources/upload', {
       method: 'POST',
       body: formData,
     });
-    return parseJsonResponse<{ ref: string; url: string }>(res, 'upload_failed');
+    return parseJsonResponse<UploadedResource>(res, 'upload_failed');
+  },
+
+  async renameImage({ ref, renameToken }: UploadedResource, name: string): Promise<UploadedResource> {
+    const res = await fetch('/api/resources/rename', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ref, renameToken, name }),
+    });
+    if (res.status === 409) throw new Error('已有同名图片，请换个名称。');
+    if (res.status === 400) throw new Error('名称过长或包含无效字符。');
+    if (res.status === 403 || res.status === 404) throw new Error('图片已变更或改名已失效。');
+    if (!res.ok) throw new Error('保存失败，请稍后重试。');
+    return parseJsonResponse<UploadedResource>(res, '保存失败，请稍后重试。');
   },
 
   async deleteOne(ref: string): Promise<void> {

@@ -211,6 +211,7 @@ func migrateSchema1To2(db *gorm.DB) error {
 		&V2Campaign{},
 		&V2CampaignMember{},
 		&V2CampaignDocument{},
+		&campaignAttachment{},
 		&V2CampaignConfig{},
 		&V2TeamNote{},
 		&V2Share{},

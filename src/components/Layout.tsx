@@ -3,20 +3,55 @@ import { Outlet, useLocation } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import TabPanel from './TabPanel';
 import { useCampaignSession, useCampaignTabs } from '../context/CampaignContext';
+import { useCampaignMemberRole } from '../hooks/useCampaignMemberRole';
+import DocumentPane from '../features/prep-documents/DocumentPane';
+import { ExcerptContext, type ExcerptTarget } from '../features/prep-documents/excerptContext';
+import { parseSource, splitSourceLabel, type DocumentSource } from '../features/prep-documents/documentSources';
+import UploadQueue, { type UploadQueueHandle } from '../features/prep-documents/UploadQueue';
 import { GuideHelpButton, GuideId } from './common/InteractiveGuide';
 import ConfirmDialog from './common/ConfirmDialog';
 import ConnectionStatusPanel, { type BackendConnectionStatus } from './common/ConnectionStatusPanel';
-import { Menu, PanelLeftClose, PanelLeftOpen, PanelRightOpen, Search } from 'lucide-react';
+import { Columns2, Menu, PanelLeftClose, PanelLeftOpen, PanelRightOpen, Search } from 'lucide-react';
 import '../styles/workspace.css';
 
 const QuickReferencePanel = React.lazy(() => import('./common/QuickReferencePanel'));
 
 const Layout: React.FC = () => {
-  const { tabs } = useCampaignTabs();
-  const { currentCampaignId, isCampaignLoading, isCampaignSaving, hasUnsavedChanges, lastSaveError, showSavingNotice, showUnsavedWarning, sessionError, clearSessionError, reloadCurrentCampaign, saveCampaign, exportData } = useCampaignSession();
+  const { tabs, activeTabId, setActiveTabId } = useCampaignTabs();
+  const { canManageCampaignContent } = useCampaignMemberRole();
+  const { currentCampaignId, user, isCampaignLoading, isCampaignSaving, hasUnsavedChanges, lastSaveError, showSavingNotice, showUnsavedWarning, sessionError, clearSessionError, reloadCurrentCampaign, saveCampaign, exportData } = useCampaignSession();
+  const uploads = React.useRef<UploadQueueHandle>(null);
   const location = useLocation();
   const [isTabPanelMaximized, setIsTabPanelMaximized] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
+  const [compactPrep, setCompactPrep] = useState(false);
+  const [prepOpen, setPrepOpen] = useState(false);
+  const [focusPane, setFocusPane] = useState<'editor' | 'document' | null>(null);
+  const preparing = prepOpen && canManageCampaignContent;
+  const [target, setTarget] = useState<ExcerptTarget | null>(null);
+  const [source, setSource] = useState<DocumentSource | null>(null);
+  const excerpt = React.useMemo(() => preparing ? {
+    target, setTarget, source, setSource, showNote: () => setFocusPane(null),
+  } : null, [preparing, target, source]);
+  const followSource = (event: React.MouseEvent) => {
+    const link = (event.target as Element).closest('a[href^="#trpg-pdf/"], a[href^="#trpg-docx/"]');
+    if (!link) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const href = link.getAttribute('href');
+    const citation = parseSource(href);
+    if (!citation || !canManageCampaignContent) return;
+    const label = link.getAttribute('aria-label') || link.textContent;
+    setSource({ ...citation, filename: splitSourceLabel(href, label)?.filename });
+    setPrepOpen(true);
+    setMobileTabsOpen(false);
+    setFocusPane(compactPrep ? 'document' : null);
+  };
+  React.useLayoutEffect(() => {
+    setTarget(null);
+  }, [currentCampaignId, preparing, activeTabId, location.key]);
+  const previousLocation = React.useRef(location.key);
+  const previousTab = React.useRef<string | null>(null);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileTabsOpen, setMobileTabsOpen] = useState(false);
@@ -31,7 +66,28 @@ const Layout: React.FC = () => {
   useEffect(() => {
     setReloadDialogOpen(false);
     setQuickSearchOpen(false);
+    setPrepOpen(false);
+    setSource(null);
   }, [currentCampaignId]);
+
+  React.useLayoutEffect(() => {
+    if (activeTabId) previousTab.current = activeTabId;
+    if (preparing && previousLocation.current !== location.key) {
+      setActiveTabId(null);
+      setFocusPane((pane) => pane === 'document' ? null : pane);
+    }
+    previousLocation.current = location.key;
+  }, [location.key, preparing, activeTabId, setActiveTabId]);
+
+  const togglePrep = () => {
+    setSource(null);
+    if (preparing && !activeTabId && tabs.length) {
+      setActiveTabId(tabs.find((tab) => tab.id === previousTab.current)?.id ?? tabs[tabs.length - 1].id);
+    }
+    setFocusPane(null);
+    setMobileTabsOpen(false);
+    setPrepOpen(!preparing);
+  };
 
   useEffect(() => {
     const mediaQuery = window.matchMedia('(max-width: 767px)');
@@ -39,6 +95,17 @@ const Layout: React.FC = () => {
     apply();
     mediaQuery.addEventListener('change', apply);
     return () => mediaQuery.removeEventListener('change', apply);
+  }, []);
+
+  useEffect(() => {
+    const narrow = window.matchMedia('(max-width: 1023px)');
+    const update = () => {
+      setCompactPrep(narrow.matches);
+      setFocusPane(null);
+    };
+    update();
+    narrow.addEventListener('change', update);
+    return () => narrow.removeEventListener('change', update);
   }, []);
 
   useEffect(() => {
@@ -255,42 +322,73 @@ const Layout: React.FC = () => {
             <span className="truncate">{pageLabel}</span>
           </div>
           <div className="app-toolbar__actions">
+            {canManageCampaignContent && currentCampaignId && user && (
+              <UploadQueue key={JSON.stringify([currentCampaignId, user.id])} ref={uploads} campaignId={currentCampaignId} user={user} />
+            )}
+            {canManageCampaignContent && (
+              <button type="button" className="shell-icon-button prep-toggle" title={preparing ? '退出双栏备团' : '双栏备团'} aria-label="双栏备团" aria-pressed={preparing} onClick={togglePrep}>
+                <Columns2 size={18} /><span className="hidden lg:inline">双栏备团</span>
+              </button>
+            )}
             <button type="button" className="shell-icon-button" data-quick-search-trigger aria-label="搜索资料" title="搜索资料名称、标签和正文" aria-expanded={quickSearchOpen} onClick={() => setQuickSearchOpen((open) => !open)}><Search size={18} /></button>
             {currentGuideId && <GuideHelpButton guideId={currentGuideId} className="shell-help" />}
-            {isMobile && tabs.length > 0 && <button type="button" className="shell-icon-button" onClick={() => setMobileTabsOpen(true)} aria-label={`打开右侧面板，共 ${tabs.length} 项`}><PanelRightOpen size={18} /></button>}
+            {isMobile && !preparing && tabs.length > 0 && <button type="button" className="shell-icon-button" onClick={() => setMobileTabsOpen(true)} aria-label={`打开右侧面板，共 ${tabs.length} 项`}><PanelRightOpen size={18} /></button>}
             <ConnectionStatusPanel connection={backendStatus} checking={checkingConnection} onRefresh={() => setConnectionRefresh((previous) => previous + 1)} />
           </div>
         </header>
-        <div className="app-panels">
-          <div className={`app-content ${isTabPanelMaximized && !isMobile ? 'hidden' : ''}`}>
-            <div className={`workspace-surface ${location.pathname === '/overview' ? 'workspace-surface--overview' : ''} ${['/relation-graphs', '/mind-maps', '/locations/maps'].includes(location.pathname) ? 'workspace-surface--canvas' : ''}`}>
-              <Outlet />
-            </div>
+        {preparing && compactPrep && (
+          <div className="prep-switch" role="group" aria-label="切换备团视图">
+            <button type="button" aria-pressed={focusPane !== 'document'} onClick={() => setFocusPane(null)}>笔记</button>
+            <button type="button" aria-pressed={focusPane === 'document'} onClick={() => setFocusPane('document')}>原文</button>
           </div>
-          {!isMobile ? (
-            <TabPanel
-              maximized={isTabPanelMaximized}
-              onToggleMaximize={() => setIsTabPanelMaximized((prev) => !prev)}
-            />
-          ) : (
-            <>
-              {mobileTabsOpen && <div className="drawer-overlay" onClick={() => setMobileTabsOpen(false)} aria-hidden="true" />}
-              <div ref={mobileTabsRef} className={`drawer drawer-right ${mobileTabsOpen ? 'drawer-open' : ''}`} role="dialog" aria-label="右侧面板" aria-modal="true">
-                <TabPanel
-                  maximized
-                  onToggleMaximize={() => {}}
-                  mobileMode
-                  mobileOpen={mobileTabsOpen}
-                  onCloseMobile={() => setMobileTabsOpen(false)}
-                />
+        )}
+        <ExcerptContext.Provider value={excerpt}>
+        <div className={preparing ? 'app-panels' : 'contents'} onClickCapture={followSource}>
+          <div className={preparing ? 'prep-editor' : 'app-panels'} hidden={preparing && focusPane === 'document'}>
+            <div className={`app-content ${(preparing ? activeTabId : isTabPanelMaximized && !isMobile) ? 'hidden' : ''}`}>
+              <div className={`workspace-surface ${location.pathname === '/overview' ? 'workspace-surface--overview' : ''} ${['/relation-graphs', '/mind-maps', '/locations/maps'].includes(location.pathname) ? 'workspace-surface--canvas' : ''}`}>
+                <Outlet />
               </div>
-            </>
+            </div>
+            {preparing || !isMobile ? (
+              <TabPanel
+                workspaceLabel={preparing ? pageLabel : undefined}
+                maximized={preparing ? focusPane === 'editor' : isTabPanelMaximized}
+                onToggleMaximize={preparing
+                  ? compactPrep ? undefined : () => setFocusPane(focusPane === 'editor' ? null : 'editor')
+                  : () => setIsTabPanelMaximized((prev) => !prev)}
+              />
+            ) : (
+              <>
+                {mobileTabsOpen && <div className="drawer-overlay" onClick={() => setMobileTabsOpen(false)} aria-hidden="true" />}
+                <div ref={mobileTabsRef} className={`drawer drawer-right ${mobileTabsOpen ? 'drawer-open' : ''}`} role="dialog" aria-label="右侧面板" aria-modal="true">
+                  <TabPanel
+                    maximized
+                    onToggleMaximize={() => {}}
+                    mobileMode
+                    mobileOpen={mobileTabsOpen}
+                    onCloseMobile={() => setMobileTabsOpen(false)}
+                  />
+                </div>
+              </>
+            )}
+          </div>
+          {preparing && (
+            <DocumentPane
+              onUpload={files => uploads.current?.enqueue(files)}
+              hidden={compactPrep ? focusPane !== 'document' : focusPane === 'editor'}
+              compact={compactPrep}
+              maximized={focusPane === 'document'}
+              onToggleMaximize={() => setFocusPane(focusPane === 'document' ? null : 'document')}
+            />
           )}
         </div>
+        </ExcerptContext.Provider>
       </main>
       {quickSearchOpen && <React.Suspense fallback={null}>
-        <QuickReferencePanel key={currentCampaignId} onClose={() => setQuickSearchOpen(false)} onOpenEntity={() => {
-          if (isMobile) { setMobileTabsOpen(true); setQuickSearchOpen(false); }
+        <QuickReferencePanel key={currentCampaignId} preparing={preparing} onClose={() => setQuickSearchOpen(false)} onOpenEntity={() => {
+          if (preparing && focusPane === 'document') setFocusPane(null);
+          if (isMobile) { setMobileTabsOpen(!preparing); setQuickSearchOpen(false); }
         }} />
       </React.Suspense>}
       <ConfirmDialog

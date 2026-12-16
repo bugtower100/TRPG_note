@@ -72,12 +72,14 @@ type prepPackageContent struct {
 	GameSessions    []map[string]any             `json:"gameSessions"`
 	RelationGraphs  []map[string]any             `json:"relationGraphs"`
 	MindMaps        []map[string]any             `json:"mindMaps"`
+	Documents       []packageDocument            `json:"documents,omitempty"`
 }
 
 type prepCatalogItem struct {
 	ID           string           `json:"id"`
 	Name         string           `json:"name"`
 	Dependencies []prepDependency `json:"dependencies"`
+	DocumentIDs  []string         `json:"documentIds,omitempty"`
 }
 
 type prepDependency struct {
@@ -135,8 +137,9 @@ type prepCatalogCategory struct {
 }
 
 type prepSelectionRequest struct {
-	Name       string              `json:"name"`
-	Selections map[string][]string `json:"selections"`
+	Name        string              `json:"name"`
+	Selections  map[string][]string `json:"selections"`
+	DocumentIDs []string            `json:"documentIds"`
 }
 
 type prepImportResult struct {
@@ -179,7 +182,7 @@ func prepMapItems(items []map[string]any) []prepCatalogItem {
 		if title := stringFromAny(item["title"]); name == "未命名条目" && title != "" {
 			name = title
 		}
-		result = append(result, prepCatalogItem{ID: id, Name: name, Dependencies: prepItemDependencies(item)})
+		result = append(result, prepCatalogItem{ID: id, Name: name, Dependencies: prepItemDependencies(item), DocumentIDs: citedDocumentIDs(item)})
 	}
 	return result
 }
@@ -205,10 +208,10 @@ func buildPrepCatalog(db *gorm.DB, campaignID, userID, username string) ([]prepC
 		"relationGraphs": prepMapItems(bundle.Bundle.RelationGraphs), "mindMaps": prepMapItems(bundle.Bundle.MindMaps),
 	}
 	for _, sheet := range sheets {
-		itemsByKey["characterSheets"] = append(itemsByKey["characterSheets"], prepCatalogItem{ID: sheet.ID, Name: sheet.Name, Dependencies: prepItemDependencies(sheet)})
+		itemsByKey["characterSheets"] = append(itemsByKey["characterSheets"], prepCatalogItem{ID: sheet.ID, Name: sheet.Name, Dependencies: prepItemDependencies(sheet), DocumentIDs: citedDocumentIDs(sheet)})
 	}
 	for _, item := range maps.Maps {
-		itemsByKey["locationMaps"] = append(itemsByKey["locationMaps"], prepCatalogItem{ID: item.ID, Name: item.Name, Dependencies: prepItemDependencies(item)})
+		itemsByKey["locationMaps"] = append(itemsByKey["locationMaps"], prepCatalogItem{ID: item.ID, Name: item.Name, Dependencies: prepItemDependencies(item), DocumentIDs: citedDocumentIDs(item)})
 	}
 	result := make([]prepCatalogCategory, 0, len(prepCollectionOrder))
 	for _, key := range prepCollectionOrder {
@@ -369,6 +372,10 @@ func exportPrepPackage(c *gin.Context, assetBaseDir string, manifest prepPackage
 		c.Status(500)
 		return
 	}
+	if err := writePackageDocuments(zw, assetBaseDir, manifest.SourceCampaignID, content.Documents); err != nil {
+		_ = c.Error(err)
+		return
+	}
 	missing := make([]string, 0)
 	for _, ref := range refs {
 		written, err := writeAssetZipEntry(zw, assetBaseDir, ref)
@@ -390,6 +397,11 @@ func parsePrepPackage(data []byte) (prepPackageManifest, prepPackageContent, map
 	if err != nil {
 		return prepPackageManifest{}, prepPackageContent{}, nil, fmt.Errorf("invalid_zip")
 	}
+	return readPrepPackage(reader, true)
+}
+
+func readPrepPackage(reader *zip.Reader, loadAssets bool) (prepPackageManifest, prepPackageContent, map[string][]byte, error) {
+	var err error
 	var manifest prepPackageManifest
 	var content prepPackageContent
 	assets := map[string][]byte{}
@@ -415,7 +427,7 @@ func parsePrepPackage(data []byte) (prepPackageManifest, prepPackageContent, map
 			}
 			continue
 		}
-		if !strings.HasPrefix(cleanName, "assets/") {
+		if !loadAssets || !strings.HasPrefix(cleanName, "assets/") {
 			continue
 		}
 		ref, ok := normalizeBackupResourceRef(strings.TrimPrefix(cleanName, "assets/"))
@@ -438,6 +450,9 @@ func parsePrepPackage(data []byte) (prepPackageManifest, prepPackageContent, map
 	}
 	if prepContentItemCount(content) == 0 {
 		return manifest, content, nil, fmt.Errorf("empty_package")
+	}
+	if err := bindPackageDocuments(reader, content.Documents); err != nil {
+		return manifest, content, nil, err
 	}
 	return manifest, content, assets, nil
 }
@@ -911,6 +926,8 @@ func importPrepContent(
 	assets map[string][]byte,
 	mode string,
 ) (prepImportResult, error) {
+	documents := content.Documents
+	content.Documents = nil
 	refMap := map[string]string{}
 	for oldRef, asset := range assets {
 		newRef, err := ensureImportedAsset(assetBaseDir, oldRef, asset)
@@ -954,11 +971,14 @@ func importPrepContent(
 	remapPrepReferences(&content, ids, preferred, userID, username)
 	itemCount := prepContentItemCount(content)
 	var counts map[string]int
-	if err := db.Transaction(func(tx *gorm.DB) error {
+	if err := importWithDocuments(db, assetBaseDir, campaignID, documents, &content, func(tx *gorm.DB) error {
 		var saveErr error
 		counts, saveErr = appendPrepContent(tx, campaignID, userID, username, content)
 		return saveErr
 	}); err != nil {
+		if err == errInvalidDocument {
+			return prepImportResult{}, err
+		}
 		return prepImportResult{}, fmt.Errorf("database_error")
 	}
 	referenced, _ := collectPrepResourceRefs(content)
@@ -1047,6 +1067,24 @@ func registerPrepPackageRoutes(group *gin.RouterGroup, db *gorm.DB, cfg Config) 
 		manifest := prepPackageManifest{Format: prepPackageFormat, SchemaVersion: prepPackageSchemaVersion, AppVersion: appVersion,
 			Name: name, SourceCampaignID: campaignID, SourceName: stringFromAny(bundle.Bundle.Meta["projectName"]),
 			ExportedAt: time.Now().UnixMilli(), Counts: prepContentCounts(content), AssetCount: len(refs)}
+		if len(request.DocumentIDs) > 0 {
+			cited := map[string]bool{}
+			for _, id := range citedDocumentIDs(content) {
+				cited[id] = true
+			}
+			for _, id := range request.DocumentIDs {
+				if !cited[id] {
+					c.JSON(400, gin.H{"error": "uncited_document"})
+					return
+				}
+			}
+			selected, err := selectPackageDocuments(db, assetBaseDir, userID, []string{campaignID}, request.DocumentIDs)
+			if err != nil {
+				attachmentError(c, err)
+				return
+			}
+			content.Documents = selected[campaignID]
+		}
 		exportPrepPackage(c, assetBaseDir, manifest, content, refs)
 	})
 

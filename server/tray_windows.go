@@ -327,7 +327,7 @@ func httpServe(e *gin.Engine, addr string, hideUI bool) {
 			ret := win.MessageBox(0, s2, s1, win.MB_YESNO|win.MB_ICONWARNING|win.MB_DEFBUTTON2)
 			if ret == win.IDYES {
 				newPort := 3000 + rand.Int()%4000
-				addr = fmt.Sprintf("0.0.0.0:%d", newPort)
+				addr = fmt.Sprintf("%s:%d", listenHost, newPort)
 				continue
 			} else {
 				log.Errorf("端口已被占用，即将自动退出: %s", addr)

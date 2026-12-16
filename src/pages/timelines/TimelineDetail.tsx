@@ -436,6 +436,7 @@ const TimelineDetail: React.FC<TimelineDetailProps> = ({ entityId, embedded = fa
                     <button
                       type="button"
                       data-timeline-node="true"
+                      data-subitem-id={event.id}
                       draggable
                       onDragStart={(dragEvent) => {
                         dragEvent.dataTransfer.effectAllowed = 'move';

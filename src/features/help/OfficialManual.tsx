@@ -1,5 +1,7 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useRef, useState, type ReactNode } from 'react';
+import { Link as RouterLink, useInRouterContext } from 'react-router-dom';
+import { prepTopics } from './updateTopics';
+import PrepTutorial from './PrepTutorial';
 import { Archive, ArrowLeft, ArrowRight, BookOpen, BrainCircuit, CalendarDays, Cloud, Database, ExternalLink, Images, Kanban, Layers3, Map, Network, PackageOpen, RefreshCw, Search, Settings2, Smartphone, Sparkles, UserRound, Users, Wifi } from 'lucide-react';
 
 const SOURCE_URL = 'https://github.com/bugtower100/TRPG_note';
@@ -46,6 +48,7 @@ const topics = [
   { id: 'start', title: '快速开始', summary: '下载安装、创建模组，完成第一份备团资料。', category: '入门', icon: Sparkles },
   { id: 'update', title: '如何更新', summary: '保留原有 data 目录，替换程序并核对版本。', category: '入门', icon: RefreshCw },
   { id: 'account', title: '账号与密码', summary: '登录、修改密码和区分模组进入密码。', category: '入门', icon: UserRound },
+  ...prepTopics.map(topic => ({ ...topic, category: '双栏与规则' as const })),
   { id: 'modules', title: '各版块如何使用', summary: '按跑团、资料、整理工具找到对应入口。', category: '使用', icon: Layers3 },
   { id: 'entities', title: '角色等资料卡片怎么整理', summary: '角色、怪物、地点、组织、事件和角色卡的共通用法。', category: '使用', icon: BookOpen },
   { id: 'play', title: '跑团工作台怎么使用', summary: '总览、线索、任务、团队笔记和场次回顾。', category: '使用', icon: Kanban },
@@ -64,20 +67,39 @@ const topics = [
   { id: 'database', title: '如何检查数据库', summary: '使用随包提供的数据库检查工具.exe。', category: '维护', icon: Database },
 ] as const;
 
-type TopicId = typeof topics[number]['id'];
+export type TopicId = typeof topics[number]['id'];
+type SettingsSection = 'general' | 'data' | 'resources' | 'recycle' | 'updates';
 
-const OfficialManual = ({ onOpenSettingsSection }: { onOpenSettingsSection: (section: 'general' | 'data' | 'resources' | 'recycle' | 'updates') => void }) => {
-  const [topicId, setTopicId] = useState<TopicId | null>(null);
+// The update dialog also offers the manual before a campaign has been opened.
+function Link({ to, children }: { to: string; children: ReactNode }) {
+  return useInRouterContext() ? <RouterLink to={to}>{children}</RouterLink> : <strong>{children}</strong>;
+}
+
+const OfficialManual = ({ initialTopic = null, onOpenSettingsSection }: {
+  initialTopic?: TopicId;
+  onOpenSettingsSection?: (section: SettingsSection) => void;
+}) => {
+  const [topicId, setTopicId] = useState<TopicId | null>(initialTopic);
+  const layout = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState('');
   const topic = topics.find((item) => item.id === topicId);
-  const visibleTopics = topics.filter((item) => `${item.title} ${item.summary} ${item.category}`.includes(query.trim()));
-  const openTopic = (id: TopicId) => { setTopicId(id); setQuery(''); };
+  const tutorial = prepTopics.find(item => item.id === topicId);
+  const visibleTopics = topics.filter(item =>
+    [item.title, item.summary, item.category, 'keywords' in item && item.keywords].filter(Boolean).join(' ').toLowerCase().includes(query.trim().toLowerCase()));
+  const openTopic = (id: TopicId | null) => {
+    setTopicId(id);
+    setQuery('');
+    layout.current?.scrollIntoView({ block: 'start' });
+  };
+  const settingsLink = (section: SettingsSection, label: string) => onOpenSettingsSection
+    ? <button type="button" className="manual-text-link" onClick={() => onOpenSettingsSection(section)}>{label}</button>
+    : <strong>{label}</strong>;
 
   return (
-    <div className="manual-layout">
+    <div className="manual-layout" ref={layout}>
       <nav className="manual-nav" aria-label="官方手册目录">
-        <button type="button" className={!topicId ? 'is-active' : ''} onClick={() => setTopicId(null)}><BookOpen size={17} />手册首页</button>
-        {(['入门', '使用', '连接', '维护'] as const).map((category) => (
+        <button type="button" className={!topicId ? 'is-active' : ''} onClick={() => openTopic(null)}><BookOpen size={17} />手册首页</button>
+        {(['入门', '双栏与规则', '使用', '连接', '维护'] as const).map((category) => (
           <div key={category}>
             <p className="manual-nav-label">{category}</p>
             {topics.filter((item) => item.category === category).map((item) => (
@@ -97,6 +119,7 @@ const OfficialManual = ({ onOpenSettingsSection }: { onOpenSettingsSection: (sec
                 <p>按操作查找说明，也可以从常见问题开始。手册内容随应用提供，离线使用时也能查看。</p>
                 <div className="manual-hero-actions">
                   <button type="button" onClick={() => openTopic('start')}>开始阅读 <ArrowRight size={16} /></button>
+                  <button type="button" onClick={() => openTopic('reading')}>双栏备团教程</button>
                   <button type="button" onClick={() => openTopic('modules')}>查看功能版块</button>
                 </div>
               </div>
@@ -109,21 +132,22 @@ const OfficialManual = ({ onOpenSettingsSection }: { onOpenSettingsSection: (sec
             </div>
 
             <div className="manual-section-heading"><div><h3>常见问题</h3><p>从下面的主题进入详细操作说明。</p></div></div>
-            <label className="manual-search"><Search size={18} /><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索手册主题，例如联机、备团包、数据库" aria-label="搜索手册主题" /></label>
+            <label className="manual-search"><Search size={18} /><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索双栏、建卡、规则包、联机等" aria-label="搜索手册主题" /></label>
             <div className="manual-card-grid">
               {visibleTopics.map((item) => {
                 const Icon = item.icon;
                 return <button key={item.id} type="button" className="manual-topic-card" onClick={() => openTopic(item.id)}><span className="manual-topic-icon"><Icon size={22} /></span><span className="min-w-0"><strong>{item.title}</strong><small>{item.summary}</small></span><ArrowRight size={17} className="manual-topic-arrow" /></button>;
               })}
             </div>
-            {visibleTopics.length === 0 && <p className="py-6 text-sm theme-text-secondary">没有找到匹配的主题，可以从左侧目录浏览。</p>}
+            {visibleTopics.length === 0 && <p className="py-6 text-sm theme-text-secondary">没有找到匹配的主题，请换个关键词或清空搜索框。</p>}
           </>
         ) : (
           <article className="manual-article">
-            <button type="button" className="manual-back" onClick={() => setTopicId(null)}><ArrowLeft size={16} />返回手册首页</button>
+            <button type="button" className="manual-back" onClick={() => openTopic(null)}><ArrowLeft size={16} />返回手册首页</button>
             <span className="manual-eyebrow">{topic.category} · 官方手册</span>
             <h2>{topic.title}</h2>
             <p className="manual-lead">{topic.summary}</p>
+            {tutorial && <PrepTutorial id={tutorial.id} onOpen={openTopic} />}
 
             {topicId === 'start' && <>
               <h3>1. 下载并启动</h3>
@@ -137,6 +161,7 @@ const OfficialManual = ({ onOpenSettingsSection }: { onOpenSettingsSection: (sec
             </>}
 
             {topicId === 'update' && <>
+              <p>新版本第一次打开时会显示“本次更新”。点一项功能即可阅读教程。关闭后，在登录页或主页点“本次更新与手册”，也可以从“设置 → 版本与更新”重新打开。</p>
               <h3>Windows 桌面版</h3>
               <ol><li>先从系统托盘彻底退出旧版程序，并导出完整备份，或复制原程序文件夹中的 <code>data</code> 目录留存。</li><li>从 <a href={RELEASE_URL} target="_blank" rel="noopener noreferrer">GitHub Releases</a> 下载新版压缩包，解压到临时位置。</li><li>把新版 <code>TRPG模组笔记.exe</code> 和 <code>数据库检查工具.exe</code> 复制到原来的程序文件夹，替换旧程序文件；保留原有 <code>data</code> 目录。</li><li>重新启动，在“设置 → 版本与更新”核对版本，并检查原有模组是否仍在。</li></ol>
               <p className="manual-notice">请检查自己是否放在单一文件夹下！如果更新后看不到旧模组，先确认启动的是原文件夹里的程序。</p>
@@ -156,7 +181,7 @@ const OfficialManual = ({ onOpenSettingsSection }: { onOpenSettingsSection: (sec
 
             {topicId === 'modules' && <>
               <p>左侧导航按跑团、模组资料、整理工具和管理分组。玩家账号只会看到获授权的资料与功能。</p>
-              {moduleGroups.map((group) => <section key={group.title}><h3>{group.title}</h3><div className="manual-module-list">{group.items.map((item) => <div key={item.name}>{item.path === '/settings' ? <button type="button" onClick={() => onOpenSettingsSection('general')}>{item.name} <ArrowRight size={14} /></button> : <Link to={item.path}>{item.name} <ArrowRight size={14} /></Link>}<p>{item.description}</p></div>)}</div></section>)}
+              {moduleGroups.map((group) => <section key={group.title}><h3>{group.title}</h3><div className="manual-module-list">{group.items.map((item) => <div key={item.name}>{!onOpenSettingsSection ? <strong>{item.name}</strong> : item.path === '/settings' ? <button type="button" onClick={() => onOpenSettingsSection('general')}>{item.name} <ArrowRight size={14} /></button> : <Link to={item.path}>{item.name} <ArrowRight size={14} /></Link>}<p>{item.description}</p></div>)}</div></section>)}
               <h3>按操作查看详细说明</h3>
               <p>角色、怪物、地点、组织、事件等资料卡片的基本操作相近，放在同一篇说明；画布类工具和跑团工作台各有独立步骤。</p>
               {(['entities', 'play', 'maps', 'relation', 'timeline', 'mindMap'] as const).map((id) => (
@@ -167,6 +192,7 @@ const OfficialManual = ({ onOpenSettingsSection }: { onOpenSettingsSection: (sec
             </>}
 
             {topicId === 'entities' && <>
+              <button type="button" className="manual-inline-action" onClick={() => openTopic('attributes')}>从原文提取属性，创建角色或怪物 <ArrowRight size={16} /></button>
               <h3>先建立资料，再补充内容</h3>
               <p>在角色、怪物、地点、组织或事件列表中创建条目，填写名称后进入详情页。可以先记最常用的身份、地点或事件经过，再按需要补充正文、分区、条目和图片。角色卡在“角色卡”版块单独管理，适合记录属性和跑团时需要查阅的数值。</p>
               <h3>把资料串起来</h3>
@@ -218,9 +244,10 @@ const OfficialManual = ({ onOpenSettingsSection }: { onOpenSettingsSection: (sec
             </>}
 
             {topicId === 'prep' && <>
+              <button type="button" className="manual-inline-action" onClick={() => openTopic('documents')}>随备团包附带引用的原文 <ArrowRight size={16} /></button>
               <p>备团包适合只分享一个模组里选定的资料；如果要完整迁移数据，请使用“模组备份”。</p>
               <h3>导出</h3>
-              <ol><li>进入 <button type="button" className="manual-text-link" onClick={() => onOpenSettingsSection('data')}>设置 → 备份与导入</button>，在“备团包”点击“选择内容并导出”。</li><li>勾选需要的版块或单独条目。若提示缺少关联资料，可补选可用关联后再导出。</li><li>下载 <code>.trpgzip</code> 包；所选内容引用的图片会自动打包。</li></ol>
+              <ol><li>进入 {settingsLink('data', '设置 → 备份与导入')}，在“备团包”点击“选择内容并导出”。</li><li>勾选需要的版块或单独条目。若提示缺少关联资料，可补选可用关联后再导出。</li><li>下载 <code>.trpgzip</code> 包；所选内容引用的图片会自动打包。</li></ol>
               <h3>导入</h3>
               <ol><li>仍在“备份与导入”中打开“导入助手”，选择导出的文件并查看预览。</li><li>已有模组可选择全部新增或覆盖同名条目；未进入模组时可新建模组导入。</li><li>确认结果中的条目和资源数量，再到相应版块检查内容。</li></ol>
               <p>备团包不包含团队笔记、任务看板、成员权限和回收站。导出时未选中的关联内容不会随包保留。</p>
@@ -228,7 +255,8 @@ const OfficialManual = ({ onOpenSettingsSection }: { onOpenSettingsSection: (sec
 
             {topicId === 'backup' && <>
               <h3>备份一个模组还是全部模组？</h3>
-              <p>当前模组的资料可从 <button type="button" className="manual-text-link" onClick={() => onOpenSettingsSection('data')}>设置 → 备份与导入</button> 点击“导出当前模组”；所有模组的备份在首页“工具与备份”中导出。导出时可选完整备份或轻量备份：完整备份包含引用的图片资源，轻量备份只保留文字和结构数据。</p>
+              <p>当前模组的资料可从 {settingsLink('data', '设置 → 备份与导入')} 点击“导出当前模组”；所有模组的备份在首页“工具与备份”中导出。完整备份包含引用的图片资源，轻量备份省去这些图片。两种方式都需单独勾选要附带的 PDF 或 Word 文件。</p>
+              <button type="button" className="manual-inline-action" onClick={() => openTopic('documents')}>选择原文并恢复摘录关联 <ArrowRight size={16} /></button>
               <h3>如何恢复？</h3>
               <p>在“设置 → 备份与导入”使用导入助手，或从首页“工具与备份”进入导入流程。先查看导入预览，再选择适合的导入方式；导入后检查模组资料和图片。备团包只用于分享选定内容，不能代替完整备份。</p>
               <h3>如何防止本机数据丢失？</h3>
@@ -290,14 +318,15 @@ const OfficialManual = ({ onOpenSettingsSection }: { onOpenSettingsSection: (sec
             </>}
 
             {topicId === 'settings' && <>
+              <button type="button" className="manual-inline-action" onClick={() => openTopic('rules')}>导入和编辑本机规则包 <ArrowRight size={16} /></button>
               <h3>主题与编辑方式</h3>
-              <p>在 <button type="button" className="manual-text-link" onClick={() => onOpenSettingsSection('general')}>设置 → 基本设置</button> 切换内置主题，或在“自定义主题库”下载模板、上传主题 JSON 并应用。自定义主题保存在当前设备上。“编辑偏好”可控制普通资料页是否双击正文进入编辑。</p>
+              <p>在 {settingsLink('general', '设置 → 基本设置')} 切换内置主题，或在“自定义主题库”下载模板、上传主题 JSON 并应用。自定义主题保存在当前设备上。“编辑偏好”可控制普通资料页是否双击正文进入编辑。</p>
               <h3>误删资料与版本信息</h3>
-              <p>误删内容时先到 <button type="button" className="manual-text-link" onClick={() => onOpenSettingsSection('recycle')}>设置 → 回收站</button> 查找。需要核对当前版本或查看更新时，打开 <button type="button" className="manual-text-link" onClick={() => onOpenSettingsSection('updates')}>设置 → 版本与更新</button>。</p>
+              <p>误删内容时先到 {settingsLink('recycle', '设置 → 回收站')} 查找。需要核对当前版本或查看更新时，打开 {settingsLink('updates', '设置 → 版本与更新')}。</p>
             </>}
 
             {topicId === 'resources' && <>
-              <p>在 <button type="button" className="manual-text-link" onClick={() => onOpenSettingsSection('resources')}>设置 → 资源管理</button> 上传图片、建立分类、移动资源，并查看已上传内容。编辑角色、地图点位等需要图片时，也可以从资源库选择已有图片。</p>
+              <p>在 {settingsLink('resources', '设置 → 资源管理')} 上传图片、建立分类、移动资源，并查看已上传内容。编辑角色、地图点位等需要图片时，也可以从资源库选择已有图片。</p>
               <h3>图片删不掉怎么办？</h3>
               <p>先保存当前编辑，再检查图片是否仍被资料或地图引用。资源管理会阻止删除仍在使用的图片；先更换或移除引用后再删除。</p>
             </>}

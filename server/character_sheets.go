@@ -78,10 +78,11 @@ type CharacterSheetDocument struct {
 }
 
 type CharacterSheetCreateRequest struct {
-	Name     string `json:"name"`
-	System   string `json:"system"`
-	Summary  string `json:"summary"`
-	EntityID string `json:"linkedEntityId,omitempty"`
+	Name     string                 `json:"name"`
+	System   string                 `json:"system"`
+	Summary  string                 `json:"summary"`
+	EntityID string                 `json:"linkedEntityId,omitempty"`
+	Payload  *CharacterSheetPayload `json:"payload,omitempty"`
 }
 
 type CharacterSheetUpdateRequest struct {
@@ -341,7 +342,7 @@ func newCharacterSheetDocument(campaignID, userID, username string, req Characte
 			name = "新的 CoC 角色卡"
 		}
 	}
-	return CharacterSheetDocument{
+	doc := CharacterSheetDocument{
 		ID:                uuid.NewString(),
 		CampaignID:        campaignID,
 		LinkedEntityID:    strings.TrimSpace(req.EntityID),
@@ -359,6 +360,13 @@ func newCharacterSheetDocument(campaignID, userID, username string, req Characte
 		Version:           1,
 		Payload:           defaultCharacterSheetPayload(system),
 	}
+	if doc.LinkedEntityID != "" {
+		doc.LinkedEntityType = "characters"
+	}
+	if req.Payload != nil {
+		doc.Payload = *req.Payload
+	}
+	return normalizeCharacterSheet(doc)
 }
 
 func canViewCharacterSheet(doc CharacterSheetDocument, userID, role string) bool {

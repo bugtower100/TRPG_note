@@ -2,6 +2,7 @@ import React from 'react';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { CampaignData } from '../../types';
+import { splitSourceLabel } from '../../features/prep-documents/documentSources';
 
 export interface TooltipState {
   visible: boolean;
@@ -68,7 +69,7 @@ export interface TooltipTargetPayload {
 const getEntityCollection = (campaignData: CampaignData, entityType: string) =>
   (campaignData as unknown as Record<string, any[]>)[entityType];
 
-const DEFAULT_SECTION_KEYS: Record<string, Array<{ key: string; title: string }>> = {
+export const DEFAULT_SECTION_KEYS: Record<string, Array<{ key: string; title: string }>> = {
   characters: [
     { key: 'basic', title: '基本信息' },
     { key: 'goals', title: '属性与目标' },
@@ -363,7 +364,7 @@ export const buildRichKeywordData = (campaignData: RichKeywordSource): RichKeywo
   return { entityMap, sectionTitleMap, subItemTitleMap, allKeywords };
 };
 
-export const decorateRichHtml = (cleanHtml: string, keywordData: RichKeywordData) => {
+export const decorateRichHtml = (cleanHtml: string, keywordData: RichKeywordData, annotate?: (root: HTMLElement) => void) => {
   const temp = document.createElement('div');
   temp.innerHTML = cleanHtml;
 
@@ -394,6 +395,15 @@ export const decorateRichHtml = (cleanHtml: string, keywordData: RichKeywordData
     const href = a.getAttribute('href') || '';
     const normalized = normalizeHref(href);
     a.setAttribute('href', normalized);
+    const source = splitSourceLabel(normalized, a.textContent);
+    if (source && !a.childElementCount) {
+      const name = document.createElement('span');
+      name.className = 'source-name';
+      name.textContent = source.stem;
+      a.setAttribute('title', a.textContent);
+      a.setAttribute('aria-label', a.textContent);
+      a.replaceChildren(name, source.suffix);
+    }
     if (!normalized.startsWith('#') && !normalized.startsWith('/')) {
       a.setAttribute('target', '_blank');
       a.setAttribute('rel', 'noopener noreferrer');
@@ -422,8 +432,12 @@ export const decorateRichHtml = (cleanHtml: string, keywordData: RichKeywordData
     }
   });
 
-  if (keywordData.allKeywords.length === 0) return temp.innerHTML;
+  if (keywordData.allKeywords.length > 0) decorateKeywords(temp, keywordData);
+  annotate?.(temp);
+  return temp.innerHTML;
+};
 
+function decorateKeywords(temp: HTMLElement, keywordData: RichKeywordData) {
   const escapedNames = keywordData.allKeywords.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   const regex = new RegExp(`(${escapedNames.join('|')})`, 'gi');
   const walker = document.createTreeWalker(temp, NodeFilter.SHOW_TEXT, null);
@@ -501,8 +515,7 @@ export const decorateRichHtml = (cleanHtml: string, keywordData: RichKeywordData
     }
   });
 
-  return temp.innerHTML;
-};
+}
 
 interface TooltipContentProps {
   tooltip: TooltipState;
