@@ -52,7 +52,7 @@ jobs:
             goarch: arm64
             artifact_name: release-linux-arm64
             package_name: TRPG模组笔记-linux-arm64.tar.gz
-          - os: macos-14
+          - os: macos-latest
             platform: macos
             goos: darwin
             goarch: arm64
