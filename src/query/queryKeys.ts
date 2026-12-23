@@ -18,5 +18,8 @@ export const queryKeys = {
       ['campaigns', campaignId, 'character-sheets', userId ?? 'anonymous'] as const,
     characterSheetDetail: (campaignId: string, sheetId: string, userId?: string) =>
       ['campaigns', campaignId, 'character-sheets', sheetId, userId ?? 'anonymous'] as const,
+    recycleBin: (campaignId: string, userId?: string) =>
+      ['campaigns', campaignId, 'recycle-bin', userId ?? 'anonymous'] as const,
+    resources: ['resources', 'library'] as const,
   },
 };

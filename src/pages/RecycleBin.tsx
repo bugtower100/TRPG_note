@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCampaignSession } from '../context/CampaignContext';
 import { useCampaignMemberRole } from '../hooks/useCampaignMemberRole';
-import { buildUserHeaders, readApiPayload } from '../services/apiClient';
+import { recycleBinService, type RecycleBinDocument } from '../services/recycleBinService';
+import { queryKeys } from '../query/queryKeys';
 import type { BaseEntity, GraphEntityType } from '../types';
 
 const labels: Record<GraphEntityType, string> = {
@@ -22,30 +24,27 @@ export default function RecycleBin() {
   const [days, setDays] = useState('3');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
-  const request = useCallback(async (body?: object): Promise<RecycleDocument> => {
-    const response = await fetch(`/api/campaigns/${encodeURIComponent(currentCampaignId!)}/recycle-bin`, {
-      method: body ? 'POST' : 'GET',
-      headers: buildUserHeaders(user, { campaignId: currentCampaignId!, includeJson: Boolean(body) }),
-      body: body ? JSON.stringify(body) : undefined,
-    });
-    const { payload } = await readApiPayload<RecycleDocument & { error?: string }>(response);
-    if (response.status === 404 && !payload) {
-      throw new Error('当前后端未提供回收站接口，请更新并重启配套的 EXE；若使用开发前端，请检查 API 代理指向。');
-    }
-    if (!response.ok) throw new Error(payload?.error || `回收站操作失败（HTTP ${response.status}）`);
-    if (!payload) throw new Error('回收站接口未返回有效的 JSON，请检查后端版本及 API 代理配置。');
-    return payload;
+  const queryClient = useQueryClient();
+  const request = useCallback(async (body?: object): Promise<RecycleBinDocument> => {
+    if (!currentCampaignId) throw new Error('缺少当前模组');
+    return body
+      ? recycleBinService.post(currentCampaignId, user, body as never)
+      : recycleBinService.get(currentCampaignId, user);
   }, [currentCampaignId, user]);
-
+  const enabled = Boolean(currentCampaignId && canManageCampaignContent);
+  const docQuery = useQuery({
+    queryKey: queryKeys.campaigns.recycleBin(currentCampaignId ?? '', user?.id),
+    queryFn: () => request(),
+    enabled,
+  });
   useEffect(() => {
-    if (!currentCampaignId || !canManageCampaignContent) return;
-    let active = true;
-    setDoc(null);
-    request().then((next) => {
-      if (active) { setDoc(next); setDays(String(next.retentionDays)); }
-    }).catch((error) => { if (active) setStatus(error.message); });
-    return () => { active = false; };
-  }, [currentCampaignId, canManageCampaignContent, request]);
+    if (docQuery.data) {
+      setDoc(docQuery.data as RecycleDocument);
+      setDays(String(docQuery.data.retentionDays));
+    } else if (docQuery.isError) {
+      setStatus(docQuery.error instanceof Error ? docQuery.error.message : '读取失败');
+    }
+  }, [docQuery.data, docQuery.isError, docQuery.error]);
 
   const refresh = async () => {
     setBusy(true);

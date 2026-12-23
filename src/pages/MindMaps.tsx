@@ -1,3 +1,4 @@
+import { queryKeys } from '../query/queryKeys';
 import { useSearchParams } from 'react-router-dom';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -68,7 +69,7 @@ const MindMapWorkspace = () => {
   const [imageError, setImageError] = useState('');
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const resourceQuery = useQuery({
-    queryKey: ['resources', 'library'] as const,
+    queryKey: queryKeys.campaigns.resources,
     queryFn: () => resourceService.list(),
     enabled: resourcePickerOpen,
     staleTime: 30_000,

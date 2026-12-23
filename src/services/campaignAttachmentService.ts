@@ -1,6 +1,16 @@
+import {
+  appendCampaignAttachmentChunk as appendGeneratedAttachmentChunk,
+  cancelCampaignAttachmentUpload as cancelGeneratedAttachmentUpload,
+  deleteCampaignAttachment as deleteGeneratedAttachment,
+  downloadCampaignAttachment as downloadGeneratedAttachment,
+  listCampaignAttachments as listGeneratedCampaignAttachments,
+  renameCampaignAttachment as renameGeneratedAttachment,
+  syncCampaignAttachmentUpload as syncGeneratedAttachmentUpload,
+} from '../generated/api';
 import type { UserProfile } from '../types';
-import { downloadResponse } from '../utils/fileDownload';
 import { buildUserHeaders } from './apiClient';
+import { getGeneratedApiClient } from './generatedApiClient';
+import { downloadBlob } from '../utils/fileDownload';
 import { sha256 } from '@noble/hashes/sha2';
 import { bytesToHex } from '@noble/hashes/utils';
 
@@ -34,33 +44,54 @@ export interface UploadProgress {
   retrying?: boolean;
 }
 
+const attachmentErrorMessage = (error: unknown): never => {
+  const payload = (error && typeof error === 'object' ? error : null) as { error?: string; status?: number } | null;
+  switch (payload?.error) {
+    case 'upload_missing':
+    case 'offset_mismatch':
+      throw new UploadInterrupted('上传中断，请检查连接后继续。');
+    case 'invalid_attachment_name':
+    case 'invalid_chunk':
+    case 'invalid_digest':
+      throw new Error('请检查文件名，支持 PDF 和 Word（DOCX）格式。');
+    case 'forbidden':
+      throw new Error('只有 GM 和副 GM 可以管理模组附件。');
+    case 'not_found':
+      throw new Error('找不到原文件，请刷新列表或重新上传。');
+    case 'attachment_too_large':
+      throw new Error('单个文件不能超过 512 MB。');
+    case 'invalid_attachment_format':
+      throw new Error('文件内容与格式不符，或文件已损坏。');
+    case 'digest_mismatch':
+      throw new Error('文件校验失败，请重新上传。');
+    default:
+      if (error instanceof TypeError || error instanceof DOMException || error instanceof UploadInterrupted) {
+        throw error;
+      }
+      throw new Error('文档操作失败，请检查服务器后重试。');
+  }
+};
+
 export function campaignAttachmentService(campaignId: string, user: UserProfile) {
   const base = `/api/campaigns/${encodeURIComponent(campaignId)}/attachments`;
-  const request = async (path: string, options: RequestInit = {}) => {
-    const headers = buildUserHeaders(user, { campaignId, includeJson: typeof options.body === 'string' });
-    const response = await fetch(base + path, { ...options, headers });
-    if (response.ok) return response;
-    if (path.startsWith('/uploads/') && ([408, 409, 429].includes(response.status) || response.status >= 500)) {
-      throw new UploadInterrupted('上传中断，请检查连接后继续。');
-    }
-    switch (response.status) {
-      case 400: throw new Error('请检查文件名，支持 PDF 和 Word（DOCX）格式。');
-      case 403: throw new Error('只有 GM 和副 GM 可以管理模组附件。');
-      case 404: throw new Error('找不到原文件，请刷新列表或重新上传。');
-      case 413: throw new Error('单个文件不能超过 512 MB。');
-      case 415: throw new Error('文件内容与格式不符，或文件已损坏。');
-      case 422: throw new Error('文件校验失败，请重新上传。');
-      default: throw new Error('文档操作失败，请检查服务器后重试。');
-    }
-  };
+  const client = () => getGeneratedApiClient();
+  const headers = (includeJson = false) => buildUserHeaders(user, { campaignId, includeJson });
 
   return {
     async list(signal: AbortSignal): Promise<CampaignAttachment[]> {
-      return (await request('', { signal })).json();
+      try {
+        const result = await listGeneratedCampaignAttachments({
+          client: client(),
+          headers: headers(),
+          path: { campaignId },
+          signal,
+        } as never);
+        return (result.data ?? []) as unknown as CampaignAttachment[];
+      } catch (error) {
+        return attachmentErrorMessage(error);
+      }
     },
     async upload(file: File, digest: string, signal: AbortSignal, progress: (value: UploadProgress) => void) {
-      const path = '/uploads/' + digest;
-      const body = JSON.stringify({ name: file.name, size: file.size });
       const timedSignal = () => AbortSignal.any([signal, AbortSignal.timeout(90_000)]);
       let offset = 0;
       let retries = 0;
@@ -68,26 +99,49 @@ export function campaignAttachmentService(campaignId: string, user: UserProfile)
         signal.throwIfAborted();
         try {
           // Reconcile with the server after a lost response, including the final acknowledgement.
-          const response = await request(path, { method: 'POST', body, signal: timedSignal() });
-          const state: { offset: number; chunkSize?: number; document?: CampaignAttachment } = await response.json();
-          if (state.document) return { duplicate: response.status === 200 && offset === 0 };
-          if (!state.chunkSize || !Number.isSafeInteger(state.offset) || state.offset < 0 || state.offset >= file.size) {
+          let state: { offset?: number; chunkSize?: number; document?: CampaignAttachment };
+          let status = 200;
+          try {
+            const result = await syncGeneratedAttachmentUpload({
+              client: client(),
+              headers: headers(true),
+              path: { campaignId, digest },
+              body: { name: file.name, size: file.size },
+              signal: timedSignal(),
+            } as never) as unknown as { data?: typeof state; response?: Response };
+            state = result.data ?? {};
+            status = result.response?.status ?? 200;
+          } catch (error) {
+            return attachmentErrorMessage(error);
+          }
+          if (state.document) return { duplicate: status === 200 && offset === 0 };
+          if (!state.chunkSize || !Number.isSafeInteger(state.offset) || state.offset! < 0 || state.offset! >= file.size) {
             throw new Error('服务器返回的上传进度无效。');
           }
-          offset = state.offset;
+          offset = state.offset!;
           progress({ offset, speed: 0 });
           const started = performance.now();
           while (offset < file.size) {
             signal.throwIfAborted();
             const part = file.slice(offset, offset + state.chunkSize);
-            const result = await request(`${path}?offset=${offset}&size=${file.size}`, {
-              method: 'PUT', body: part, signal: timedSignal(),
-            });
-            const next = (await result.json()).offset;
+            let next: number;
+            try {
+              const result = await appendGeneratedAttachmentChunk({
+                client: client(),
+                headers: headers(),
+                path: { campaignId, digest },
+                query: { offset: String(offset), size: String(file.size) },
+                body: part,
+                signal: timedSignal(),
+              } as never);
+              next = Number((result.data as { offset?: number } | undefined)?.offset);
+            } catch (error) {
+              return attachmentErrorMessage(error);
+            }
             if (!Number.isSafeInteger(next) || next <= offset || next > file.size) throw new Error('分片进度异常，请重试。');
             offset = next;
             retries = 0;
-            progress({ offset, speed: (offset - state.offset) * 1000 / Math.max(performance.now() - started, 1) });
+            progress({ offset, speed: (offset - (state.offset ?? 0)) * 1000 / Math.max(performance.now() - started, 1) });
           }
         } catch (err) {
           signal.throwIfAborted();
@@ -99,22 +153,61 @@ export function campaignAttachmentService(campaignId: string, user: UserProfile)
       }
     },
     async cancelUpload(digest: string) {
-      await request('/uploads/' + digest, { method: 'DELETE', signal: AbortSignal.timeout(15_000) });
+      try {
+        await cancelGeneratedAttachmentUpload({
+          client: client(),
+          headers: headers(),
+          path: { campaignId, digest },
+          signal: AbortSignal.timeout(15_000),
+        } as never);
+      } catch (error) {
+        return attachmentErrorMessage(error);
+      }
     },
     async rename(id: string, name: string) {
-      await request('/' + id, { method: 'PATCH', body: JSON.stringify({ name }) });
+      try {
+        await renameGeneratedAttachment({
+          client: client(),
+          headers: headers(true),
+          path: { campaignId, attachmentId: id },
+          body: { name },
+        });
+      } catch (error) {
+        return attachmentErrorMessage(error);
+      }
     },
     async remove(id: string) {
-      await request('/' + id, { method: 'DELETE' });
+      try {
+        await deleteGeneratedAttachment({
+          client: client(),
+          headers: headers(),
+          path: { campaignId, attachmentId: id },
+        });
+      } catch (error) {
+        return attachmentErrorMessage(error);
+      }
     },
     pdfSource(id: string) {
-      return { url: base + '/' + encodeURIComponent(id), httpHeaders: buildUserHeaders(user, { campaignId }) };
+      // PDF.js loads this URL directly; same-origin requests carry the auth cookie.
+      return { url: base + '/' + encodeURIComponent(id), httpHeaders: headers() };
     },
     async read(id: string, signal?: AbortSignal) {
-      return (await request('/' + id, { signal })).blob();
+      try {
+        const result = await downloadGeneratedAttachment({
+          client: client(),
+          headers: headers(),
+          path: { campaignId, attachmentId: id },
+          parseAs: 'blob',
+          signal,
+        } as never) as unknown as { data?: Blob };
+        return result.data as Blob;
+      } catch (error) {
+        return attachmentErrorMessage(error);
+      }
     },
     async download(doc: Pick<CampaignAttachment, 'id' | 'name'>) {
-      await downloadResponse(await request('/' + encodeURIComponent(doc.id)), doc.name);
+      const blob = await this.read(encodeURIComponent(doc.id));
+      downloadBlob(blob, doc.name);
     },
   };
 }

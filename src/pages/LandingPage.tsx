@@ -8,6 +8,8 @@ import ReleaseUpdateButton from '../components/common/ReleaseUpdateButton';
 import { CampaignConfig } from '../types';
 import { APP_VERSION } from '../constants/appVersion';
 import { backupService } from '../services/backupService';
+import { getHealth as getGeneratedHealth } from '../generated/api';
+import { getGeneratedApiClient } from '../services/generatedApiClient';
 import BackupExportDialog from '../components/common/BackupExportDialog';
 import AutomaticBackupSettingsDialog from '../components/common/AutomaticBackupSettingsDialog';
 import LandingLoginView from '../features/landing/components/LandingLoginView';
@@ -98,8 +100,8 @@ const LandingPage: React.FC = () => {
   const testLatency = useCallback(async () => {
     const t0 = Date.now();
     try {
-      const res = await fetch('/api/storage/health', { cache: 'no-store' });
-      if (!res.ok) throw new Error('bad');
+      const result = await getGeneratedHealth({ client: getGeneratedApiClient() });
+      if ((result.data as { status?: string } | undefined)?.status !== 'ok') throw new Error('bad');
       const dt = Date.now() - t0;
       setLatency(dt);
       setOnlinePreview(true);

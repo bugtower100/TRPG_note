@@ -1,5 +1,11 @@
+import {
+  getAutomaticBackupStatus as getGeneratedAutomaticBackupStatus,
+  runAutomaticBackupNow as runGeneratedAutomaticBackupNow,
+  updateAutomaticBackupSettings as updateGeneratedAutomaticBackupSettings,
+} from '../generated/api';
 import type { UserProfile } from '../types';
-import { buildUserHeaders, parseJsonResponse } from './apiClient';
+import { buildUserHeaders } from './apiClient';
+import { getGeneratedApiClient } from './generatedApiClient';
 
 export interface AutomaticBackupSettings {
   enabled: boolean;
@@ -23,24 +29,46 @@ export interface AutomaticBackupStatus {
   lastError?: string;
 }
 
-const request = async <T>(path: string, user: UserProfile, init?: RequestInit) => {
-  const response = await fetch(path, {
-    ...init,
-    headers: {
-      ...buildUserHeaders(user, { includeJson: Boolean(init?.body) }),
-      ...(init?.headers || {}),
-    },
-  });
-  return parseJsonResponse<T>(response, '自动备份请求失败');
+const unwrap = <T>(result: { data?: unknown }, fallback: string): T => {
+  if (result.data && typeof result.data === 'object') {
+    return result.data as T;
+  }
+  return result.data as T;
 };
 
+const rethrow = (error: unknown, fallback: string): never => {
+  const payload = (error && typeof error === 'object' ? error : null) as { error?: string } | null;
+  throw new Error(payload?.error || (error instanceof Error ? error.message : fallback));
+};
+
+const options = (user: UserProfile, includeJson = false) => ({
+  client: getGeneratedApiClient(),
+  headers: buildUserHeaders(user, { includeJson }),
+});
+
 export const automaticBackupService = {
-  getStatus: (user: UserProfile) => request<AutomaticBackupStatus>('/api/backups/automatic', user),
-  updateSettings: (user: UserProfile, settings: AutomaticBackupSettings) =>
-    request<AutomaticBackupStatus>('/api/backups/automatic/settings', user, {
-      method: 'PUT',
-      body: JSON.stringify(settings),
-    }),
-  runNow: (user: UserProfile) =>
-    request<AutomaticBackupFile>('/api/backups/automatic/run', user, { method: 'POST' }),
+  async getStatus(user: UserProfile): Promise<AutomaticBackupStatus> {
+    try {
+      return unwrap<AutomaticBackupStatus>(await getGeneratedAutomaticBackupStatus(options(user)), '自动备份请求失败');
+    } catch (error) {
+      return rethrow(error, '自动备份请求失败');
+    }
+  },
+  async updateSettings(user: UserProfile, settings: AutomaticBackupSettings): Promise<AutomaticBackupStatus> {
+    try {
+      return unwrap<AutomaticBackupStatus>(await updateGeneratedAutomaticBackupSettings({
+        ...options(user, true),
+        body: { ...settings },
+      }), '自动备份请求失败');
+    } catch (error) {
+      return rethrow(error, '自动备份请求失败');
+    }
+  },
+  async runNow(user: UserProfile): Promise<AutomaticBackupFile> {
+    try {
+      return unwrap<AutomaticBackupFile>(await runGeneratedAutomaticBackupNow(options(user)), '自动备份请求失败');
+    } catch (error) {
+      return rethrow(error, '自动备份请求失败');
+    }
+  },
 };

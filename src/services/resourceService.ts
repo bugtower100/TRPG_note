@@ -1,4 +1,15 @@
-import { parseJsonResponse } from './apiClient';
+import {
+  createResourceFolder as createGeneratedResourceFolder,
+  deleteResourcesBatch as deleteGeneratedResourcesBatch,
+  deleteResourcesFileFilepath as deleteGeneratedResource,
+  deleteResourceFolder as deleteGeneratedResourceFolder,
+  listResources as listGeneratedResources,
+  moveResource as moveGeneratedResource,
+  renameResource as renameGeneratedResource,
+  renameResourceFolder as renameGeneratedResourceFolder,
+  uploadResource as uploadGeneratedResource,
+} from '../generated/api';
+import { getGeneratedApiClient } from './generatedApiClient';
 
 export interface UploadedResource {
   ref: string;
@@ -216,113 +227,144 @@ export const resourceService = {
   },
 
   async list(): Promise<ResourceListResult> {
-    const res = await fetch('/api/resources/list');
-    const data = await parseJsonResponse<Record<string, unknown>>(res, 'list_failed');
-    const folders = Array.isArray(data?.folders) ? data.folders : [];
-    const items = Array.isArray(data?.items) ? data.items : [];
-    return {
-      folders: folders.map((folder: any) => ({
-        path: normalizeFolderPath(folder.path),
-        name: String(folder.name || normalizeFolderPath(folder.path).split('/').pop() || ''),
-        parentPath: normalizeFolderPath(folder.parentPath),
-        updatedAt: Number(folder.updatedAt || Date.now()),
-      })),
-      items: items.map((item: any) => ({
-        ref: String(item.ref || ''),
-        url: String(item.url || ''),
-        displayName: String(item.displayName || fallbackDisplayName(String(item.ref || ''))),
-        size: Number(item.size || 0),
-        updatedAt: Number(item.updatedAt || Date.now()),
-        parentPath: normalizeFolderPath(item.parentPath),
-      })),
-    };
+    try {
+      const result = await listGeneratedResources({ client: getGeneratedApiClient() });
+      const data = (result.data ?? {}) as Record<string, unknown>;
+      const folders = Array.isArray(data?.folders) ? data.folders : [];
+      const items = Array.isArray(data?.items) ? data.items : [];
+      return {
+        folders: folders.map((folder: any) => ({
+          path: normalizeFolderPath(folder.path),
+          name: String(folder.name || normalizeFolderPath(folder.path).split('/').pop() || ''),
+          parentPath: normalizeFolderPath(folder.parentPath),
+          updatedAt: Number(folder.updatedAt || Date.now()),
+        })),
+        items: items.map((item: any) => ({
+          ref: String(item.ref || ''),
+          url: String(item.url || ''),
+          displayName: String(item.displayName || fallbackDisplayName(String(item.ref || ''))),
+          size: Number(item.size || 0),
+          updatedAt: Number(item.updatedAt || Date.now()),
+          parentPath: normalizeFolderPath(item.parentPath),
+        })),
+      };
+    } catch (error) {
+      throw new Error(error instanceof Error ? error.message : 'list_failed');
+    }
   },
 
   async upload(file: File, folderPath?: string, pastePrefix?: string): Promise<UploadedResource> {
     const compressedFile = await this.compressImage(file);
-    const formData = new FormData();
     // Clipboard files can lack the extension required by the upload endpoint.
     const format = pastePrefix && /^image\/(png|jpe?g|webp)$/.exec(compressedFile.type)?.[1];
-    formData.append('file', compressedFile, format ? `image.${format}` : compressedFile.name);
-    formData.append('folderPath', normalizeFolderPath(folderPath));
-    if (pastePrefix) formData.append('pastePrefix', pastePrefix);
-    const res = await fetch('/api/resources/upload', {
-      method: 'POST',
-      body: formData,
-    });
-    return parseJsonResponse<UploadedResource>(res, 'upload_failed');
+    const uploadBody = {
+      file: compressedFile,
+      name: format ? `image.${format}` : compressedFile.name,
+      folderPath: normalizeFolderPath(folderPath),
+      pastePrefix: pastePrefix || undefined,
+    };
+    try {
+      const result = await uploadGeneratedResource({
+        client: getGeneratedApiClient(),
+        body: uploadBody as unknown as Blob,
+      });
+      return (result.data ?? {}) as unknown as UploadedResource;
+    } catch (error) {
+      const payload = (error && typeof error === 'object' ? error : null) as { error?: string } | null;
+      throw new Error(payload?.error || 'upload_failed');
+    }
   },
 
   async renameImage({ ref, renameToken }: UploadedResource, name: string): Promise<UploadedResource> {
-    const res = await fetch('/api/resources/rename', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ref, renameToken, name }),
-    });
-    if (res.status === 409) throw new Error('已有同名图片，请换个名称。');
-    if (res.status === 400) throw new Error('名称过长或包含无效字符。');
-    if (res.status === 403 || res.status === 404) throw new Error('图片已变更或改名已失效。');
-    if (!res.ok) throw new Error('保存失败，请稍后重试。');
-    return parseJsonResponse<UploadedResource>(res, '保存失败，请稍后重试。');
+    try {
+      const result = await renameGeneratedResource({
+        client: getGeneratedApiClient(),
+        body: { ref, renameToken, name },
+      });
+      return (result.data ?? {}) as unknown as UploadedResource;
+    } catch (error) {
+      const payload = (error && typeof error === 'object' ? error : null) as { error?: string } | null;
+      switch (payload?.error) {
+        case 'image_name_exists': throw new Error('已有同名图片，请换个名称。');
+        case 'invalid_image_name': throw new Error('名称过长或包含无效字符。');
+        case 'invalid_rename_token':
+        case 'image_not_found': throw new Error('图片已变更或改名已失效。');
+        default: throw new Error('保存失败，请稍后重试。');
+      }
+    }
   },
 
   async deleteOne(ref: string): Promise<void> {
-    const res = await fetch(buildResourceFileUrl(ref), { method: 'DELETE' });
-    if (!res.ok) await parseJsonResponse(res, '资源删除失败');
+    try {
+      await deleteGeneratedResource({
+        client: getGeneratedApiClient(),
+        path: { filepath: ref },
+      });
+    } catch (error) {
+      const payload = (error && typeof error === 'object' ? error : null) as { error?: string } | null;
+      throw new Error(payload?.error || '资源删除失败');
+    }
   },
 
   async deleteMany(refs: string[]): Promise<{ failed: string[]; blocked: string[] }> {
-    const res = await fetch('/api/resources/delete-batch', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refs }),
-    });
-    if (res.status === 204) return { failed: [], blocked: [] };
-    return parseJsonResponse(res, '资源删除失败');
+    try {
+      const result = await deleteGeneratedResourcesBatch({
+        client: getGeneratedApiClient(),
+        body: { refs },
+      });
+      const data = (result.data ?? {}) as { failed?: string[]; blocked?: string[] };
+      return { failed: data.failed ?? [], blocked: data.blocked ?? [] };
+    } catch (error) {
+      const payload = (error && typeof error === 'object' ? error : null) as { error?: string } | null;
+      throw new Error(payload?.error || '资源删除失败');
+    }
   },
 
   async createFolder(path: string): Promise<void> {
-    const res = await fetch('/api/resources/folders', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path: normalizeFolderPath(path) }),
-    });
-    if (!res.ok) throw new Error('create_folder_failed');
+    try {
+      await createGeneratedResourceFolder({
+        client: getGeneratedApiClient(),
+        body: { path: normalizeFolderPath(path) },
+      });
+    } catch (error) {
+      throw new Error('create_folder_failed');
+    }
   },
 
   async moveMany(refs: string[], targetFolder: string): Promise<{ moved: Array<{ from: string; to: string }>; failed: string[] }> {
-    const res = await fetch('/api/resources/move', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        refs,
-        targetFolder: normalizeFolderPath(targetFolder),
-      }),
-    });
-    return parseJsonResponse(res, '资源移动失败');
+    try {
+      const result = await moveGeneratedResource({
+        client: getGeneratedApiClient(),
+        body: { refs, targetFolder: normalizeFolderPath(targetFolder) },
+      });
+      const data = (result.data ?? {}) as { moved?: Array<{ from: string; to: string }>; failed?: string[] };
+      return { moved: data.moved ?? [], failed: data.failed ?? [] };
+    } catch (error) {
+      const payload = (error && typeof error === 'object' ? error : null) as { error?: string } | null;
+      throw new Error(payload?.error || '资源移动失败');
+    }
   },
 
   async renameFolder(path: string, newName: string): Promise<void> {
-    const res = await fetch('/api/resources/folders/rename', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        path: normalizeFolderPath(path),
-        newName: String(newName || '').trim(),
-      }),
-    });
-    if (!res.ok) throw new Error('rename_folder_failed');
+    try {
+      await renameGeneratedResourceFolder({
+        client: getGeneratedApiClient(),
+        body: { path: normalizeFolderPath(path), newName: String(newName || '').trim() },
+      });
+    } catch {
+      throw new Error('rename_folder_failed');
+    }
   },
 
   async deleteFolder(path: string): Promise<void> {
-    const target = normalizeFolderPath(path)
-      .split('/')
-      .filter(Boolean)
-      .map((segment) => encodeURIComponent(segment))
-      .join('/');
-    const res = await fetch(`/api/resources/folders/${target}`, {
-      method: 'DELETE',
-    });
-    if (!res.ok) await parseJsonResponse(res, '分类删除失败');
+    try {
+      await deleteGeneratedResourceFolder({
+        client: getGeneratedApiClient(),
+        path: { filepath: normalizeFolderPath(path) },
+      });
+    } catch (error) {
+      const payload = (error && typeof error === 'object' ? error : null) as { error?: string } | null;
+      throw new Error(payload?.error || '分类删除失败');
+    }
   },
 };

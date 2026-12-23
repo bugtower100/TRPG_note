@@ -14,6 +14,8 @@ import UploadQueue, { type UploadQueueHandle } from '../features/prep-documents/
 import { GuideHelpButton, GuideId } from './common/InteractiveGuide';
 import ConfirmDialog from './common/ConfirmDialog';
 import ConnectionStatusPanel, { type BackendConnectionStatus } from './common/ConnectionStatusPanel';
+import { getHealth as getGeneratedHealth } from '../generated/api';
+import { getGeneratedApiClient } from '../services/generatedApiClient';
 import { LiveModeContext } from '../features/live-session/liveMode';
 import FullscreenButton from '../features/live-session/FullscreenButton';
 import { ChevronDown, Dices, Columns2, Menu, PanelLeftClose, PanelLeftOpen, PanelRightOpen, Search } from 'lucide-react';
@@ -233,9 +235,11 @@ const Layout: React.FC = () => {
       const timeout = window.setTimeout(() => requestController.abort(), 8000);
       const startedAt = performance.now();
       try {
-        const response = await fetch('/api/storage/health', { signal: requestController.signal, cache: 'no-store' });
-        const payload = await response.json();
-        const online = response.ok && payload.status === 'ok';
+        const result = await getGeneratedHealth({
+          client: getGeneratedApiClient(),
+          signal: requestController.signal,
+        } as never);
+        const online = (result.data as { status?: string } | undefined)?.status === 'ok';
         if (active) setBackendStatus({ online, latencyMs: online ? Math.round(performance.now() - startedAt) : undefined, checkedAt: Date.now() });
       } catch {
         if (active) setBackendStatus({ online: false, checkedAt: Date.now() });

@@ -1,10 +1,15 @@
+import {
+  getMindMapHistory as getGeneratedMindMapHistory,
+  updateMindMapHistory as updateGeneratedMindMapHistory,
+} from '../generated/api';
 import type {
   MindMapHistoryDocument,
   MindMapHistoryState,
   UserProfile,
 } from '../types';
 import { normalizeMindMapCompatibility } from '../utils/mindMapCompatibility';
-import { buildUserHeaders, readApiPayload } from './apiClient';
+import { buildUserHeaders } from './apiClient';
+import { getGeneratedApiClient } from './generatedApiClient';
 
 interface MindMapHistoryErrorPayload {
   error?: string;
@@ -40,32 +45,39 @@ export class MindMapHistoryConflictError extends Error {
   }
 }
 
-const parseHistoryResponse = async (response: Response): Promise<MindMapHistoryDocument> => {
-  const { text, payload } = await readApiPayload<MindMapHistoryDocument & MindMapHistoryErrorPayload>(
-    response
-  );
-  if (response.status === 409 && payload?.history) {
+const handleHistoryError = (error: unknown): never => {
+  const payload = (error && typeof error === 'object' ? error : null) as MindMapHistoryErrorPayload | null;
+  if (payload?.history) {
     throw new MindMapHistoryConflictError(payload.history);
   }
-  if (!response.ok || !payload) {
-    const errorCode = payload?.error;
-    if (errorCode === 'forbidden') {
-      throw new Error('你没有权限读取或保存思维导图/白板撤销历史。');
-    }
-    throw new Error(text || `撤销历史请求失败（HTTP ${response.status}）`);
+  if (payload?.error === 'forbidden') {
+    throw new Error('你没有权限读取或保存思维导图/白板撤销历史。');
   }
-  return normalizeHistoryDocument(payload);
+  if (payload?.error === 'conflict' && payload.history) {
+    throw new MindMapHistoryConflictError(payload.history);
+  }
+  if (error instanceof Error) throw error;
+  if (payload?.error) throw new Error(payload.error);
+  throw new Error('撤销历史请求失败');
 };
+
+const unwrapHistory = (result: { data?: unknown }): MindMapHistoryDocument =>
+  normalizeHistoryDocument(result.data as MindMapHistoryDocument);
 
 export const mindMapHistoryService = {
   async load(
     campaignId: string,
     user: UserProfile | null
   ): Promise<MindMapHistoryDocument> {
-    const response = await fetch(`/api/v2/campaigns/${campaignId}/mind-map-history`, {
-      headers: buildUserHeaders(user, { campaignId }),
-    });
-    return parseHistoryResponse(response);
+    try {
+      return unwrapHistory(await getGeneratedMindMapHistory({
+        client: getGeneratedApiClient(),
+        headers: buildUserHeaders(user, { campaignId }),
+        path: { campaignId },
+      }));
+    } catch (error) {
+      return handleHistoryError(error);
+    }
   },
 
   async save(
@@ -75,12 +87,16 @@ export const mindMapHistoryService = {
     expectedVersion: number,
     keepalive = false
   ): Promise<MindMapHistoryDocument> {
-    const response = await fetch(`/api/v2/campaigns/${campaignId}/mind-map-history`, {
-      method: 'PUT',
-      headers: buildUserHeaders(user, { campaignId, includeJson: true }),
-      body: JSON.stringify({ expectedVersion, histories }),
-      keepalive,
-    });
-    return parseHistoryResponse(response);
+    try {
+      return unwrapHistory(await updateGeneratedMindMapHistory({
+        client: getGeneratedApiClient(),
+        headers: buildUserHeaders(user, { campaignId, includeJson: true }),
+        path: { campaignId },
+        body: { expectedVersion, histories },
+        keepalive,
+      } as never));
+    } catch (error) {
+      return handleHistoryError(error);
+    }
   },
 };

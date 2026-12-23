@@ -161,7 +161,7 @@ const LocationMaps: React.FC = () => {
   });
 
   const resourceQuery = useQuery({
-    queryKey: ['resources', 'library'] as const,
+    queryKey: queryKeys.campaigns.resources,
     queryFn: () => resourceService.list(),
     enabled: resourcePickerOpen,
     staleTime: 30_000,
@@ -523,7 +523,7 @@ const LocationMaps: React.FC = () => {
     setStatusText('');
     try {
       const uploaded = await resourceService.upload(file, RESOURCE_ROOT_PATH);
-      await queryClient.invalidateQueries({ queryKey: ['resources', 'library'] });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.resources });
       const saved = await saveMaps(
         maps.map((item) => item.id === activeMap.id ? { ...item, imageRef: uploaded.ref } : item),
         '本地图片已上传到资源管理器，并设置为地图图片'

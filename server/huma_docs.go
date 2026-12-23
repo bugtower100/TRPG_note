@@ -41,6 +41,7 @@ func queryParam(name string, required bool) *huma.Param {
 
 var humaRouteDocs = map[string]routeDoc{
 	// System
+	"GET /api/system/health":            {OperationID: "getHealth", Tags: []string{"system"}, ResponseType: map[string]any{}},
 	"GET /api/system/migration/status": {OperationID: "getMigrationStatus", Tags: []string{"system"}, ResponseType: MigrationStatusResponse{}},
 	"POST /api/system/migration/start": {OperationID: "startMigration", Tags: []string{"system"}, ResponseType: StartMigrationResponse{}},
 

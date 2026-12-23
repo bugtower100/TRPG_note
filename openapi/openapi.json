@@ -5177,6 +5177,38 @@
         ]
       }
     },
+    "/api/system/health": {
+      "get": {
+        "operationId": "getHealth",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LegacyErrorResponse"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "getHealth",
+        "tags": [
+          "system"
+        ]
+      }
+    },
     "/api/system/migration/start": {
       "post": {
         "operationId": "startMigration",

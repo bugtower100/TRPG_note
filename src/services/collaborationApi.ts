@@ -133,3 +133,28 @@ export function rethrowGeneratedCollaborationError<TRemote>(
   }
   throw new Error(message);
 }
+
+export async function callGeneratedCollaboration<TResponse, TRemote>(
+  run: () => Promise<{ data?: unknown }>,
+  options: {
+    remoteFieldNames: string[];
+    messageFromPayload: (
+      payload: CollaborationErrorPayload<TRemote> | null,
+      fallbackText: string,
+      status: number
+    ) => string;
+  },
+  allowMissingLease = false
+): Promise<TResponse> {
+  try {
+    return unwrapGeneratedResponse<TResponse>((await run()) as { data?: TResponse; error?: unknown });
+  } catch (error) {
+    if (allowMissingLease) {
+      const payload = parseCollaborationErrorPayload<TRemote>(error, options.remoteFieldNames);
+      if (payload?.error === 'lease_missing') {
+        return undefined as TResponse;
+      }
+    }
+    rethrowGeneratedCollaborationError<TRemote>(error, options);
+  }
+}

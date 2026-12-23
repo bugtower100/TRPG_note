@@ -2728,6 +2728,33 @@ export type UploadResourceResponses = {
 
 export type UploadResourceResponse = UploadResourceResponses[keyof UploadResourceResponses];
 
+export type GetHealthData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/system/health';
+};
+
+export type GetHealthErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type GetHealthError = GetHealthErrors[keyof GetHealthErrors];
+
+export type GetHealthResponses = {
+    /**
+     * OK
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type GetHealthResponse = GetHealthResponses[keyof GetHealthResponses];
+
 export type StartMigrationData = {
     body?: {
         [key: string]: unknown;

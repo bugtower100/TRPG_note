@@ -6,6 +6,9 @@ import (
 )
 
 func registerMigrationRoutes(systemAPI *apiGroup, db *gorm.DB, cfg Config) {
+	systemAPI.GET("/health", func(c *gin.Context) {
+		c.JSON(200, gin.H{"status": "ok"})
+	})
 	systemAPI.GET("/migration/status", func(c *gin.Context) {
 		status, err := buildMigrationStatus(db)
 		if err != nil {
