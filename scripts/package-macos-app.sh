@@ -10,7 +10,7 @@ fi
 APP_VERSION="${APP_VERSION:-0.0.0}"
 APP_VERSION="${APP_VERSION#v}"
 APP_IDENTIFIER="${APP_IDENTIFIER:-io.github.trpg-note.desktop}"
-RELEASE_DIR="${ROOT_DIR}/server/release"
+RELEASE_DIR="${ROOT_DIR}/release"
 BINARY_PATH="${1:?usage: package-macos-app.sh <binary-path> <output-zip>}"
 OUTPUT_ZIP="${2:?usage: package-macos-app.sh <binary-path> <output-zip>}"
 GUIDE_SOURCE="${ROOT_DIR}/docs/macOS终端启动说明.txt"

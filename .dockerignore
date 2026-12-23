@@ -4,16 +4,18 @@
 .cache
 android/build
 android/signing
-node_modules
-dist
+ui/node_modules
+ui/dist
 coverage
 .DS_Store
 npm-debug.log*
 yarn-error.log
 
-server/data
-server/release
-server/.idea
+data
+release
+.idea
+.dbg
+tmp
 
 data
 docs

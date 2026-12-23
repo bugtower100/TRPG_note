@@ -15,11 +15,11 @@ func registerWebRoutes(router *gin.Engine, webRouter *gin.RouterGroup) {
 		}
 		data, ok := readRuntimeWebAsset(p)
 		if !ok {
-			embeddedData, err := webFS.ReadFile("resource" + p)
+			embeddedData, err := webFS.ReadFile("ui/dist" + p)
 			if err != nil {
 				ext := filepath.Ext(p)
 				if ext == "" || ext == ".html" {
-					indexData, indexErr := webFS.ReadFile("resource/index.html")
+					indexData, indexErr := webFS.ReadFile("ui/dist/index.html")
 					if indexErr != nil {
 						c.Status(404)
 						return

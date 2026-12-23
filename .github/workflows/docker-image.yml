@@ -46,24 +46,26 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
-          go-version-file: server/go.mod
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
 
       - name: Install dependencies
+        working-directory: ui
         run: npm ci
 
       - name: Build frontend
+        working-directory: ui
         run: npm run build
 
       - name: Build headless Linux binary
-        working-directory: server
         run: |
-          CGO_ENABLED=0 GOOS=linux GOARCH=${{ matrix.goarch }} go build -tags headless -trimpath -ldflags "-s -w" -o release/trpg-note-${{ matrix.goarch }}
+          CGO_ENABLED=0 GOOS=linux GOARCH=${{ matrix.goarch }} go build -tags headless -trimpath -ldflags "-s -w" -o release/trpg-note-${{ matrix.goarch }} .
 
       - name: Upload headless binary artifact
         uses: actions/upload-artifact@v4
         with:
           name: trpg-note-headless-linux-${{ matrix.goarch }}
-          path: server/release/trpg-note-${{ matrix.goarch }}
+          path: release/trpg-note-${{ matrix.goarch }}
           if-no-files-found: error
 
   docker:

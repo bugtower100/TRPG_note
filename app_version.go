@@ -1,10 +1,14 @@
 package main
 
 import (
+	_ "embed"
 	"os"
 	"path/filepath"
 	"strings"
 )
+
+//go:embed version.txt
+var embeddedVersionFile string
 
 var buildAppVersion string
 
@@ -44,11 +48,7 @@ func resolveAppVersion() string {
 }
 
 func embeddedAppVersion() string {
-	content, err := webFS.ReadFile("resource/version.txt")
-	if err != nil {
-		return ""
-	}
-	return normalizeIfPresent(string(content))
+	return normalizeIfPresent(embeddedVersionFile)
 }
 
 func normalizeIfPresent(value string) string {

@@ -7,9 +7,9 @@
 
 ## API 契约流水线
 
-1. 所有 `/api/*` 业务接口都由 `server/huma_bridge.go` 注册为 Huma operation；旧 Gin 业务路由已移除，Gin 仅作为 HTTP 引擎、静态 `/web` 资源和内置 Huma OpenAPI/文档路由使用。
-2. `npm run export:openapi` 通过 `--export-openapi` 导出运行时生成的 `openapi/openapi.json`。
-3. `npm run generate:api` 使用 heyapi 生成 `src/generated/api`（SDK + 类型）。
+1. 所有 `/api/*` 业务接口都由根目录 `huma_bridge.go` 注册为 Huma operation；旧 Gin 业务路由已移除，Gin 仅作为 HTTP 引擎、静态 `/web` 资源和内置 Huma OpenAPI/文档路由使用。
+2. 在 `ui/` 下执行 `npm run export:openapi` 通过 `--export-openapi` 导出运行时生成的 `openapi/openapi.json`。
+3. 在 `ui/` 下执行 `npm run generate:api` 使用 heyapi 生成 `src/generated/api`（SDK + 类型）。
 4. 页面/hook 通过 TanStack Query 调用 `src/services/*` facade；service 内部调用生成客户端（`getGeneratedApiClient()`），禁止新增裸 `fetch`（`releaseCheckService` 的外部 GitHub 请求除外，由 ESLint 规则约束）。
 
 ## 数据与身份
@@ -22,3 +22,18 @@
 ## 前端本地状态
 
 `localStorage` 仅用于纯 UI 偏好与阅读状态：主题、上次打开的模组、列表筛选、阅读记忆、引导标记、规则库设置、自定义主题；账号和模组数据以服务端 API 为准。
+
+
+## 仓库布局
+
+```text
+go.mod / main.go             # Go module 在仓库根目录
+internal/                    # 业务包与数据库检查实现
+cmd/database-doctor/         # 独立数据库检查工具
+ui/                          # React + Vite 前端（自包含 package.json）
+android/                     # Android WebView 壳与 APK 打包脚本
+openapi/openapi.json         # 由 Go 运行时导出的 API 契约
+release/                     # 构建产物（gitignored）
+```
+
+Go 通过 `//go:embed all:ui/dist` 直接嵌入前端构建产物；`ui/dist/.gitkeep` 作为干净检出时的占位文件。构建顺序为：`cd ui && npm run build` 后回到仓库根执行 `go build`。Android 构建脚本使用 `-overlay` 把 Android 专用前端产物映射到 `ui/dist` 后编译 Go 引擎。

@@ -90,39 +90,42 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
-          go-version-file: server/go.mod
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
 
       - name: Install dependencies
+        working-directory: ui
         run: npm ci
 
       - name: Build frontend
+        working-directory: ui
         run: npm run build
 
       - name: Build Windows EXE
         if: ${{ matrix.platform == 'windows' }}
-        working-directory: server
         env:
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
         run: |
-          go build -ldflags "-X main.buildAppVersion=${{ steps.version.outputs.effective_tag }}" -o release/TRPG模组笔记.exe
+          mkdir -p release
+          go build -ldflags "-X main.buildAppVersion=${{ steps.version.outputs.effective_tag }}" -o release/TRPG模组笔记.exe .
           go build -o release/数据库检查工具.exe ./cmd/database-doctor
 
       - name: Create Windows ZIP
         if: ${{ matrix.platform == 'windows' }}
         shell: pwsh
         run: |
-          $staging = "server/release/package"
+          $staging = "release/package"
           if (Test-Path $staging) {
             Remove-Item -Path $staging -Recurse -Force
           }
           New-Item -Path $staging -ItemType Directory | Out-Null
 
-          Copy-Item -Path "server/release/TRPG模组笔记.exe" -Destination "$staging/TRPG模组笔记.exe" -Force
-          Copy-Item -Path "server/release/数据库检查工具.exe" -Destination "$staging/数据库检查工具.exe" -Force
+          Copy-Item -Path "release/TRPG模组笔记.exe" -Destination "$staging/TRPG模组笔记.exe" -Force
+          Copy-Item -Path "release/数据库检查工具.exe" -Destination "$staging/数据库检查工具.exe" -Force
 
-          if (Test-Path "server/release/data") {
-            Copy-Item -Path "server/release/data" -Destination "$staging/data" -Recurse -Force
+          if (Test-Path "release/data") {
+            Copy-Item -Path "release/data" -Destination "$staging/data" -Recurse -Force
           } else {
             New-Item -Path "$staging/data" -ItemType Directory | Out-Null
           }
@@ -134,34 +137,36 @@ jobs:
 
       - name: Build Linux binary
         if: ${{ matrix.platform == 'linux' }}
-        working-directory: server
         env:
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
-        run: go build -ldflags "-X main.buildAppVersion=${{ steps.version.outputs.effective_tag }}" -o release/trpg-note
+        run: |
+          mkdir -p release
+          go build -ldflags "-X main.buildAppVersion=${{ steps.version.outputs.effective_tag }}" -o release/trpg-note .
 
       - name: Build macOS app binary
         if: ${{ matrix.platform == 'macos' }}
-        working-directory: server
         env:
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
           CGO_ENABLED: 1
-        run: go build -ldflags "-X main.buildAppVersion=${{ steps.version.outputs.effective_tag }}" -o release/trpg-note
+        run: |
+          mkdir -p release
+          go build -ldflags "-X main.buildAppVersion=${{ steps.version.outputs.effective_tag }}" -o release/trpg-note .
 
       - name: Create Linux tar.gz
         if: ${{ matrix.platform == 'linux' }}
         shell: bash
         run: |
-          staging="server/release/package"
+          staging="release/package"
           rm -rf "$staging"
           mkdir -p "$staging"
 
-          cp "server/release/trpg-note" "$staging/trpg-note"
+          cp "release/trpg-note" "$staging/trpg-note"
           chmod +x "$staging/trpg-note"
 
-          if [ -d "server/release/data" ]; then
-            cp -R "server/release/data" "$staging/data"
+          if [ -d "release/data" ]; then
+            cp -R "release/data" "$staging/data"
           else
             mkdir -p "$staging/data"
           fi
@@ -174,13 +179,13 @@ jobs:
         env:
           APP_VERSION: ${{ steps.version.outputs.effective_tag }}
         run: |
-          bash ./scripts/package-macos-app.sh "server/release/trpg-note" "${{ steps.version.outputs.package_name }}"
+          bash ./scripts/package-macos-app.sh "release/trpg-note" "${{ steps.version.outputs.package_name }}"
 
       - name: Verify macOS app bundle structure
         if: ${{ matrix.platform == 'macos' }}
         shell: bash
         run: |
-          APP_PATH="server/release/TRPG模组笔记.app"
+          APP_PATH="release/TRPG模组笔记.app"
           test -d "$APP_PATH"
           test -f "$APP_PATH/Contents/Info.plist"
           test -x "$APP_PATH/Contents/MacOS/trpg-note"

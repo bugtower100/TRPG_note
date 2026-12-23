@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"btr/server/internal/dbdoctor"
+	"btr/internal/dbdoctor"
 )
 
 func readLine(reader *bufio.Reader, prompt string) string {

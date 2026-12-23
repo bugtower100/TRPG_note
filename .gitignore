@@ -7,7 +7,7 @@ yarn-error.log*
 lerna-debug.log*
 
 *.exe
-server/release/
+release/
 android/signing/
 android/build/
 
@@ -152,8 +152,10 @@ vite.config.ts.timestamp-*
 tmp/
 debug-import-preview-failure.md
 .vercel/
-server/.idea/
+.idea/
 data/storage.json
-server/data/
-server/resource/*
-!server/resource/.gitkeep
+data/
+ui/dist/*
+!ui/dist/.gitkeep
+release/
+

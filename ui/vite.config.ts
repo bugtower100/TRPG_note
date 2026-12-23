@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite'
-import { readFileSync, readdirSync } from 'node:fs'
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
 import tsconfigPaths from "vite-tsconfig-paths";
 
@@ -10,6 +11,14 @@ export default defineConfig({
     sourcemap: false,
   },
   plugins: [
+    {
+      name: 'keep-dist-placeholder',
+      closeBundle() {
+        const distDir = fileURLToPath(new URL('./dist', import.meta.url))
+        mkdirSync(distDir, { recursive: true })
+        writeFileSync(`${distDir}/.gitkeep`, '')
+      },
+    },
     {
       name: 'prep-pdf',
       enforce: 'pre',

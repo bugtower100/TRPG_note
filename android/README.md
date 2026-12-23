@@ -4,14 +4,15 @@
 
 ## 本地构建
 
-使用 Node.js 22、Go 1.25 或以上版本、JDK 21、Android SDK Platform 36 和 Build Tools 36.0.0。设置 `ANDROID_HOME` 和 `JAVA_HOME` 后，在仓库根目录运行
+使用 Node.js 22、Go 1.25 或以上版本、JDK 21、Android SDK Platform 36 和 Build Tools 36.0.0。设置 `ANDROID_HOME` 和 `JAVA_HOME` 后，在 `ui` 目录运行
 
 ```sh
+cd ui
 npm ci
 npm run build:android
 ```
 
-产物位于 `server/release/TRPG模组笔记-<版本>-android-arm64.apk`。版本取自根目录的 `version.txt`。构建时使用独立前端产物和 Go overlay，保留桌面版的内嵌资源。Java 外壳负责窗口、返回键和系统文件选择器，随 APK 安装的 Go 程序处理本地 SQLite、图片、附件和备份。Android 的网络权限用于本机回环通信，应用不监听局域网。导入和导出使用系统文件选择器。
+产物位于仓库根目录 `release/TRPG模组笔记-<版本>-android-arm64.apk`。版本取自根目录的 `version.txt`。构建时使用独立前端产物和 Go overlay，保留桌面版的内嵌资源。Java 外壳负责窗口、返回键和系统文件选择器，随 APK 安装的 Go 程序处理本地 SQLite、图片、附件和备份。Android 的网络权限用于本机回环通信，应用不监听局域网。导入和导出使用系统文件选择器。
 
 ## 签名与发布
 

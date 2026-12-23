@@ -9,7 +9,7 @@ import (
 	"sync"
 )
 
-//go:embed all:resource
+//go:embed all:ui/dist
 var webFS embed.FS
 
 var (
@@ -25,17 +25,15 @@ func resolveRuntimeWebRoot() string {
 		candidates := make([]string, 0, 6)
 		if cwd, err := os.Getwd(); err == nil {
 			candidates = append(candidates,
-				filepath.Join(cwd, "resource"),
-				filepath.Join(cwd, "..", "dist"),
-				filepath.Join(cwd, "..", "server", "resource"),
+				filepath.Join(cwd, "ui", "dist"),
+				filepath.Join(cwd, "dist"),
 			)
 		}
 		if exePath, err := os.Executable(); err == nil {
 			exeDir := filepath.Dir(exePath)
 			candidates = append(candidates,
-				filepath.Join(exeDir, "resource"),
-				filepath.Join(exeDir, "..", "dist"),
-				filepath.Join(exeDir, "..", "server", "resource"),
+				filepath.Join(exeDir, "ui", "dist"),
+				filepath.Join(exeDir, "dist"),
 			)
 		}
 

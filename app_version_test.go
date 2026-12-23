@@ -6,7 +6,7 @@ import (
 )
 
 func TestEmbeddedAppVersionMatchesSource(t *testing.T) {
-	content, err := os.ReadFile("../version.txt")
+	content, err := os.ReadFile("version.txt")
 	if err != nil {
 		t.Fatalf("read source version: %v", err)
 	}

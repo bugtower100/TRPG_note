@@ -1,18 +1,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
-const root = process.cwd();
-const serverDir = path.join(root, 'server');
-const outputPath = path.join(root, 'openapi', 'openapi.json');
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const outputPath = path.join(repoRoot, 'openapi', 'openapi.json');
 
 fs.mkdirSync(path.dirname(outputPath), { recursive: true });
 
 const result = spawnSync(
   'go',
-  ['run', '.', '--export-openapi', path.join('..', 'openapi', 'openapi.json')],
+  ['run', '.', '--export-openapi', path.join('openapi', 'openapi.json')],
   {
-    cwd: serverDir,
+    cwd: repoRoot,
     stdio: 'inherit',
     shell: process.platform === 'win32',
   }

@@ -1,4 +1,4 @@
-module btr/server
+module btr
 
 go 1.25.0
 
