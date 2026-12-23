@@ -41,3 +41,4 @@ const copy = (src, dst) => {
 
 copy(distDir, dstDir)
 copy(versionFile, path.join(dstDir, 'version.txt'))
+fs.writeFileSync(path.join(dstDir, '.gitkeep'), '')

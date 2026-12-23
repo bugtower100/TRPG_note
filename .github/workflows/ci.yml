@@ -17,11 +17,21 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - name: Prepare embedded web placeholder
+        run: touch server/resource/.gitkeep
       - run: npm ci
       - run: npm run check
       - run: npm run lint
       - run: npm test
       - run: npm run check:version
+      - name: Verify OpenAPI contract and generated client are up to date
+        run: |
+          npm run generate:api
+          git diff --exit-code openapi src/generated/api
 
   go:
     runs-on: ubuntu-latest

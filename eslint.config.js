@@ -31,4 +31,14 @@ export default tseslint.config(
       ],
     },
   },
+  {
+    files: ['src/services/**/*.ts'],
+    ignores: ['src/services/releaseCheckService.ts'],
+    rules: {
+      'no-restricted-globals': [
+        'error',
+        { name: 'fetch', message: 'Use the generated heyapi client in services instead of raw fetch.' },
+      ],
+    },
+  },
 )

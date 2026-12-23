@@ -1,4 +1,3 @@
-import { isAndroidOffline } from '../utils/offlineMode';
 import {
   createCharacterSheet as createGeneratedCharacterSheet,
   deleteCharacterSheet as deleteGeneratedCharacterSheet,
@@ -46,25 +45,6 @@ const unwrapGeneratedResponse = <T>(result: { data?: T; error?: unknown }): T =>
   return result.data as T;
 };
 
-const serializeDebugError = (error: unknown) => {
-  if (error instanceof Error) {
-    const typed = error as Error & { cause?: unknown };
-    return {
-      type: error.name || 'Error',
-      message: error.message,
-      stack: error.stack || '',
-      cause: typed.cause ?? null,
-    };
-  }
-  if (typeof error === 'object' && error !== null) {
-    try {
-      return JSON.parse(JSON.stringify(error));
-    } catch {
-      return { value: String(error) };
-    }
-  }
-  return { value: String(error) };
-};
 
 export const characterSheetService = {
   async list(campaignId: string, user: UserProfile | null): Promise<CharacterSheetSummary[]> {
@@ -101,72 +81,17 @@ export const characterSheetService = {
     payload: CharacterSheetImportPreviewRequest,
     user: UserProfile | null
   ): Promise<CharacterSheetImportPreview> {
-    // #region debug-point B:service-request
-    if (!isAndroidOffline) fetch('http://127.0.0.1:7777/event', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        sessionId: 'import-preview-failure',
-        runId: 'pre-fix',
-        hypothesisId: 'B',
-        location: 'characterSheetService.ts:previewImport:before',
-        msg: '[DEBUG] characterSheetService previewImport start',
-        data: {
-          campaignId,
-          userId: user?.id || '',
-          systemHint: payload.systemHint || '',
-          textLength: payload.text?.length || 0,
-        },
-        ts: Date.now(),
-      }),
-    }).catch(() => {});
-    // #endregion
     try {
-      const result = unwrapGeneratedResponse(await previewGeneratedCharacterSheetImport({
+      return unwrapGeneratedResponse(await previewGeneratedCharacterSheetImport({
         client: getGeneratedApiClient(),
         headers: buildUserHeaders(user, { campaignId, includeJson: true }),
         path: { campaignId },
         body: payload,
       })) as CharacterSheetImportPreview;
-      // #region debug-point B:service-success
-      if (!isAndroidOffline) fetch('http://127.0.0.1:7777/event', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          sessionId: 'import-preview-failure',
-          runId: 'pre-fix',
-          hypothesisId: 'B',
-          location: 'characterSheetService.ts:previewImport:success',
-          msg: '[DEBUG] characterSheetService previewImport success',
-          data: {
-            detectedSystem: result.detectedSystem,
-            system: result.system,
-            confidence: result.confidence,
-          },
-          ts: Date.now(),
-        }),
-      }).catch(() => {});
-      // #endregion
-      return result;
     } catch (error) {
-      // #region debug-point B:service-error
-      if (!isAndroidOffline) fetch('http://127.0.0.1:7777/event', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          sessionId: 'import-preview-failure',
-          runId: 'pre-fix',
-          hypothesisId: 'B',
-          location: 'characterSheetService.ts:previewImport:error',
-          msg: '[DEBUG] characterSheetService previewImport error',
-          data: {
-            error: serializeDebugError(error),
-          },
-          ts: Date.now(),
-        }),
-      }).catch(() => {});
-      // #endregion
-      throw error;
+      const payload = (error && typeof error === 'object' ? error : null) as { error?: string; sheet?: CharacterSheetDocument; status?: number } | null;
+      const status = typeof payload?.status === 'number' ? payload.status : 500;
+      throw new Error(mapSheetError(payload, status));
     }
   },
 
