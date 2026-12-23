@@ -1,4 +1,4 @@
-import { VersionConflictError } from './conflictError';
+import { LeaseLostError, VersionConflictError } from './conflictError';
 import { buildUserHeaders, readApiPayload } from './apiClient';
 import type { UserProfile } from '../types';
 
@@ -67,6 +67,9 @@ export async function parseCollaborationResponse<TResponse, TRemote = TResponse>
   if (!response.ok) {
     const parsedPayload = parseCollaborationErrorPayload<TRemote>(payload, options.remoteFieldNames);
     const message = options.messageFromPayload(parsedPayload, text, response.status);
+    if (parsedPayload?.error === 'lease_missing' || parsedPayload?.error === 'lease_conflict') {
+      throw new LeaseLostError(message);
+    }
     if (parsedPayload?.error === 'version_conflict') {
       throw new VersionConflictError<TRemote>(message, {
         version: parsedPayload.version,
@@ -76,6 +79,16 @@ export async function parseCollaborationResponse<TResponse, TRemote = TResponse>
     throw new Error(message);
   }
   return payload as TResponse;
+}
+
+export async function checkLeaseRelease(
+  response: Response,
+  message: (payload: CollaborationErrorPayload<unknown> | null, text: string, status: number) => string
+): Promise<void> {
+  if (response.ok) return;
+  const { text, payload } = await readApiPayload<CollaborationErrorPayload<unknown>>(response);
+  if (response.status === 409 && payload?.error === 'lease_missing') return;
+  throw new Error(message(payload, text, response.status));
 }
 
 export async function readCollaborationErrorMessage<TRemote>(

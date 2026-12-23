@@ -8,20 +8,6 @@ export default defineConfig({
   base: '/',
   build: {
     sourcemap: false,
-    rollupOptions: {
-      output: {
-        manualChunks(id) {
-          if (!id.includes('node_modules')) {
-            return undefined
-          }
-
-          if (id.includes('@milkdown') || id.includes('prosemirror')) {
-            return 'editor'
-          }
-          return undefined
-        },
-      },
-    },
   },
   plugins: [
     {

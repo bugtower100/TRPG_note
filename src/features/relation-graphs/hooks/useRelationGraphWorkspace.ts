@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router-dom';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { relationGraphService } from '../../../services/relationGraphService';
 import {
@@ -24,6 +25,8 @@ export const useRelationGraphWorkspace = ({
   setCampaignData,
   filteredEntities,
 }: UseRelationGraphWorkspaceOptions) => {
+  const [params] = useSearchParams();
+  const requestedId = params.get('graphId');
   const [activeGraphId, setActiveGraphId] = useState<string | null>(null);
   const [entityIdToAdd, setEntityIdToAdd] = useState<string>('');
   const [historyPast, setHistoryPast] = useState<RelationGraph[]>([]);
@@ -61,9 +64,9 @@ export const useRelationGraphWorkspace = ({
       return;
     }
     if (!activeGraphId || !graphs.some((g) => g.id === activeGraphId)) {
-      setActiveGraphId(graphs[0].id);
+      setActiveGraphId(graphs.find(item => item.id === requestedId)?.id ?? graphs[0].id);
     }
-  }, [graphs, activeGraphId, campaignData, setCampaignData]);
+  }, [graphs, activeGraphId, campaignData, setCampaignData, requestedId]);
 
   useEffect(() => {
     if (!entityIdToAdd && filteredEntities.length > 0) {

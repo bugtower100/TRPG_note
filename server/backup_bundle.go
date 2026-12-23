@@ -22,7 +22,7 @@ import (
 
 const (
 	backupBundleFormat        = "trpg-note-backup"
-	backupBundleSchemaVersion = 1
+	backupBundleSchemaVersion = 2
 )
 
 var resourceURLPattern = regexp.MustCompile(`(?:https?:\/\/[^/\s)"'<>]+)?\/api\/resources\/file\/([^\s)"'<>]+)`)
@@ -53,13 +53,14 @@ type backupManifest struct {
 }
 
 type backupCampaignBundle struct {
-	OriginalCampaignID string               `json:"originalCampaignId"`
-	CampaignData       any                  `json:"campaignData"`
-	Config             *CampaignConfigDoc   `json:"config,omitempty"`
-	TeamNotes          []TeamNoteDoc        `json:"teamNotes,omitempty"`
-	TaskBoard          *SessionTaskBoardDoc `json:"taskBoard,omitempty"`
-	RecycleBin         *RecycleBinDocument  `json:"recycleBin,omitempty"`
-	Documents          []packageDocument    `json:"documents,omitempty"`
+	OriginalCampaignID string                   `json:"originalCampaignId"`
+	CampaignData       any                      `json:"campaignData"`
+	CampaignDocuments  *backupCampaignDocuments `json:"campaignDocuments,omitempty"`
+	Config             *CampaignConfigDoc       `json:"config,omitempty"`
+	TeamNotes          []TeamNoteDoc            `json:"teamNotes,omitempty"`
+	TaskBoard          *SessionTaskBoardDoc     `json:"taskBoard,omitempty"`
+	RecycleBin         *RecycleBinDocument      `json:"recycleBin,omitempty"`
+	Documents          []packageDocument        `json:"documents,omitempty"`
 }
 
 type backupBundle struct {
@@ -112,41 +113,51 @@ func loadStoredCampaignSummaries(db *gorm.DB, userID string) ([]storedCampaignSu
 	return items, nil
 }
 
+// A promotion to assistant GM updates the live configuration, not necessarily
+// the campaign_members index. Use the same candidates for export and restore.
+func backupCampaignIndex(db *gorm.DB, userID string) (map[string]storedCampaignSummary, error) {
+	var configs []KV
+	if err := db.Where("key LIKE ?", "campaign:%:config").Find(&configs).Error; err != nil {
+		return nil, err
+	}
+	var managed []string
+	for _, row := range configs {
+		var cfg CampaignConfigDoc
+		if json.Unmarshal([]byte(row.Value), &cfg) == nil && row.Key == campaignConfigKey(cfg.CampaignID) &&
+			isCampaignManagerRole(memberRole(cfg, userID)) {
+			managed = append(managed, cfg.CampaignID)
+		}
+	}
+	membership := db.Model(&V2CampaignMember{}).Select("campaign_id").Where("user_id = ?", userID)
+	var campaigns []V2Campaign
+	if err := db.Where("owner_user_id = ? OR id IN (?) OR id IN ?", userID, membership, managed).Find(&campaigns).Error; err != nil {
+		return nil, err
+	}
+	index := make(map[string]storedCampaignSummary, len(campaigns))
+	for _, campaign := range campaigns {
+		index[campaign.ID] = storedCampaignSummary(toCampaignSummary(campaign))
+	}
+	return index, nil
+}
+
 func loadExportableCampaignSummaries(db *gorm.DB, userID string) ([]storedCampaignSummary, error) {
 	legacyItems, err := loadStoredCampaignSummaries(db, userID)
 	if err != nil {
 		return nil, err
 	}
-	v2Items, err := listV2Campaigns(db, userID)
+	index, err := backupCampaignIndex(db, userID)
 	if err != nil {
 		return nil, err
 	}
 
-	merged := make([]storedCampaignSummary, 0, len(legacyItems)+len(v2Items))
-	seen := make(map[string]int, len(legacyItems)+len(v2Items))
 	for _, item := range legacyItems {
-		if strings.TrimSpace(item.ID) == "" {
-			continue
+		if _, exists := index[item.ID]; !exists && strings.TrimSpace(item.ID) != "" {
+			index[item.ID] = item
 		}
-		seen[item.ID] = len(merged)
-		merged = append(merged, item)
 	}
-	for _, item := range v2Items {
-		summary := storedCampaignSummary{
-			ID:            item.ID,
-			Name:          item.Name,
-			Description:   item.Description,
-			LastModified:  item.LastModified,
-			OwnerID:       item.OwnerID,
-			Visibility:    item.Visibility,
-			SchemaVersion: item.SchemaVersion,
-		}
-		if index, ok := seen[summary.ID]; ok {
-			merged[index] = summary
-			continue
-		}
-		seen[summary.ID] = len(merged)
-		merged = append(merged, summary)
+	merged := make([]storedCampaignSummary, 0, len(index))
+	for _, item := range index {
+		merged = append(merged, item)
 	}
 	sort.SliceStable(merged, func(i, j int) bool {
 		if merged[i].LastModified == merged[j].LastModified {
@@ -174,18 +185,6 @@ func loadUserCampaignPayload(db *gorm.DB, userID, campaignID string) (any, error
 	return raw, nil
 }
 
-func loadAccessibleV2Campaign(db *gorm.DB, userID, campaignID string) (V2Campaign, error) {
-	var campaign V2Campaign
-	err := db.
-		Joins("JOIN campaign_members ON campaign_members.campaign_id = campaigns.id").
-		Where("campaigns.id = ? AND campaign_members.user_id = ?", campaignID, userID).
-		First(&campaign).Error
-	if err != nil {
-		return V2Campaign{}, err
-	}
-	return campaign, nil
-}
-
 func buildLegacyCampaignDataFromV2(bundle V2CampaignBundle) map[string]any {
 	return map[string]any{
 		"id":             bundle.ID,
@@ -206,7 +205,8 @@ func buildLegacyCampaignDataFromV2(bundle V2CampaignBundle) map[string]any {
 }
 
 func loadCampaignPayloadForBackup(db *gorm.DB, userID, campaignID string) (any, error) {
-	if _, err := loadAccessibleV2Campaign(db, userID, campaignID); err == nil {
+	var campaign V2Campaign
+	if err := db.First(&campaign, "id = ?", campaignID).Error; err == nil {
 		bundle, loadErr := loadV2CampaignBundle(db, campaignID)
 		if loadErr != nil {
 			return nil, loadErr
@@ -231,16 +231,42 @@ func loadCampaignConfigOptional(db *gorm.DB, campaignID string) (*CampaignConfig
 	return &cfg, nil
 }
 
+func backupManagerConfig(db *gorm.DB, userID, campaignID string) (*CampaignConfigDoc, error) {
+	cfg, err := loadCampaignConfigOptional(db, campaignID)
+	if err != nil {
+		return nil, err
+	}
+	if cfg != nil {
+		if cfg.OwnerUserID != userID && !isCampaignManagerRole(memberRole(*cfg, userID)) {
+			return nil, errCampaignForbidden
+		}
+		return cfg, nil
+	}
+	// Older personal storage has no config. V2 campaigns without a config
+	// still have an owner and must not fall back to membership alone.
+	var campaign V2Campaign
+	if err := db.First(&campaign, "id = ?", campaignID).Error; err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, nil
+		}
+		return nil, err
+	}
+	if campaign.OwnerUserID != userID {
+		return nil, errCampaignForbidden
+	}
+	return nil, nil
+}
+
 func loadTeamNotesOptional(db *gorm.DB, campaignID string) ([]TeamNoteDoc, error) {
 	var items []KV
-	if err := db.Where("key LIKE ?", teamNoteKey(campaignID, "")+"%").Find(&items).Error; err != nil {
+	if err := db.Where("instr(key, ?) = 1", teamNoteKey(campaignID, "")).Find(&items).Error; err != nil {
 		return nil, err
 	}
 	notes := make([]TeamNoteDoc, 0, len(items))
 	for _, item := range items {
 		var note TeamNoteDoc
 		if err := json.Unmarshal([]byte(item.Value), &note); err != nil {
-			continue
+			return nil, err
 		}
 		note.ActiveLease = nil
 		notes = append(notes, note)
@@ -264,11 +290,16 @@ func loadTaskBoardOptional(db *gorm.DB, campaignID string) (*SessionTaskBoardDoc
 }
 
 func buildBackupCampaignBundle(db *gorm.DB, userID, campaignID string) (backupCampaignBundle, error) {
+	defer lockCollaboration(campaignID)()
+	config, err := backupManagerConfig(db, userID, campaignID)
+	if err != nil {
+		return backupCampaignBundle{}, err
+	}
 	campaignData, err := loadCampaignPayloadForBackup(db, userID, campaignID)
 	if err != nil {
 		return backupCampaignBundle{}, err
 	}
-	config, err := loadCampaignConfigOptional(db, campaignID)
+	documents, err := loadBackupCampaignDocuments(db, campaignID)
 	if err != nil {
 		return backupCampaignBundle{}, err
 	}
@@ -288,6 +319,7 @@ func buildBackupCampaignBundle(db *gorm.DB, userID, campaignID string) (backupCa
 	return backupCampaignBundle{
 		OriginalCampaignID: campaignID,
 		CampaignData:       campaignData,
+		CampaignDocuments:  documents,
 		Config:             config,
 		TeamNotes:          teamNotes,
 		TaskBoard:          taskBoard,
@@ -381,43 +413,6 @@ func collectResourceRefsFromBundle(bundle backupBundle) ([]string, error) {
 	return result, nil
 }
 
-func collectResourceRefsFromLibrary(assetBaseDir string) ([]string, error) {
-	assetDir := filepath.Join(assetBaseDir, resourceRootRef)
-	_, items, err := scanResourceLibrary(assetDir)
-	if err != nil {
-		return nil, err
-	}
-	refs := make([]string, 0, len(items))
-	for _, item := range items {
-		ref := strings.TrimSpace(stringFromAny(item["ref"]))
-		if normalized, ok := normalizeBackupResourceRef(ref); ok {
-			refs = append(refs, normalized)
-		}
-	}
-	sort.Strings(refs)
-	return refs, nil
-}
-
-func mergeResourceRefs(left []string, right []string) []string {
-	set := make(map[string]struct{}, len(left)+len(right))
-	for _, ref := range left {
-		if normalized, ok := normalizeBackupResourceRef(ref); ok {
-			set[normalized] = struct{}{}
-		}
-	}
-	for _, ref := range right {
-		if normalized, ok := normalizeBackupResourceRef(ref); ok {
-			set[normalized] = struct{}{}
-		}
-	}
-	result := make([]string, 0, len(set))
-	for ref := range set {
-		result = append(result, ref)
-	}
-	sort.Strings(result)
-	return result
-}
-
 func writeJSONZipEntry(zw *zip.Writer, name string, value any) error {
 	writer, err := zw.Create(name)
 	if err != nil {
@@ -443,18 +438,19 @@ func writeAssetZipEntry(zw *zip.Writer, assetBaseDir string, ref string) (bool, 
 		return false, nil
 	}
 	fullPath := resourceRefToFullPath(assetBaseDir, resolved)
-	content, err := os.ReadFile(fullPath)
+	file, err := os.Open(fullPath)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return false, nil
 		}
 		return false, err
 	}
+	defer file.Close()
 	writer, err := zw.Create(pathpkg.Join("assets", ref))
 	if err != nil {
 		return false, err
 	}
-	_, err = writer.Write(content)
+	_, err = io.Copy(writer, file)
 	if err != nil {
 		return false, err
 	}
@@ -463,9 +459,13 @@ func writeAssetZipEntry(zw *zip.Writer, assetBaseDir string, ref string) (bool, 
 
 func exportBackupBundle(c *gin.Context, db *gorm.DB, assetBaseDir string, exportType string, userID string, username string, bundle backupBundle, includeAssets bool) {
 	campaignIDs := make([]string, len(bundle.Campaigns))
+	schemaVersion := backupBundleSchemaVersion
 	for i := range bundle.Campaigns {
 		campaignIDs[i] = bundle.Campaigns[i].OriginalCampaignID
 		bundle.Campaigns[i].Documents = nil
+		if bundle.Campaigns[i].CampaignDocuments == nil {
+			schemaVersion = 1 // Client-supplied legacy bundles do not contain the separate documents.
+		}
 	}
 	if ids := c.Query("documentIds"); ids != "" {
 		selected, err := selectPackageDocuments(db, assetBaseDir, userID, campaignIDs, strings.Split(ids, ","))
@@ -479,21 +479,16 @@ func exportBackupBundle(c *gin.Context, db *gorm.DB, assetBaseDir string, export
 	}
 	refs := make([]string, 0)
 	if includeAssets {
-		bundleRefs, err := collectResourceRefsFromBundle(bundle)
+		var err error
+		refs, err = collectResourceRefsFromBundle(bundle)
 		if err != nil {
 			c.JSON(500, gin.H{"error": "bundle_collect_failed"})
 			return
 		}
-		libraryRefs, err := collectResourceRefsFromLibrary(assetBaseDir)
-		if err != nil {
-			c.JSON(500, gin.H{"error": "asset_scan_failed"})
-			return
-		}
-		refs = mergeResourceRefs(bundleRefs, libraryRefs)
 	}
 	manifest := backupManifest{
 		Format:              backupBundleFormat,
-		BundleSchemaVersion: backupBundleSchemaVersion,
+		BundleSchemaVersion: schemaVersion,
 		AppVersion:          appVersion,
 		ExportType:          exportType,
 		ExportedAt:          time.Now().UnixMilli(),
@@ -506,33 +501,52 @@ func exportBackupBundle(c *gin.Context, db *gorm.DB, assetBaseDir string, export
 		ContainsAssets:      includeAssets && len(refs) > 0,
 	}
 
-	fileName := fmt.Sprintf("TRPG模组笔记-%s-%s.trpgzip", exportType, time.Now().Format("20060102-150405"))
-	c.Header("Content-Type", "application/zip")
-	c.Header("Content-Disposition", fmt.Sprintf(`attachment; filename*=UTF-8''%s`, url.QueryEscape(fileName)))
-
-	zw := zip.NewWriter(c.Writer)
-	defer func() { _ = zw.Close() }()
-
-	if err := writeJSONZipEntry(zw, "manifest.json", manifest); err != nil {
-		c.Status(500)
+	// Finish the archive before committing HTTP headers. Large ZIPs otherwise send
+	// a 200 response before attachment errors and missing images are known.
+	file, err := os.CreateTemp("", "trpg-backup-*.zip")
+	if err != nil {
+		c.JSON(500, gin.H{"error": "backup_write_failed"})
 		return
 	}
-	if err := writeJSONZipEntry(zw, "bundle.json", bundle); err != nil {
-		c.Status(500)
+	defer os.Remove(file.Name())
+	defer file.Close()
+	missing, err := writeBackupArchive(file, manifest, bundle, assetBaseDir, refs)
+	if err != nil {
+		_ = c.Error(err)
+		c.JSON(500, gin.H{"error": "backup_write_failed"})
 		return
+	}
+	size, err := file.Seek(0, io.SeekCurrent)
+	if err != nil {
+		c.JSON(500, gin.H{"error": "backup_write_failed"})
+		return
+	}
+	if missing {
+		c.Header("X-TRPG-Backup-Warnings", "missing_assets")
+	}
+	fileName := fmt.Sprintf("TRPG模组笔记-%s-%s.trpgzip", exportType, time.Now().Format("20060102-150405"))
+	c.Header("Content-Disposition", fmt.Sprintf(`attachment; filename*=UTF-8''%s`, url.QueryEscape(fileName)))
+	c.DataFromReader(200, size, "application/zip", io.NewSectionReader(file, 0, size), nil)
+}
+
+func writeBackupArchive(out io.Writer, manifest backupManifest, bundle backupBundle, assetBaseDir string, refs []string) (bool, error) {
+	zw := zip.NewWriter(out)
+	if err := writeJSONZipEntry(zw, "manifest.json", manifest); err != nil {
+		return false, err
+	}
+	if err := writeJSONZipEntry(zw, "bundle.json", bundle); err != nil {
+		return false, err
 	}
 	for _, item := range bundle.Campaigns {
 		if err := writePackageDocuments(zw, assetBaseDir, item.OriginalCampaignID, item.Documents); err != nil {
-			_ = c.Error(err)
-			return
+			return false, err
 		}
 	}
 	missingRefs := make([]string, 0)
 	for _, ref := range refs {
 		written, err := writeAssetZipEntry(zw, assetBaseDir, ref)
 		if err != nil {
-			c.Status(500)
-			return
+			return false, err
 		}
 		if !written {
 			missingRefs = append(missingRefs, ref)
@@ -546,11 +560,10 @@ func exportBackupBundle(c *gin.Context, db *gorm.DB, assetBaseDir string, export
 			"missingAssets":     missingRefs,
 		}
 		if err := writeJSONZipEntry(zw, "warnings.json", warningPayload); err != nil {
-			c.Status(500)
-			return
+			return false, err
 		}
-		c.Header("X-TRPG-Backup-Warnings", "missing_assets")
 	}
+	return len(missingRefs) > 0, zw.Close()
 }
 
 func requestIncludeAssets(c *gin.Context) bool {
@@ -643,6 +656,10 @@ func upsertImportedV2Campaign(tx *gorm.DB, campaignID, userID, projectName, desc
 	if err != nil && err != gorm.ErrRecordNotFound {
 		return err
 	}
+	if err == nil {
+		existing.Name, existing.Description, existing.UpdatedAt = projectName, description, updatedAt
+		return tx.Save(&existing).Error
+	}
 
 	campaign := V2Campaign{
 		ID:               campaignID,
@@ -657,20 +674,10 @@ func upsertImportedV2Campaign(tx *gorm.DB, campaignID, userID, projectName, desc
 	if campaign.Name == "" {
 		campaign.Name = "导入模组"
 	}
-	if err == nil {
-		campaign.CreatedAt = existing.CreatedAt
-		campaign.ThemeID = existing.ThemeID
-		if campaign.CreatedAt.IsZero() {
-			campaign.CreatedAt = updatedAt
-		}
-	}
 	if err := tx.Save(&campaign).Error; err != nil {
 		return err
 	}
 
-	if err := tx.Where("campaign_id = ?", campaignID).Delete(&V2CampaignMember{}).Error; err != nil {
-		return err
-	}
 	member := V2CampaignMember{
 		CampaignID: campaignID,
 		UserID:     userID,
@@ -768,7 +775,7 @@ func safeStoredAssetName(ref string, hash string) string {
 func ensureImportedAsset(assetBaseDir string, oldRef string, content []byte) (string, error) {
 	sum := sha256.Sum256(content)
 	hash := fmt.Sprintf("%x", sum[:])
-	if existingRef, ok := findExistingResourceRefByHash(assetBaseDir, hash); ok {
+	if existingRef, ok := findExistingResourceRefByHash(filepath.Join(assetBaseDir, resourceRootRef), hash); ok {
 		return existingRef, nil
 	}
 
@@ -813,10 +820,19 @@ func importBundleAssetMap(campaign backupCampaignBundle) (map[string]struct{}, e
 	return result, nil
 }
 
-func parseBackupArchive(reader *zip.Reader, loadAssets bool) (backupManifest, backupBundle, map[string][]byte, error) {
+func readBackupAsset(entry *zip.File) ([]byte, error) {
+	rc, err := entry.Open()
+	if err != nil {
+		return nil, err
+	}
+	defer rc.Close()
+	return io.ReadAll(rc)
+}
+
+func parseBackupArchive(reader *zip.Reader, loadAssets bool) (backupManifest, backupBundle, map[string]*zip.File, error) {
 	var manifest backupManifest
 	var bundle backupBundle
-	assetContents := make(map[string][]byte)
+	assetEntries := make(map[string]*zip.File)
 	for _, item := range reader.File {
 		switch item.Name {
 		case "manifest.json":
@@ -847,32 +863,29 @@ func parseBackupArchive(reader *zip.Reader, loadAssets bool) (backupManifest, ba
 			if !ok {
 				continue
 			}
-			rc, err := item.Open()
-			if err != nil {
-				return backupManifest{}, backupBundle{}, nil, fmt.Errorf("invalid_asset")
-			}
-			data, err := io.ReadAll(rc)
-			_ = rc.Close()
-			if err != nil {
-				return backupManifest{}, backupBundle{}, nil, fmt.Errorf("invalid_asset")
-			}
-			assetContents[ref] = data
+			assetEntries[ref] = item
 		}
 	}
 
-	if manifest.Format != backupBundleFormat || manifest.BundleSchemaVersion != backupBundleSchemaVersion {
+	if manifest.Format != backupBundleFormat || (manifest.BundleSchemaVersion != 1 && manifest.BundleSchemaVersion != backupBundleSchemaVersion) {
 		return backupManifest{}, backupBundle{}, nil, fmt.Errorf("unsupported_bundle")
 	}
 	if len(bundle.Campaigns) == 0 {
 		return backupManifest{}, backupBundle{}, nil, fmt.Errorf("empty_bundle")
 	}
 
-	for _, campaign := range bundle.Campaigns {
+	for i := range bundle.Campaigns {
+		campaign := &bundle.Campaigns[i]
+		if manifest.BundleSchemaVersion == 1 {
+			campaign.CampaignDocuments = nil
+		} else if !campaign.CampaignDocuments.valid() {
+			return backupManifest{}, backupBundle{}, nil, fmt.Errorf("invalid_bundle")
+		}
 		if err := bindPackageDocuments(reader, campaign.Documents); err != nil {
 			return backupManifest{}, backupBundle{}, nil, err
 		}
 	}
-	return manifest, bundle, assetContents, nil
+	return manifest, bundle, assetEntries, nil
 }
 
 func readTRPGPackageFormat(content []byte) (string, error) {
@@ -950,6 +963,13 @@ func buildBackupPreview(fileName string, manifest backupManifest, bundle backupB
 		if item.TaskBoard != nil {
 			preview.TaskCount = len(item.TaskBoard.Tasks)
 		}
+		if docs := item.CampaignDocuments; docs != nil {
+			preview.CollectionCounts["characterSheets"] = len(docs.CharacterSheets)
+			preview.CollectionCounts["locationMaps"] = len(docs.LocationMaps)
+			preview.CollectionCounts["mapDrawings"] = len(docs.MapDrawings)
+			preview.CollectionCounts["shares"] = len(docs.Shares)
+			preview.CollectionCounts["versions"] = len(docs.Versions)
+		}
 		if matched, ok := existing[item.OriginalCampaignID]; ok {
 			preview.MatchedCampaignID = matched.ID
 			preview.MatchedCampaignName = matched.Name
@@ -965,18 +985,10 @@ func buildBackupPreview(fileName string, manifest backupManifest, bundle backupB
 }
 
 func deleteCampaignDocuments(db *gorm.DB, campaignID string) error {
-	if err := db.Where("key LIKE ?", teamNoteKey(campaignID, "")+"%").Delete(&KV{}).Error; err != nil {
+	if err := db.Where("instr(key, ?) = 1", teamNoteKey(campaignID, "")).Delete(&KV{}).Error; err != nil {
 		return err
 	}
-	keys := []string{
-		taskBoardKey(campaignID),
-		shareIndexKey(campaignID),
-		versionIndexKey(campaignID),
-	}
-	if err := db.Where("key IN ?", keys).Delete(&KV{}).Error; err != nil {
-		return err
-	}
-	return nil
+	return db.Where("key = ?", taskBoardKey(campaignID)).Delete(&KV{}).Error
 }
 
 func upsertStoredCampaignSummary(items []storedCampaignSummary, next storedCampaignSummary) []storedCampaignSummary {
@@ -1032,6 +1044,10 @@ func registerBackupRoutes(group *gin.RouterGroup, db *gorm.DB, cfg Config) {
 		}
 		bundleItem, err := buildBackupCampaignBundle(db, userID, campaignID)
 		if err != nil {
+			if err == errCampaignForbidden {
+				c.JSON(403, gin.H{"error": "forbidden"})
+				return
+			}
 			if err == gorm.ErrRecordNotFound {
 				c.JSON(404, gin.H{"error": "not_found"})
 				return
@@ -1063,8 +1079,12 @@ func registerBackupRoutes(group *gin.RouterGroup, db *gorm.DB, cfg Config) {
 		items := make([]backupCampaignBundle, 0, len(summaries))
 		for _, summary := range summaries {
 			item, err := buildBackupCampaignBundle(db, userID, summary.ID)
-			if err != nil {
+			if err == errCampaignForbidden {
 				continue
+			}
+			if err != nil {
+				c.JSON(500, gin.H{"error": "backup_campaign_failed", "campaignId": summary.ID, "campaignName": summary.Name})
+				return
 			}
 			items = append(items, item)
 		}
@@ -1103,6 +1123,7 @@ func registerBackupRoutes(group *gin.RouterGroup, db *gorm.DB, cfg Config) {
 			if item.CampaignData == nil {
 				continue
 			}
+			item.CampaignDocuments = nil
 			if strings.TrimSpace(item.OriginalCampaignID) == "" {
 				root, _ := item.CampaignData.(map[string]any)
 				item.OriginalCampaignID = strings.TrimSpace(stringFromAny(root["id"]))
@@ -1183,22 +1204,10 @@ func registerBackupRoutes(group *gin.RouterGroup, db *gorm.DB, cfg Config) {
 			c.JSON(400, gin.H{"error": err.Error()})
 			return
 		}
-		items, err := listV2Campaigns(db, userID)
+		existing, err := backupCampaignIndex(db, userID)
 		if err != nil {
 			c.JSON(500, gin.H{"error": "database_error"})
 			return
-		}
-		existing := make(map[string]storedCampaignSummary, len(items))
-		for _, item := range items {
-			existing[item.ID] = storedCampaignSummary{
-				ID:            item.ID,
-				Name:          item.Name,
-				Description:   item.Description,
-				LastModified:  item.LastModified,
-				OwnerID:       item.OwnerID,
-				Visibility:    item.Visibility,
-				SchemaVersion: item.SchemaVersion,
-			}
 		}
 		preview, err := buildBackupPreview(filename, manifest, bundle, existing)
 		if err != nil {
@@ -1308,30 +1317,29 @@ func registerBackupRoutes(group *gin.RouterGroup, db *gorm.DB, cfg Config) {
 			c.JSON(400, gin.H{"error": "unsupported_bundle"})
 			return
 		}
-		_, bundle, assetContents, err := parseBackupArchive(reader, true)
+		_, bundle, assetEntries, err := parseBackupArchive(reader, true)
 		if err != nil {
 			c.JSON(400, gin.H{"error": err.Error()})
 			return
 		}
 
-		items, err := listV2Campaigns(db, userID)
+		existing, err := backupCampaignIndex(db, userID)
 		if err != nil {
 			c.JSON(500, gin.H{"error": "database_error"})
 			return
 		}
-		existing := make(map[string]storedCampaignSummary, len(items))
-		for _, item := range items {
-			existing[item.ID] = storedCampaignSummary{
-				ID:            item.ID,
-				Name:          item.Name,
-				Description:   item.Description,
-				LastModified:  item.LastModified,
-				OwnerID:       item.OwnerID,
-				Visibility:    item.Visibility,
-				SchemaVersion: item.SchemaVersion,
+
+		if mode == "overwrite" {
+			for _, item := range bundle.Campaigns {
+				if _, ok := existing[item.OriginalCampaignID]; !ok {
+					continue
+				}
+				if _, err := backupManagerConfig(db, userID, item.OriginalCampaignID); err != nil {
+					attachmentError(c, err)
+					return
+				}
 			}
 		}
-
 		now := time.Now().UnixMilli()
 		imported := make([]gin.H, 0, len(bundle.Campaigns))
 		skipped := make([]gin.H, 0)
@@ -1364,10 +1372,15 @@ func registerBackupRoutes(group *gin.RouterGroup, db *gorm.DB, cfg Config) {
 					refMap[oldRef] = mapped
 					continue
 				}
-				rawAsset, ok := assetContents[oldRef]
+				entry, ok := assetEntries[oldRef]
 				if !ok {
 					missingAssetSet[oldRef] = struct{}{}
 					continue
+				}
+				rawAsset, err := readBackupAsset(entry)
+				if err != nil {
+					c.JSON(400, gin.H{"error": "invalid_asset", "ref": oldRef})
+					return
 				}
 				nextRef, err := ensureImportedAsset(assetBaseDir, oldRef, rawAsset)
 				if err != nil {
@@ -1393,18 +1406,14 @@ func registerBackupRoutes(group *gin.RouterGroup, db *gorm.DB, cfg Config) {
 				}
 			}
 			var projectName, description string
-			if err := importWithDocuments(db, assetBaseDir, targetCampaignID, item.Documents, &item, func(tx *gorm.DB) error {
+			unlock := lockCollaboration(targetCampaignID)
+			importErr := importWithDocuments(db, assetBaseDir, targetCampaignID, item.Documents, &item, func(tx *gorm.DB) error {
 				campaignDataValue := applyResourceRefMapToValue(item.CampaignData, refMap)
 				var err error
 				campaignDataValue, projectName, description, err = setImportedCampaignData(campaignDataValue, targetCampaignID, now)
 				if err != nil {
 					return fmt.Errorf("invalid_campaign_payload")
 				}
-				importedBundle, err := buildImportedV2Bundle(targetCampaignID, campaignDataValue)
-				if err != nil {
-					return fmt.Errorf("invalid_campaign_payload")
-				}
-
 				importedConfig := CampaignConfigDoc{
 					CampaignID:             targetCampaignID,
 					Name:                   projectName,
@@ -1426,50 +1435,54 @@ func registerBackupRoutes(group *gin.RouterGroup, db *gorm.DB, cfg Config) {
 					UpdatedAt: now,
 				}
 				if item.Config != nil {
-					remappedConfig, err := remapResourceRefsForTypedValue(*item.Config, refMap)
-					if err == nil {
-						importedConfig = remappedConfig
+					importedConfig.SchemaVersion = intMax(item.Config.SchemaVersion, 2)
+					if item.Config.CreatedAt > 0 {
+						importedConfig.CreatedAt = item.Config.CreatedAt
 					}
-					importedConfig.CampaignID = targetCampaignID
-					importedConfig.Name = projectName
-					importedConfig.Description = description
-					importedConfig.LastModified = now
-					importedConfig.Visibility = "private"
-					importedConfig.JoinPasswordHash = ""
-					importedConfig.JoinPasswordConfigured = false
-					importedConfig.OwnerUserID = userID
-					importedConfig.SchemaVersion = intMax(importedConfig.SchemaVersion, 2)
-					importedConfig.Members = []CampaignMember{{
-						UserID:       userID,
-						Username:     username,
-						Role:         "GM",
-						JoinedAt:     now,
-						LastActiveAt: now,
-					}}
-					if importedConfig.CreatedAt == 0 {
-						importedConfig.CreatedAt = now
-					}
-					importedConfig.UpdatedAt = now
 				}
 				updatedAt := time.UnixMilli(now)
 				if resultMode == "overwritten" {
+					current, err := backupManagerConfig(tx, userID, targetCampaignID)
+					if err != nil {
+						return err
+					}
+					if current != nil {
+						importedConfig = *current
+						importedConfig.Name, importedConfig.Description = projectName, description
+						importedConfig.LastModified, importedConfig.UpdatedAt = now, now
+					}
 					if err := deleteCampaignDocuments(tx, targetCampaignID); err != nil {
 						return err
 					}
 					if err := tx.Where("campaign_id = ?", targetCampaignID).Delete(&V2TeamNote{}).Error; err != nil {
 						return err
 					}
-					if err := tx.Where("campaign_id = ?", targetCampaignID).Delete(&V2Share{}).Error; err != nil {
-						return err
-					}
-					if err := tx.Where("campaign_id = ?", targetCampaignID).Delete(&V2DocumentVersion{}).Error; err != nil {
-						return err
-					}
-				}
-				if _, err := kvSaveJSON(tx, userCampaignKey(userID, targetCampaignID), campaignDataValue); err != nil {
-					return err
 				}
 				if err := upsertImportedV2Campaign(tx, targetCampaignID, userID, projectName, description, updatedAt); err != nil {
+					return err
+				}
+				if item.CampaignDocuments != nil {
+					if resultMode == "overwritten" {
+						if err := tx.Where("campaign_id = ?", targetCampaignID).Delete(&V2Share{}).Error; err != nil {
+							return err
+						}
+						if err := tx.Where("campaign_id = ?", targetCampaignID).Delete(&V2DocumentVersion{}).Error; err != nil {
+							return err
+						}
+					}
+					docs, err := remapResourceRefsForTypedValue(*item.CampaignDocuments, refMap)
+					if err != nil {
+						return fmt.Errorf("invalid_campaign_payload")
+					}
+					if err := docs.restore(tx, targetCampaignID, userID, username, now, campaignDataValue); err != nil {
+						return err
+					}
+				}
+				importedBundle, err := buildImportedV2Bundle(targetCampaignID, campaignDataValue)
+				if err != nil {
+					return fmt.Errorf("invalid_campaign_payload")
+				}
+				if _, err := kvSaveJSON(tx, userCampaignKey(importedConfig.OwnerUserID, targetCampaignID), campaignDataValue); err != nil {
 					return err
 				}
 				if _, err := saveV2CampaignBundle(tx, targetCampaignID, V2CampaignBundleUpdateRequest{
@@ -1535,7 +1548,13 @@ func registerBackupRoutes(group *gin.RouterGroup, db *gorm.DB, cfg Config) {
 					}
 				}
 				return nil
-			}); err != nil {
+			})
+			unlock()
+			if err := importErr; err != nil {
+				if err == errCampaignForbidden {
+					c.JSON(403, gin.H{"error": "forbidden"})
+					return
+				}
 				switch err.Error() {
 				case "invalid_team_note", "invalid_task_board", "invalid_recycle_bin", "invalid_document", "invalid_campaign_payload":
 					c.JSON(400, gin.H{"error": err.Error()})

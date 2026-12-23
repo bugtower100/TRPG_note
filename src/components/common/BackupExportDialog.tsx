@@ -21,6 +21,7 @@ function BackupOptions({ title, campaignId, onSelect, onCancel }: BackupExportDi
         onClick={(event) => event.stopPropagation()}
       >
         <h3 className="text-lg font-semibold">{title}</h3>
+        <p className="text-xs theme-text-secondary">{!campaignId && '仅导出你担任 GM 或副 GM 的模组。'}两种备份均保留角色卡、地图点位、绘制、共享资料和协作历史。完整备份包含引用的图片，PDF 和 Word 原文需单独勾选。</p>
         <div className="flex flex-wrap gap-4 text-sm">
           <label className="flex cursor-pointer items-center gap-2">
             <input type="radio" name="assets" checked={includeAssets} onChange={() => setIncludeAssets(true)} />

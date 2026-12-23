@@ -3,7 +3,7 @@ import type { CampaignData, GraphEntityType } from '../../types';
 
 export interface PageSpan { page: number; from: number; to: number }
 export type SourceFormat = 'pdf' | 'docx';
-export interface DocumentSource { id: string; format: SourceFormat; spans: PageSpan[]; filename?: string }
+export interface DocumentSource { id: string; format: SourceFormat; spans: PageSpan[]; page?: number; filename?: string }
 export interface SourceLink { label: string; href: string }
 
 function pageSuffix(spans: PageSpan[]) {
@@ -71,6 +71,10 @@ export function relinkDocument(data: CampaignData, source: DocumentSource, id: s
         href.startsWith(before) && parseSource(href) ? match.replace(before, after) : match);
     }
     if (!value || typeof value !== 'object') return value;
+    if ('entityType' in value && value.entityType === 'documents' && 'entityId' in value && value.entityId === source.id
+      && 'format' in value && value.format === source.format) {
+      return { ...value, entityId: id };
+    }
     let copy: Record<string, unknown> | undefined;
     for (const [key, child] of Object.entries(value)) {
       const next = update(child);

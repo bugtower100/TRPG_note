@@ -4,7 +4,7 @@ import { buildUserHeaders } from './apiClient';
 import {
   buildCollaborationHeaders,
   parseCollaborationResponse,
-  readCollaborationErrorMessage,
+  checkLeaseRelease,
   rethrowGeneratedCollaborationError,
   unwrapGeneratedResponse,
   type CollaborationErrorPayload,
@@ -80,10 +80,12 @@ class SessionTaskBoardService {
       leaseStartedAt?: number | null;
       plCanView?: boolean;
       plCanEdit?: boolean;
-    }
+    },
+    keepalive = false
   ): Promise<SessionTaskBoardDocument> {
     const response = await fetch(`/api/campaigns/${campaignId}/session-tasks`, {
       method: 'PUT',
+      keepalive,
       headers: buildCollaborationHeaders(user, campaignId),
       body: JSON.stringify(payload),
     });
@@ -125,12 +127,7 @@ class SessionTaskBoardService {
       body: JSON.stringify({ leaseStartedAt }),
       keepalive,
     });
-    if (!response.ok) {
-      throw new Error(await readCollaborationErrorMessage<SessionTaskBoardDocument>(response, {
-        remoteFieldNames: ['remoteDoc'],
-        messageFromPayload: this.messageFromPayload.bind(this),
-      }));
-    }
+    await checkLeaseRelease(response, this.messageFromPayload.bind(this));
   }
 }
 

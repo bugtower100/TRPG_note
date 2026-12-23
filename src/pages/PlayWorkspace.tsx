@@ -1,4 +1,4 @@
-import { Suspense, useRef, useState } from 'react';
+import { Suspense, useContext, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { LayoutDashboard, Search, Kanban, NotebookPen, CalendarDays } from 'lucide-react';
 import { useCampaignMemberRole } from '../hooks/useCampaignMemberRole';
@@ -7,7 +7,7 @@ import { WorkspaceLeaveContext } from '../hooks/useWorkspaceLeaveGuard';
 export default function PlayWorkspace() {
   const { canManageCampaignContent } = useCampaignMemberRole();
   const navigate = useNavigate();
-  const leaveGuard = useRef<(() => Promise<boolean>) | null>(null);
+  const leaveGuard = useContext(WorkspaceLeaveContext);
   const [switching, setSwitching] = useState(false);
   const [switchError, setSwitchError] = useState('');
   const tabs = [
@@ -30,7 +30,7 @@ export default function PlayWorkspace() {
             <NavLink key={to} to={to} end={to === '/play'} onClick={async (event) => {
               if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
               if (switching) { event.preventDefault(); return; }
-              if (!leaveGuard.current) { setSwitchError(''); return; }
+              if (!leaveGuard?.current) { setSwitchError(''); return; }
               event.preventDefault();
               setSwitching(true);
               setSwitchError('');
@@ -48,11 +48,9 @@ export default function PlayWorkspace() {
         {switching && <p role="status" className="mt-2 text-sm theme-text-secondary">正在保存当前内容…</p>}
         {switchError && <p role="alert" className="mt-2 text-sm text-red-600">{switchError}</p>}
       </header>
-      <WorkspaceLeaveContext.Provider value={leaveGuard}>
-        <Suspense fallback={<p className="py-8 text-sm theme-text-secondary">正在加载栏目…</p>}>
-          <Outlet />
-        </Suspense>
-      </WorkspaceLeaveContext.Provider>
+      <Suspense fallback={<p className="py-8 text-sm theme-text-secondary">正在加载栏目…</p>}>
+        <Outlet />
+      </Suspense>
     </div>
   );
 }

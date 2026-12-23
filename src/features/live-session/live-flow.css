@@ -1,0 +1,108 @@
+.live-flow-panel {
+  --step-size: 26px;
+  --step-done: #28834e;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-wrap: anywhere;
+}
+
+.live-flow-progress, .live-flow-panel small {
+  margin-left: auto;
+  color: var(--live-muted);
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.live-flow-empty {
+  padding: 18px;
+  color: var(--live-accent);
+  font-size: 14px;
+  text-align: left;
+}
+
+.live-flow-steps, .live-flow-checklist {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.live-flow-steps {
+  position: relative;
+  padding: 10px 8px;
+}
+
+.live-flow-step {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--step-size) minmax(0, 1fr);
+  gap: 10px;
+  padding: 11px 10px;
+  border-radius: 7px;
+}
+
+.live-flow-step[aria-current] { background: var(--live-tint); }
+.live-flow-step:not([aria-current]):hover { background: color-mix(in srgb, var(--live-accent) 6%, transparent); }
+
+.live-flow-step:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  top: calc(11px + var(--step-size));
+  bottom: -11px;
+  left: calc(10px + var(--step-size) / 2 - 1px);
+  width: 2px;
+  background: var(--live-line);
+  z-index: 1;
+}
+
+.live-flow-marker {
+  display: grid;
+  place-items: center;
+  height: var(--step-size);
+  border: 1.5px solid var(--live-muted);
+  border-radius: 50%;
+  color: var(--live-muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.live-flow-step[data-status="completed"]::before,
+.live-flow-step[data-status="completed"] .live-flow-marker {
+  color: white;
+  background: var(--step-done);
+  border-color: var(--step-done);
+}
+
+.live-flow-step[aria-current] .live-flow-marker,
+.live-flow-actions button {
+  color: white;
+  background: var(--live-accent);
+  border-color: var(--live-accent);
+}
+
+.live-flow-label, .live-flow-actions, .live-flow-actions button, .live-flow-checklist label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.live-flow-label { text-align: left; font-size: 16px; font-weight: 600; line-height: var(--step-size); }
+.live-flow-notes { color: var(--live-muted); margin-top: 4px; white-space: pre-wrap; font-size: 14px; line-height: 1.6; }
+.live-flow-actions { margin-top: 10px; flex-wrap: wrap; gap: 4px; }
+.live-flow-actions button { padding: 8px 10px; border-radius: 5px; font-size: 14px; font-weight: 500; }
+.live-flow-actions button:hover { filter: brightness(.93); }
+.live-flow-options { display: grid; position: relative; place-items: center; width: 30px; height: 34px; }
+.live-flow-options:focus-within { outline: 2px solid var(--live-accent); border-radius: 5px; }
+.live-flow-options select { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; opacity: 0; }
+
+.live-flow-goals {
+  flex: 0 0 36%;
+  min-height: min(110px, 38%);
+  border-top: 1px solid var(--live-line);
+}
+
+.live-flow-checklist { padding: 8px 18px 14px; }
+.live-flow-checklist label { padding: 8px 0; cursor: pointer; font-size: 15px; line-height: 1.5; }
+.live-flow-checklist input { flex: none; width: 17px; height: 17px; accent-color: var(--step-done); }

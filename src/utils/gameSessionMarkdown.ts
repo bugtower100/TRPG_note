@@ -1,4 +1,5 @@
-import type { CampaignData, GameSession, GraphEntityType } from '../types';
+import { orderedResources, resourceLabels } from './gameSessions';
+import type { CampaignData, GameSession, GameSessionResourceRef } from '../types';
 
 type CampaignMember = { userId: string; username: string };
 
@@ -29,16 +30,6 @@ const TASK_STATUS_LABELS = {
   done: '已完成',
 } as const;
 
-const RESOURCE_TYPE_LABELS: Record<GraphEntityType, string> = {
-  characters: '角色',
-  monsters: '怪物',
-  locations: '地点',
-  organizations: '组织',
-  events: '事件',
-  clues: '线索',
-  timelines: '时间线',
-};
-
 const inlineText = (value: string) => value.replace(/\r?\n/g, ' ').trim();
 const blockText = (value: string) => value.trim() || '（无）';
 const formatDateTime = (value?: number) => value ? new Date(value).toLocaleString('zh-CN') : '未记录';
@@ -61,11 +52,8 @@ export const buildGMSessionMarkdown = (
   session: GameSession,
   campaignData: CampaignData,
   members: CampaignMember[],
+  resourceName: (ref: GameSessionResourceRef) => string,
 ) => {
-  const resourceNames = new Map<string, string>();
-  (Object.keys(RESOURCE_TYPE_LABELS) as GraphEntityType[]).forEach((type) => {
-    campaignData[type].forEach((item) => resourceNames.set(`${type}:${item.id}`, item.name));
-  });
   const tasks = new Map(campaignData.sessionTasks.map((task) => [task.id, task]));
   const memberNames = new Map(members.map((member) => [member.userId, member.username]));
 
@@ -75,10 +63,10 @@ export const buildGMSessionMarkdown = (
     const duration = item.plannedMinutes ? ` · 预计 ${item.plannedMinutes} 分钟` : '';
     return `- [${AGENDA_STATUS_LABELS[item.status]}] ${inlineText(item.title)}${duration}${notes}`;
   });
-  const resources = session.resourceRefs.map((ref) => {
-    const name = resourceNames.get(`${ref.entityType}:${ref.entityId}`) || '资料已删除';
+  const resources = orderedResources(session.resourceRefs).map((ref) => {
+    const name = resourceName(ref) + (ref.page ? ' · 第 ' + ref.page + ' 页' : '');
     const usage = inlineText(ref.usage);
-    return `- ${RESOURCE_TYPE_LABELS[ref.entityType]}：${name}${ref.pinned ? '（置顶）' : ''}${usage ? ` — ${usage}` : ''}`;
+    return `- ${resourceLabels[ref.entityType]}：${name}${ref.pinned ? '（置顶）' : ''}${usage ? ` — ${usage}` : ''}`;
   });
   const relatedTasks = session.taskIds.map((taskId) => {
     const task = tasks.get(taskId);

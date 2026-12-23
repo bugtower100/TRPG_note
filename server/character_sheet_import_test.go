@@ -39,6 +39,42 @@ func TestPreviewCharacterSheetImportParsesCoCChineseText(t *testing.T) {
 	if stats["siz"] != 65 || stats["edu"] != 75 {
 		t.Fatalf("unexpected coc chinese stats: %#v", stats)
 	}
+	if skills := preview.Payload.CoC7["skills"].([]map[string]any); len(skills) != 0 {
+		t.Fatalf("status fields imported as skills: %#v", skills)
+	}
+}
+
+func TestCoCImportStatusAliases(t *testing.T) {
+	for _, text := range []string{
+		"生命 7/12 魔法值 4/9 生命科学 55",
+		"生命值：7／12 魔法：4／9 生命科学：55",
+		"hP:7/12 Mp:4/9 SAN:30/99 LUCK:40 生命科学:55",
+		".st 体力7/12魔法值4/9生命科学55",
+		"耐久值 7/12 MP 4/9 生命科学 55",
+	} {
+		preview := previewCharacterSheetImport(CharacterSheetImportPreviewRequest{Text: text})
+		derived := preview.Payload.CoC7["derived"].(map[string]any)
+		hp, _ := derived["hp"].(map[string]any)
+		mp, _ := derived["mp"].(map[string]any)
+		if hp["current"] != 7 || hp["max"] != 12 || mp["current"] != 4 || mp["max"] != 9 {
+			t.Errorf("%q: unexpected resource values: %#v", text, derived)
+		}
+		skills := preview.Payload.CoC7["skills"].([]map[string]any)
+		if len(skills) != 1 || skills[0]["name"] != "生命科学" || skills[0]["value"] != 55 {
+			t.Errorf("%q: unexpected skills: %#v", text, skills)
+		}
+	}
+}
+
+func TestCoCImportPreservesSkillsContainingStatusAliases(t *testing.T) {
+	preview := previewCharacterSheetImport(CharacterSheetImportPreviewRequest{
+		Text: "装备耐久:60 古代魔法:45 生命科学:55",
+	})
+	derived := preview.Payload.CoC7["derived"].(map[string]any)
+	skills := preview.Payload.CoC7["skills"].([]map[string]any)
+	if derived["hp"] != nil || derived["mp"] != nil || len(skills) != 3 {
+		t.Fatalf("skill names matched as resources: %#v, %#v", derived, skills)
+	}
 }
 
 func TestPreviewCharacterSheetImportParsesCoCBlockStyleText(t *testing.T) {

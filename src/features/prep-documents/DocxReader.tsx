@@ -160,13 +160,18 @@ export default function DocxReader({ api, id, name, active, memory, onError }: {
   useEffect(() => {
     if (!book || !citation) return;
     setSearch(false);
+    if (citation.page) {
+      const sheet = book.sheets[citation.page - 1];
+      if (sheet) container.current.scrollTop += sheet.getBoundingClientRect().top - 8;
+      else window.alert('指定页码超出原文范围，文档共 ' + book.sheets.length + ' 页。');
+    }
   }, [book, citation]);
 
   useEffect(() => {
     if (!book || !active) return;
     const host = container.current;
     const win = host.ownerDocument.defaultView;
-    const spans = search ? matches.slice(match, match + 1) : citation ? wordPageSpans(citation.spans, book.pages) : [];
+    const spans = search ? matches.slice(match, match + 1) : citation?.spans.length ? wordPageSpans(citation.spans, book.pages) : [];
     const ranges = spans.map(span => sourceRange(book.sheets[span.page - 1], span)).filter(Boolean);
     if (!ranges.length) return;
     if (win.CSS.highlights) win.CSS.highlights.set('prep-source', new win.Highlight(...ranges));

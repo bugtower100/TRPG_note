@@ -168,19 +168,31 @@ func loadAllCharacterSheets(db *gorm.DB, campaignID string) ([]CharacterSheetDoc
 	return result, nil
 }
 
-func prepMapItems(items []map[string]any) []prepCatalogItem {
+func prepNameField(collection string) string {
+	if collection == "gameSessions" {
+		return "title"
+	}
+	return "name"
+}
+
+func prepMapItems(collection string, items []map[string]any) []prepCatalogItem {
 	result := make([]prepCatalogItem, 0, len(items))
+	field := prepNameField(collection)
+	fallback := "title"
+	if field == "title" {
+		fallback = "name"
+	}
 	for _, item := range items {
 		id := strings.TrimSpace(stringFromAny(item["id"]))
 		if id == "" {
 			continue
 		}
-		name := strings.TrimSpace(stringFromAny(item["name"]))
+		name := strings.TrimSpace(stringFromAny(item[field]))
+		if name == "" {
+			name = strings.TrimSpace(stringFromAny(item[fallback]))
+		}
 		if name == "" {
 			name = "未命名条目"
-		}
-		if title := stringFromAny(item["title"]); name == "未命名条目" && title != "" {
-			name = title
 		}
 		result = append(result, prepCatalogItem{ID: id, Name: name, Dependencies: prepItemDependencies(item), DocumentIDs: citedDocumentIDs(item)})
 	}
@@ -200,12 +212,15 @@ func buildPrepCatalog(db *gorm.DB, campaignID, userID, username string) ([]prepC
 	if err != nil {
 		return nil, err
 	}
-	itemsByKey := map[string][]prepCatalogItem{
-		"characters": prepMapItems(bundle.Bundle.Characters), "monsters": prepMapItems(bundle.Bundle.Monsters),
-		"locations": prepMapItems(bundle.Bundle.Locations), "organizations": prepMapItems(bundle.Bundle.Organizations),
-		"events": prepMapItems(bundle.Bundle.Events), "clues": prepMapItems(bundle.Bundle.Clues),
-		"timelines": prepMapItems(bundle.Bundle.Timelines), "gameSessions": prepMapItems(bundle.Bundle.GameSessions),
-		"relationGraphs": prepMapItems(bundle.Bundle.RelationGraphs), "mindMaps": prepMapItems(bundle.Bundle.MindMaps),
+	itemsByKey := map[string][]prepCatalogItem{}
+	for key, items := range map[string][]map[string]any{
+		"characters": bundle.Bundle.Characters, "monsters": bundle.Bundle.Monsters,
+		"locations": bundle.Bundle.Locations, "organizations": bundle.Bundle.Organizations,
+		"events": bundle.Bundle.Events, "clues": bundle.Bundle.Clues,
+		"timelines": bundle.Bundle.Timelines, "gameSessions": bundle.Bundle.GameSessions,
+		"relationGraphs": bundle.Bundle.RelationGraphs, "mindMaps": bundle.Bundle.MindMaps,
+	} {
+		itemsByKey[key] = prepMapItems(key, items)
 	}
 	for _, sheet := range sheets {
 		itemsByKey["characterSheets"] = append(itemsByKey["characterSheets"], prepCatalogItem{ID: sheet.ID, Name: sheet.Name, Dependencies: prepItemDependencies(sheet), DocumentIDs: citedDocumentIDs(sheet)})
@@ -482,8 +497,9 @@ func importedPrepName(name string) string {
 
 func preferredPrepMapIDs(incoming, current []map[string]any, collection string, result map[string]string) {
 	currentByName := make(map[string]string, len(current))
+	field := prepNameField(collection)
 	for _, item := range current {
-		nameKey := prepNameKey(stringFromAny(item["name"]))
+		nameKey := prepNameKey(stringFromAny(item[field]))
 		id := strings.TrimSpace(stringFromAny(item["id"]))
 		if nameKey != "" && id != "" {
 			if _, exists := currentByName[nameKey]; !exists {
@@ -492,7 +508,7 @@ func preferredPrepMapIDs(incoming, current []map[string]any, collection string, 
 		}
 	}
 	for _, item := range incoming {
-		if id := currentByName[prepNameKey(stringFromAny(item["name"]))]; id != "" {
+		if id := currentByName[prepNameKey(stringFromAny(item[field]))]; id != "" {
 			result[entityMapKey(collection, stringFromAny(item["id"]))] = id
 		}
 	}
@@ -554,9 +570,10 @@ func markAddedPrepNames(content *prepPackageContent, preferred map[string]string
 		{"relationGraphs", content.RelationGraphs}, {"mindMaps", content.MindMaps},
 	}
 	for _, collection := range collections {
+		field := prepNameField(collection.key)
 		for _, item := range collection.items {
 			if _, overwrite := preferred[entityMapKey(collection.key, stringFromAny(item["id"]))]; !overwrite {
-				item["name"] = importedPrepName(stringFromAny(item["name"]))
+				item[field] = importedPrepName(stringFromAny(item[field]))
 			}
 		}
 	}
@@ -656,6 +673,7 @@ func remapPrepReferences(content *prepPackageContent, ids, preferred map[string]
 		if graph["id"] == "" {
 			graph["id"] = uuid.NewString()
 		}
+		ids[entityMapKey("relationGraphs", oldID)] = stringFromAny(graph["id"])
 		nodes, _ := graph["nodes"].([]any)
 		keptNodes := make([]any, 0, len(nodes))
 		keptNodeIDs := map[string]struct{}{}
@@ -696,6 +714,7 @@ func remapPrepReferences(content *prepPackageContent, ids, preferred map[string]
 		if mindMap["id"] == "" {
 			mindMap["id"] = uuid.NewString()
 		}
+		ids[entityMapKey("mindMaps", oldID)] = stringFromAny(mindMap["id"])
 		nodes, _ := mindMap["nodes"].([]any)
 		for _, raw := range nodes {
 			node, ok := raw.(map[string]any)
@@ -718,28 +737,6 @@ func remapPrepReferences(content *prepPackageContent, ids, preferred map[string]
 			delete(node, "entityRef")
 		}
 	}
-	for _, session := range content.GameSessions {
-		oldID := stringFromAny(session["id"])
-		session["id"] = preferred[entityMapKey("gameSessions", oldID)]
-		if session["id"] == "" {
-			session["id"] = uuid.NewString()
-		}
-		refs, _ := session["resourceRefs"].([]any)
-		kept := make([]any, 0, len(refs))
-		for _, raw := range refs {
-			ref, ok := raw.(map[string]any)
-			if !ok {
-				continue
-			}
-			if next, exists := ids[entityMapKey(stringFromAny(ref["entityType"]), stringFromAny(ref["entityId"]))]; exists {
-				ref["entityId"] = next
-				kept = append(kept, ref)
-			}
-		}
-		session["resourceRefs"] = kept
-		session["taskIds"] = []string{}
-		session["participantUserIds"] = []string{}
-	}
 	for index := range content.CharacterSheets {
 		sheet := &content.CharacterSheets[index]
 		oldID := sheet.ID
@@ -747,6 +744,7 @@ func remapPrepReferences(content *prepPackageContent, ids, preferred map[string]
 		if sheet.ID == "" {
 			sheet.ID = uuid.NewString()
 		}
+		ids[entityMapKey("characterSheets", oldID)] = sheet.ID
 		sheet.CampaignID = ""
 		if next, exists := ids[entityMapKey(sheet.LinkedEntityType, sheet.LinkedEntityID)]; exists {
 			sheet.LinkedEntityID = next
@@ -766,6 +764,7 @@ func remapPrepReferences(content *prepPackageContent, ids, preferred map[string]
 		if item.ID == "" {
 			item.ID = uuid.NewString()
 		}
+		ids[entityMapKey("locationMaps", oldID)] = item.ID
 		mapIDs[oldID] = item.ID
 		points := make([]LocationMapPoint, 0, len(item.Points))
 		for _, point := range item.Points {
@@ -814,6 +813,31 @@ func remapPrepReferences(content *prepPackageContent, ids, preferred map[string]
 		keptDrawings = append(keptDrawings, drawing)
 	}
 	content.MapDrawings = keptDrawings
+	for _, session := range content.GameSessions {
+		oldID := stringFromAny(session["id"])
+		session["id"] = preferred[entityMapKey("gameSessions", oldID)]
+		if session["id"] == "" {
+			session["id"] = uuid.NewString()
+		}
+		refs, _ := session["resourceRefs"].([]any)
+		kept := make([]any, 0, len(refs))
+		for _, raw := range refs {
+			ref, ok := raw.(map[string]any)
+			if !ok {
+				continue
+			}
+			if ref["entityType"] == "documents" {
+				// Attachment IDs are resolved by importWithDocuments, after the files are written.
+				kept = append(kept, ref)
+			} else if next, exists := ids[entityMapKey(stringFromAny(ref["entityType"]), stringFromAny(ref["entityId"]))]; exists {
+				ref["entityId"] = next
+				kept = append(kept, ref)
+			}
+		}
+		session["resourceRefs"] = kept
+		session["taskIds"] = []string{}
+		session["participantUserIds"] = []string{}
+	}
 }
 
 func mergePrepMapItems(current, incoming []map[string]any) []map[string]any {

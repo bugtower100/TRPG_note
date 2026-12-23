@@ -47,6 +47,8 @@ export interface BackupImportResult {
 }
 
 type BackupErrorResponse = {
+  campaignName?: string;
+  campaignId?: string;
   error?: string;
   ref?: string;
 };
@@ -101,6 +103,12 @@ async function readBackupError(response: Response, fallbackMessage: string) {
         return '找不到模组或所选原文，请刷新后重新选择。';
       case 'invalid_document':
         return '包内原文缺失、损坏或校验失败，请重新导出。';
+      case 'backup_write_failed':
+        return '备份打包失败，请检查服务器临时磁盘空间、图片和原文文件是否可读。';
+      case 'backup_campaign_failed':
+        return '无法读取模组“' + (payload.campaignName || payload.campaignId || '未知模组') + '”，导出已停止。请检查该模组后重试。';
+      case 'invalid_bundle':
+        return '备份包缺少必要数据或内容损坏，请检查文件。';
       case 'no_campaigns':
         return '后端未找到可导出的模组。';
       case 'database_error':
@@ -112,7 +120,7 @@ async function readBackupError(response: Response, fallbackMessage: string) {
       case 'target_campaign_required':
         return '选择性模组导出包需要在目标模组的设置页中导入。';
       case 'forbidden':
-        return '只有 GM 和副 GM 可以管理模组原文或合并备团包。';
+        return '只有 GM 和副 GM 可以备份或覆盖模组、管理原文和合并备团包。';
       default:
         return payload.error ? `${fallbackMessage}（${payload.error}）` : text;
     }
@@ -124,6 +132,9 @@ async function readBackupError(response: Response, fallbackMessage: string) {
 async function triggerResponseDownload(response: Response, fallbackName: string) {
   const blob = await response.blob();
   triggerDownload(blob, readDownloadFileName(response, fallbackName));
+  if (response.headers.get('X-TRPG-Backup-Warnings') === 'missing_assets') {
+    window.alert('备份已导出，但部分图片在服务器上缺失。请查看包内 warnings.json 清单，补齐图片后重新备份。');
+  }
 }
 
 export const backupService = {

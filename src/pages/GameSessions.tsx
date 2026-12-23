@@ -1,8 +1,17 @@
-import { useDeferredValue, useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { queryKeys } from '../query/queryKeys';
+import { characterSheetService } from '../services/characterSheetService';
+import { locationMapService } from '../services/locationMapService';
+import { campaignAttachmentService } from '../services/campaignAttachmentService';
+import { sessionTaskBoardService } from '../services/sessionTaskBoardService';
+import { OpenDocumentContext } from '../features/prep-documents/excerptContext';
+import { lazy, Suspense, useContext, useDeferredValue, useMemo, useState } from 'react';
+import { remainingQuestions } from '../features/live-session/liveNoteItems';
+import { sessionTiming } from '../features/live-session/sessionClock';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowDown, ArrowUp, CalendarDays, ChevronLeft, Copy, Download, ExternalLink, Pin, Plus, Search, Trash2 } from 'lucide-react';
 import { v4 as uuidv4 } from 'uuid';
-import { useCampaignData } from '../context/CampaignContext';
+import { useCampaignData, useCampaignSession } from '../context/CampaignContext';
 import { useCampaignMemberRole } from '../hooks/useCampaignMemberRole';
 import type {
   CampaignData,
@@ -11,15 +20,18 @@ import type {
   GameSessionGoalStatus,
   GameSessionResourceRef,
   GameSessionStatus,
-  GraphEntityType,
+  GameSessionResourceType,
 } from '../types';
-import { createGameSession, createGameSessionFromPreparation } from '../utils/gameSessions';
+import { createGameSession, createGameSessionFromPreparation, orderedResources, resourceKey, resourceLabels, resourceRoute, unfinishedTasks } from '../utils/gameSessions';
 import {
   buildGMSessionMarkdown,
   buildPlayerSessionMarkdown,
   downloadSessionMarkdown,
   gameSessionMarkdownFileName,
 } from '../utils/gameSessionMarkdown';
+
+const LiveSession = lazy(() => import('../features/live-session/LiveSession'));
+const LiveShelf = lazy(() => import('../features/live-session/LiveShelf'));
 
 const STATUS_LABELS: Record<GameSessionStatus, string> = {
   preparing: '准备中',
@@ -48,22 +60,7 @@ const TASK_STATUS_LABELS = {
   done: '已完成',
 } as const;
 
-const RESOURCE_TYPE_LABELS: Record<GraphEntityType, string> = {
-  characters: '角色',
-  monsters: '怪物',
-  locations: '地点',
-  organizations: '组织',
-  events: '事件',
-  clues: '线索',
-  timelines: '时间线',
-};
-
-const RESOURCE_TYPES = Object.keys(RESOURCE_TYPE_LABELS) as GraphEntityType[];
-
-const routeForResource = (ref: GameSessionResourceRef) => {
-  if (ref.entityType === 'timelines') return `/timelines/${ref.entityId}`;
-  return `/${ref.entityType}/${ref.entityId}`;
-};
+const RESOURCE_TYPES = Object.keys(resourceLabels) as GameSessionResourceType[];
 
 const formatDateTime = (value?: number) => value ? new Date(value).toLocaleString() : '未记录';
 
@@ -225,31 +222,61 @@ interface SessionDetailProps {
   onChange: (updater: (current: GameSession) => GameSession) => void;
   onDelete: () => void;
   onCreateNext: () => void;
+  tasksReady: boolean;
   onReusePreparation: () => void;
 }
 
-function SessionDetail({ session, canEdit, campaignData, members, onChange, onDelete, onCreateNext, onReusePreparation }: SessionDetailProps) {
+function SessionDetail({ session, canEdit, campaignData, members, onChange, onDelete, onCreateNext, tasksReady, onReusePreparation }: SessionDetailProps) {
   const navigate = useNavigate();
   const [newGoal, setNewGoal] = useState('');
   const [newAgendaTitle, setNewAgendaTitle] = useState('');
-  const [resourceType, setResourceType] = useState<GraphEntityType>('characters');
+  const [resourceType, setResourceType] = useState<GameSessionResourceType>('characters');
   const [resourceId, setResourceId] = useState('');
+  const [page, setPage] = useState('1');
   const [activeTab, setActiveTab] = useState<'prepare' | 'live' | 'recap'>(() => session.status === 'completed' ? 'recap' : session.status === 'active' ? 'live' : 'prepare');
+  const { currentCampaignId, user } = useCampaignSession();
+  const openDocument = useContext(OpenDocumentContext);
+  const needed = (type: GameSessionResourceType) => resourceType === type || session.resourceRefs.some(ref => ref.entityType === type);
+  const maps = useQuery({
+    queryKey: queryKeys.campaigns.locationMaps(currentCampaignId, user.id),
+    queryFn: () => locationMapService.load(currentCampaignId, user),
+    enabled: needed('locationMaps'),
+  });
+  const sheets = useQuery({
+    queryKey: queryKeys.campaigns.characterSheets(currentCampaignId, user.id),
+    queryFn: () => characterSheetService.list(currentCampaignId, user),
+    enabled: needed('characterSheets'),
+  });
+  const documents = useQuery({
+    queryKey: queryKeys.campaigns.attachments(currentCampaignId, user.id),
+    queryFn: ({ signal }) => campaignAttachmentService(currentCampaignId, user).list(signal),
+    enabled: needed('documents'),
+  });
 
-  const resourceCollections = useMemo(() => ({
-    characters: campaignData.characters,
-    monsters: campaignData.monsters,
-    locations: campaignData.locations,
-    organizations: campaignData.organizations,
-    events: campaignData.events,
-    clues: campaignData.clues,
-    timelines: campaignData.timelines,
-  }), [campaignData.characters, campaignData.clues, campaignData.events, campaignData.locations, campaignData.monsters, campaignData.organizations, campaignData.timelines]);
-
-  const resourceNameMaps = useMemo(() => Object.fromEntries(RESOURCE_TYPES.map((type) => [
-    type,
-    new Map((resourceCollections[type] as Array<{ id: string; name: string }>).map((item) => [item.id, item.name] as const)),
-  ])) as Record<GraphEntityType, Map<string, string>>, [resourceCollections]);
+  const collections = {
+    ...campaignData, locationMaps: maps.data?.maps ?? [], characterSheets: sheets.data ?? [],
+    documents: documents.data?.filter(doc => doc.type !== 'chm') ?? [],
+  };
+  const options: {id: string; name: string}[] = collections[resourceType] ?? [];
+  const file = collections.documents.find(item => item.id === resourceId);
+  const selected: GameSessionResourceRef = { entityType: resourceType, entityId: resourceId, usage: '', pinned: false };
+  if (resourceType === 'documents') {
+    selected.page = Number(page);
+    if (file && file.type !== 'chm') selected.format = file.type;
+  }
+  const duplicate = session.resourceRefs.some(ref => resourceKey(ref) === resourceKey(selected));
+  const canAdd = options.some(item => item.id === resourceId) && !duplicate &&
+    (resourceType !== 'documents' || (Number.isSafeInteger(selected.page) && selected.page > 0 && selected.format));
+  const findResource = (ref: GameSessionResourceRef) => collections[ref.entityType]?.find(item => item.id === ref.entityId);
+  const resourceName = (ref: GameSessionResourceRef) => {
+    const query = { locationMaps: maps, characterSheets: sheets, documents }[ref.entityType];
+    return findResource(ref)?.name || (query?.isPending ? '读取中…' : query?.isError ? '读取失败' : ref.entityType === 'documents' ? '原文缺失，点击重新关联' : '资料已删除');
+  };
+  const openResource = (ref: GameSessionResourceRef) => {
+    const route = resourceRoute(ref);
+    if (route) navigate(route);
+    else openDocument({ id: ref.entityId, format: ref.format, page: ref.page, spans: [], filename: findResource(ref)?.name });
+  };
 
   const update = (changes: Partial<GameSession>) => onChange((current) => ({
     ...current,
@@ -271,18 +298,19 @@ function SessionDetail({ session, canEdit, campaignData, members, onChange, onDe
     setNewAgendaTitle('');
   };
 
-  const addResource = () => {
-    if (!resourceId || session.resourceRefs.some((ref) => ref.entityType === resourceType && ref.entityId === resourceId)) return;
-    update({ resourceRefs: [...session.resourceRefs, { entityType: resourceType, entityId: resourceId, usage: '', pinned: false }] });
+  const addResource = (onAdded?: (item: GameSessionResourceRef) => void) => {
+    if (!canAdd) return;
+    update({ resourceRefs: [...session.resourceRefs, selected] });
     setResourceId('');
+    setPage('1');
+    onAdded?.(selected);
   };
 
   const setStatus = (status: GameSessionStatus) => {
     const now = Date.now();
     update({
       status,
-      startedAt: status === 'active' ? session.startedAt || now : session.startedAt,
-      completedAt: status === 'completed' ? now : undefined,
+      ...sessionTiming(session, status, now),
       playerRecapPublishedAt: status === 'completed' ? session.playerRecapPublishedAt : undefined,
     });
     if (status === 'active') setActiveTab('live');
@@ -290,7 +318,33 @@ function SessionDetail({ session, canEdit, campaignData, members, onChange, onDe
     else setActiveTab('prepare');
   };
 
-  const incompleteTaskIds = session.taskIds.filter((taskId) => campaignData.sessionTasks.find((task) => task.id === taskId)?.status !== 'done');
+  const resourcePicker = (onAdded?: (item: GameSessionResourceRef) => void) => <>
+    {canEdit ? (
+      <div className="flex flex-wrap gap-2">
+        <select aria-label="资料类型" value={resourceType} onChange={(event) => { setResourceType(event.target.value as GameSessionResourceType); setResourceId(''); setPage('1'); }} className="rounded-md border border-theme bg-theme-card px-3 py-2">{RESOURCE_TYPES.map((type) => <option key={type} value={type}>{resourceLabels[type]}</option>)}</select>
+        <select aria-label="选择已有资料" value={resourceId} onChange={(event) => setResourceId(event.target.value)} className="min-w-0 flex-1 basis-40 rounded-md border border-theme bg-theme-card px-3 py-2"><option value="">选择已有资料</option>{options.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
+        {resourceType === 'documents' && <label className="flex items-center gap-2 text-sm">第
+          <input type="number" min={1} aria-label="原文页码" value={page} onChange={event => setPage(event.target.value)} className="w-20 rounded-md border border-theme bg-transparent px-2 py-2" />页
+        </label>}
+        <button type="button" onClick={() => addResource(onAdded)} disabled={!canAdd} className="rounded-md border border-theme px-4 py-2 disabled:opacity-50 hover:bg-primary-light">{duplicate ? '已加入' : '加入'}</button>
+      </div>
+    ) : null}
+    {[maps, sheets, documents].map((query, i) => query.isError && (
+      <button type="button" className="text-sm text-red-600" key={i} onClick={() => void query.refetch()}>{['地图', '角色卡', '原文'][i]}读取失败，点击重试</button>
+    ))}
+  </>;
+
+  if (activeTab === 'live') return (
+    <Suspense fallback={<p className="p-4 text-sm">正在打开现场…</p>}>
+      <LiveSession session={session} onTab={setActiveTab} onChange={update} onStatus={setStatus}>
+        <LiveShelf items={session.resourceRefs} name={resourceName} picker={resourcePicker}
+          canOpen={ref => ref.entityType === 'documents' || !!findResource(ref)}
+          onOpen={openResource} onChange={resourceRefs => update({ resourceRefs })} />
+      </LiveSession>
+    </Suspense>
+  );
+
+  const incompleteTaskIds = unfinishedTasks(session.taskIds, campaignData.sessionTasks);
   const unfinishedGoalCount = session.goals.filter((goal) => goal.status !== 'completed' && goal.status !== 'dropped').length;
   const unfinishedAgendaCount = session.agenda.filter((item) => item.status !== 'completed' && item.status !== 'skipped').length;
   const plannedAgendaMinutes = session.agenda.reduce((total, item) => total + (item.plannedMinutes ?? 0), 0);
@@ -305,11 +359,11 @@ function SessionDetail({ session, canEdit, campaignData, members, onChange, onDe
           <div className="flex flex-wrap gap-2">
             {session.status === 'preparing' ? <button type="button" onClick={() => setStatus('active')} className="rounded-md bg-primary text-white px-3 py-1.5 text-sm hover:bg-primary-dark">开始场次</button> : null}
             {session.status === 'active' ? <button type="button" onClick={() => setStatus('completed')} className="rounded-md bg-primary px-3 py-1.5 text-sm text-white hover:bg-primary-dark">结束场次</button> : null}
-            {session.status === 'completed' ? <button type="button" onClick={onCreateNext} className="rounded-md border border-theme px-3 py-2 text-sm hover:bg-primary-light">创建下一场</button> : null}
+            {session.status === 'completed' ? <button type="button" disabled={!tasksReady && session.taskIds.length > 0} onClick={onCreateNext} className="rounded-md border border-theme px-3 py-2 text-sm hover:bg-primary-light disabled:opacity-50">创建下一场</button> : null}
             <details className="compact-actions">
               <summary>更多操作</summary>
               <div className="compact-actions__menu">
-                <button type="button" onClick={() => downloadSessionMarkdown(buildGMSessionMarkdown(session, campaignData, members), gameSessionMarkdownFileName(session, false))}><Download size={15} />导出 Markdown</button>
+                <button type="button" onClick={() => downloadSessionMarkdown(buildGMSessionMarkdown(session, campaignData, members, resourceName), gameSessionMarkdownFileName(session, false))}><Download size={15} />导出 Markdown</button>
                 <button type="button" onClick={onReusePreparation}><Copy size={15} />复用准备结构</button>
                 {session.status === 'completed' && <button type="button" onClick={() => setStatus('active')}>重新开始场次</button>}
                 <button type="button" onClick={onDelete} className="text-red-600"><Trash2 size={15} />删除场次</button>
@@ -390,29 +444,7 @@ function SessionDetail({ session, canEdit, campaignData, members, onChange, onDe
         </section>
       </div>
 
-      <section className="theme-card space-y-4 rounded-xl border border-theme p-5">
-        <h3 className="font-semibold">本场资料架</h3>
-        {canEdit ? (
-          <div className="grid gap-2 md:grid-cols-[150px_minmax(0,1fr)_auto]">
-            <select value={resourceType} onChange={(event) => { setResourceType(event.target.value as GraphEntityType); setResourceId(''); }} className="rounded-md border border-theme bg-theme-card px-3 py-2">{RESOURCE_TYPES.map((type) => <option key={type} value={type}>{RESOURCE_TYPE_LABELS[type]}</option>)}</select>
-            <select value={resourceId} onChange={(event) => setResourceId(event.target.value)} className="rounded-md border border-theme bg-theme-card px-3 py-2"><option value="">选择已有资料</option>{resourceCollections[resourceType].map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
-            <button type="button" onClick={addResource} disabled={!resourceId} className="rounded-md border border-theme px-4 py-2 disabled:opacity-50 hover:bg-primary-light">加入</button>
-          </div>
-        ) : null}
-        <div className="grid gap-3 md:grid-cols-2">
-          {session.resourceRefs.map((ref) => (
-            <div key={`${ref.entityType}:${ref.entityId}`} className="session-resource-row">
-              <div className="flex items-center gap-2">
-                <button type="button" onClick={() => navigate(routeForResource(ref))} className="min-w-0 flex-1 text-left font-medium hover:text-primary"><span className="text-xs theme-text-secondary">{RESOURCE_TYPE_LABELS[ref.entityType]} · </span>{resourceNameMaps[ref.entityType].get(ref.entityId) || '资料已删除'} <ExternalLink className="inline" size={13} /></button>
-                {canEdit ? <button type="button" onClick={() => update({ resourceRefs: session.resourceRefs.map((item) => item === ref ? { ...item, pinned: !item.pinned } : item) })} className={`rounded p-2 ${ref.pinned ? 'text-primary bg-primary-light' : 'theme-text-secondary hover:bg-primary-light'}`} aria-label={ref.pinned ? '取消置顶' : '置顶'}><Pin size={15} /></button> : null}
-                {canEdit ? <button type="button" onClick={() => update({ resourceRefs: session.resourceRefs.filter((item) => item !== ref) })} className="rounded p-2 text-red-600 hover:bg-red-50" aria-label="移除资料"><Trash2 size={15} /></button> : null}
-              </div>
-              <input disabled={!canEdit} value={ref.usage} onChange={(event) => update({ resourceRefs: session.resourceRefs.map((item) => item === ref ? { ...item, usage: event.target.value } : item) })} placeholder="填写本场用途" className="mt-2 w-full rounded-md border border-theme bg-transparent px-3 py-2 text-sm" />
-            </div>
-          ))}
-          {session.resourceRefs.length === 0 ? <p className="text-sm theme-text-secondary">尚未加入本场资料。</p> : null}
-        </div>
-      </section>
+
 
       <section className="theme-card space-y-4 rounded-xl border border-theme p-5">
         <h3 className="font-semibold">关联任务</h3>
@@ -437,11 +469,24 @@ function SessionDetail({ session, canEdit, campaignData, members, onChange, onDe
       </section>
       </div>
 
-      <div hidden={activeTab !== 'live'} className="session-tab-content">
-      <div className="session-columns">
-        <label className="session-editor"><span className="font-semibold">现场记录</span><textarea disabled={!canEdit} value={session.liveNotes} onChange={(event) => update({ liveNotes: event.target.value })} rows={10} placeholder="记录玩家决定、实际发生内容和临时信息……" className="mt-3 w-full resize-y rounded-md border border-theme bg-transparent px-3 py-2 leading-7" /></label>
-        <label className="session-editor"><span className="font-semibold">未解决问题</span><textarea disabled={!canEdit} value={session.unresolvedItems} onChange={(event) => update({ unresolvedItems: event.target.value })} rows={10} placeholder="每行记录一个需要带到下一场或稍后处理的问题……" className="mt-3 w-full resize-y rounded-md border border-theme bg-transparent px-3 py-2 leading-7" /></label>
-      </div>
+      <div hidden={activeTab === 'recap'} className="session-tab-content">
+      <section className="theme-card space-y-4 rounded-xl border border-theme p-5">
+        <h3 className="font-semibold">本场资料架</h3>
+        {resourcePicker()}
+        <div className="grid gap-3 md:grid-cols-2">
+          {orderedResources(session.resourceRefs).map((ref) => (
+            <div key={resourceKey(ref)} className="session-resource-row">
+              <div className="flex items-center gap-2">
+                <button type="button" disabled={ref.entityType !== 'documents' && !findResource(ref)} onClick={() => openResource(ref)} className="min-w-0 flex-1 text-left font-medium hover:text-primary"><span className="text-xs theme-text-secondary">{resourceLabels[ref.entityType]} · </span>{resourceName(ref)}{ref.page && ' · 第 ' + ref.page + ' 页'} <ExternalLink className="inline" size={13} /></button>
+                {canEdit ? <button type="button" onClick={() => update({ resourceRefs: session.resourceRefs.map((item) => item === ref ? { ...item, pinned: !item.pinned } : item) })} className={`rounded p-2 ${ref.pinned ? 'text-primary bg-primary-light' : 'theme-text-secondary hover:bg-primary-light'}`} aria-label={ref.pinned ? '取消置顶' : '置顶'}><Pin size={15} /></button> : null}
+                {canEdit ? <button type="button" onClick={() => update({ resourceRefs: session.resourceRefs.filter((item) => item !== ref) })} className="rounded p-2 text-red-600 hover:bg-red-50" aria-label="移除资料"><Trash2 size={15} /></button> : null}
+              </div>
+              <input disabled={!canEdit} value={ref.usage} onChange={(event) => update({ resourceRefs: session.resourceRefs.map((item) => item === ref ? { ...item, usage: event.target.value } : item) })} placeholder="填写本场用途" className="mt-2 w-full rounded-md border border-theme bg-transparent px-3 py-2 text-sm" />
+            </div>
+          ))}
+          {session.resourceRefs.length === 0 ? <p className="text-sm theme-text-secondary">尚未加入本场资料。</p> : null}
+        </div>
+      </section>
       </div>
 
       <div hidden={activeTab !== 'recap'} className="session-tab-content">
@@ -475,10 +520,18 @@ function SessionDetail({ session, canEdit, campaignData, members, onChange, onDe
 }
 
 export default function GameSessions() {
-  const { campaignData, setCampaignData } = useCampaignData();
+  const { campaignData: bundle, setCampaignData } = useCampaignData();
+  const { currentCampaignId, user } = useCampaignSession();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { canManageCampaignContent, config } = useCampaignMemberRole();
+  const board = useQuery({
+    queryKey: queryKeys.campaigns.sessionTasks(currentCampaignId, user.id),
+    queryFn: () => sessionTaskBoardService.getTaskBoard(currentCampaignId, user),
+    enabled: Boolean(id && canManageCampaignContent),
+    refetchInterval: 15_000,
+  });
+  const campaignData = board.data ? { ...bundle, sessionTasks: board.data.tasks } : bundle;
   const sessions = useMemo(() => campaignData.gameSessions ?? [], [campaignData.gameSessions]);
   const accessibleSessions = useMemo(() => canManageCampaignContent
     ? sessions
@@ -499,10 +552,11 @@ export default function GameSessions() {
     const nextNumber = sessions.reduce((maximum, item) => Math.max(maximum, item.sessionNumber), 0) + 1;
     const next = createGameSession(nextNumber);
     if (base) {
-      next.summary = base.unresolvedItems.trim() ? `上场遗留：\n${base.unresolvedItems.trim()}` : '';
+      const questions = remainingQuestions(base.unresolvedItems);
+      next.summary = questions ? `上场遗留：\n${questions}` : '';
       next.goals = base.goals.filter((goal) => goal.status !== 'completed' && goal.status !== 'dropped').map((goal) => ({ ...goal, id: uuidv4(), status: 'pending' }));
       next.agenda = base.agenda.filter((item) => item.status === 'deferred').map((item) => ({ ...item, id: uuidv4(), status: 'pending' }));
-      next.taskIds = base.taskIds.filter((taskId) => campaignData.sessionTasks.find((task) => task.id === taskId)?.status !== 'done');
+      next.taskIds = unfinishedTasks(base.taskIds, campaignData.sessionTasks);
       next.resourceRefs = base.resourceRefs.filter((ref) => ref.pinned).map((ref) => ({ ...ref }));
     }
     setCampaignData((current) => ({ ...current, gameSessions: [...(current.gameSessions ?? []), next] }));
@@ -533,5 +587,9 @@ export default function GameSessions() {
 
   if (!canManageCampaignContent) return <PlayerSessionDetail session={session} />;
 
-  return <SessionDetail key={session.id} session={session} canEdit={canManageCampaignContent} campaignData={campaignData} members={config?.members ?? []} onChange={updateSession} onDelete={deleteSession} onCreateNext={() => createSession(session)} onReusePreparation={reusePreparation} />;
+  return <>
+    {board.isError && <button type="button" onClick={() => void board.refetch()} className="text-sm text-red-600">任务看板读取失败，任务状态可能已过期。点击重试</button>}
+    {board.isPending && session.taskIds.length > 0 && <p className="text-sm theme-text-secondary">正在读取关联任务，完成后可创建下一场。</p>}
+    <SessionDetail key={session.id} session={session} canEdit={canManageCampaignContent} campaignData={campaignData} tasksReady={board.isSuccess} members={config?.members ?? []} onChange={updateSession} onDelete={deleteSession} onCreateNext={() => createSession(session)} onReusePreparation={reusePreparation} />
+  </>;
 }

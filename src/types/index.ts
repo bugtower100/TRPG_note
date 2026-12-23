@@ -378,8 +378,12 @@ export interface GameSessionAgendaItem {
   plannedMinutes?: number;
 }
 
+export type GameSessionResourceType = GraphEntityType | 'locationMaps' | 'mindMaps' | 'relationGraphs' | 'characterSheets' | 'documents';
+
 export interface GameSessionResourceRef {
-  entityType: GraphEntityType;
+  entityType: GameSessionResourceType;
+  page?: number;
+  format?: 'pdf' | 'docx';
   entityId: string;
   usage: string;
   pinned: boolean;
@@ -407,6 +411,7 @@ export interface GameSession {
   updatedAt: number;
   startedAt?: number;
   completedAt?: number;
+  pausedMs?: number;
 }
 
 export interface CampaignData {

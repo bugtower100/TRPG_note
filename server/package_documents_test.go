@@ -89,4 +89,26 @@ func TestPackageDocumentRoundTrip(t *testing.T) {
 			t.Fatalf("unexpected files or reference: %v, %s, %v", files, value, err)
 		}
 	}
+	session := map[string]any{"resourceRefs": []any{map[string]any{
+		"entityType": "documents", "entityId": doc.ID, "format": "pdf", "page": 12,
+	}}}
+	backup := backupCampaignBundle{CampaignData: map[string]any{"gameSessions": []any{session}}}
+	prep := prepPackageContent{GameSessions: []map[string]any{session}}
+	for _, item := range []any{session, backup, prep} {
+		if missingDocumentCount(item, nil) != 1 || missingDocumentCount(item, docs) != 0 {
+			t.Fatal("shelf reference missing in document preview")
+		}
+	}
+	if err := importWithDocuments(db, base, "two", docs, &backup, save); err != nil {
+		t.Fatal(err)
+	}
+	if err := importWithDocuments(db, base, "two", docs, &prep, save); err != nil {
+		t.Fatal(err)
+	}
+	files, _ := os.ReadDir(target)
+	for _, item := range []any{backup, prep} {
+		if ids := citedDocumentIDs(item); len(ids) != 1 || ids[0] != files[0].Name() {
+			t.Fatalf("shelf points to stale attachment: %v", ids)
+		}
+	}
 }

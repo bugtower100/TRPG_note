@@ -6,6 +6,29 @@ import (
 	"testing"
 )
 
+func TestPrepSessionShelfRemapsSelectedResources(t *testing.T) {
+	refs := []any{}
+	for _, kind := range []string{"mindMaps", "relationGraphs", "locationMaps", "characterSheets", "documents", "locations"} {
+		refs = append(refs, map[string]any{"entityType": kind, "entityId": "old"})
+	}
+	content := prepPackageContent{
+		GameSessions: []map[string]any{{"id": "session", "resourceRefs": refs}},
+		MindMaps:     []map[string]any{{"id": "old"}}, RelationGraphs: []map[string]any{{"id": "old"}},
+		CharacterSheets: []CharacterSheetDocument{{ID: "old"}}, LocationMaps: []LocationMap{{ID: "old"}},
+	}
+	remapPrepReferences(&content, map[string]string{}, nil, "gm", "GM")
+	got := content.GameSessions[0]["resourceRefs"].([]any)
+	want := []any{content.MindMaps[0]["id"], content.RelationGraphs[0]["id"], content.LocationMaps[0].ID, content.CharacterSheets[0].ID, "old"}
+	if len(got) != len(want) {
+		t.Fatalf("unexpected shelf: %#v", got)
+	}
+	for i, ref := range got {
+		if ref.(map[string]any)["entityId"] != want[i] {
+			t.Fatalf("wrong id for %v", ref)
+		}
+	}
+}
+
 func TestPrepPackageArchiveRoundTrip(t *testing.T) {
 	content := prepPackageContent{Characters: []map[string]any{{"id": "character-a", "name": "角色 A"}}}
 	manifest := prepPackageManifest{Format: prepPackageFormat, SchemaVersion: prepPackageSchemaVersion, Name: "测试包"}
@@ -73,6 +96,10 @@ func TestRemapPrepReferencesDropsUnselectedLinks(t *testing.T) {
 
 func TestPreparePrepImportOverwritesSameNameAndMarksAdditions(t *testing.T) {
 	content := prepPackageContent{
+		GameSessions: []map[string]any{
+			{"id": "incoming-session", "title": "第一场"},
+			{"id": "new-session", "title": "第二场"},
+		},
 		Characters: []map[string]any{
 			{"id": "incoming-alice", "name": "Alice"},
 			{"id": "incoming-bob", "name": "Bob"},
@@ -81,6 +108,7 @@ func TestPreparePrepImportOverwritesSameNameAndMarksAdditions(t *testing.T) {
 		LocationMaps:    []LocationMap{{ID: "incoming-map", Name: "港口"}},
 	}
 	current := prepPackageContent{
+		GameSessions: []map[string]any{{"id": "current-session", "title": "第一场", "name": "未命名条目（导入新增）"}},
 		Characters: []map[string]any{
 			{"id": "current-alice", "name": "Alice"},
 			{"id": "current-bob", "name": "Bob（导入新增）"},
@@ -92,6 +120,12 @@ func TestPreparePrepImportOverwritesSameNameAndMarksAdditions(t *testing.T) {
 	ids := remapPrepEntityCollections(&content, preferred)
 	remapPrepReferences(&content, ids, preferred, "user-new", "新用户")
 
+	if content.GameSessions[0]["id"] != "current-session" || content.GameSessions[0]["title"] != "第一场" {
+		t.Fatalf("same-title session was not overwritten: %#v", content.GameSessions[0])
+	}
+	if content.GameSessions[1]["title"] != "第二场（导入新增）" || content.GameSessions[1]["name"] != nil {
+		t.Fatalf("new session title not marked: %#v", content.GameSessions[1])
+	}
 	if content.Characters[0]["id"] != "current-alice" || content.Characters[0]["name"] != "Alice" {
 		t.Fatalf("same-name character was not prepared for overwrite: %#v", content.Characters[0])
 	}

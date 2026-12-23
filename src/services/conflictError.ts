@@ -1,3 +1,5 @@
+export class LeaseLostError extends Error {}
+
 export class VersionConflictError<TRemote = unknown> extends Error {
   readonly code = 'version_conflict';
   readonly version?: number;

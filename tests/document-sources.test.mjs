@@ -27,6 +27,15 @@ test('重新关联只修改目标原文链接，保留跨页位置、普通文�
   assert.equal(note.content, md + md);
 });
 
+test('资料架重新关联只更新相同格式的目标原文，保留页码与置顶', () => {
+  const ref = { entityType: 'documents', entityId: 'doc-1', format: 'pdf', page: 8, pinned: true };
+  const word = { ...ref, format: 'docx' };
+  const data = { gameSessions: [{ resourceRefs: [ref, word] }] };
+  const result = relinkDocument(data, parseSource(link.href), 'new');
+  assert.deepEqual(result.gameSessions[0].resourceRefs, [{ ...ref, entityId: 'new' }, word]);
+  assert.equal(ref.entityId, 'doc-1');
+});
+
 test('只缩略来源名，保留完整页码、原文件名和自定义链接文字', () => {
   const pdf = sourceLink('doc-1', '阿齐夫发掘_瓦解 241106.pdf', spans, 'pdf');
   assert.deepEqual(splitSourceLabel(pdf.href, pdf.label), {

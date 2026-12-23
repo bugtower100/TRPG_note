@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   FolderOpen,
@@ -17,7 +18,6 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
 import { v4 as uuidv4 } from 'uuid';
 import RelationGraphResourcePickerModal from '../../features/relation-graphs/components/RelationGraphResourcePickerModal';
 import LocationMapDrawingLayer from '../../features/location-maps/drawing/LocationMapDrawingLayer';
@@ -74,6 +74,8 @@ const LocationMaps: React.FC = () => {
   const { campaignData, setCampaignData } = useCampaignData();
   const { currentCampaignId, user } = useCampaignSession();
   const { canManageCampaignContent } = useCampaignMemberRole();
+  const [params] = useSearchParams();
+  const requestedId = params.get('mapId');
   const [activeMapId, setActiveMapId] = useState<string | null>(null);
   const [nameDraft, setNameDraft] = useState('');
   const [statusText, setStatusText] = useState('');
@@ -280,9 +282,9 @@ const LocationMaps: React.FC = () => {
       return;
     }
     if (!activeMapId || !maps.some((item) => item.id === activeMapId)) {
-      setActiveMapId(maps[0].id);
+      setActiveMapId(maps.find(item => item.id === requestedId)?.id ?? maps[0].id);
     }
-  }, [activeMapId, maps]);
+  }, [activeMapId, maps, requestedId]);
 
   useEffect(() => {
     setNameDraft(activeMap?.name ?? '');

@@ -21,7 +21,7 @@ func TestRenewPLTeamNoteLeaseAfterSavePreservesEditingSession(t *testing.T) {
 		},
 	}
 
-	renewPLTeamNoteLeaseAfterSave(&note, "pl-1", "玩家一", savedAt)
+	note.ActiveLease = renewEditingLease(note.ActiveLease, "pl-1", "玩家一", campaignRolePL, savedAt)
 
 	if note.ActiveLease == nil {
 		t.Fatal("expected active lease")
@@ -45,7 +45,7 @@ func TestRenewPLTeamNoteLeaseAfterSaveCreatesMissingLease(t *testing.T) {
 	const savedAt = int64(5_000)
 	note := TeamNoteDoc{}
 
-	renewPLTeamNoteLeaseAfterSave(&note, "pl-1", "玩家一", savedAt)
+	note.ActiveLease = renewEditingLease(note.ActiveLease, "pl-1", "玩家一", campaignRolePL, savedAt)
 
 	if note.ActiveLease == nil {
 		t.Fatal("expected active lease")

@@ -19,6 +19,7 @@ export async function load(url, context, nextLoad) {
   return {
     format: 'module', shortCircuit: true,
     source: ts.transpileModule(source, {
+      fileName: new URL(url).pathname,
       compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
     }).outputText,
   };

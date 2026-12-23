@@ -42,6 +42,34 @@ func missingDocumentCount(value any, docs []packageDocument) int {
 	return count
 }
 
+// A shelf link stores an attachment ID separately from Markdown excerpts.
+func visitShelfDocuments(value any, visit func(map[string]any)) {
+	switch item := value.(type) {
+	case backupCampaignBundle:
+		visitShelfDocuments(item.CampaignData, visit)
+	case prepPackageContent:
+		visitShelfDocuments(item.GameSessions, visit)
+	case []map[string]any:
+		for _, session := range item {
+			visitShelfDocuments(session, visit)
+		}
+	case []any:
+		for _, session := range item {
+			visitShelfDocuments(session, visit)
+		}
+	case map[string]any:
+		if sessions, ok := item["gameSessions"]; ok {
+			visitShelfDocuments(sessions, visit)
+		}
+		refs, _ := item["resourceRefs"].([]any)
+		for _, raw := range refs {
+			if ref, ok := raw.(map[string]any); ok && ref["entityType"] == "documents" {
+				visit(ref)
+			}
+		}
+	}
+}
+
 func citedDocumentIDs(value any) []string {
 	data, _ := json.Marshal(value)
 	var ids []string
@@ -53,6 +81,12 @@ func citedDocumentIDs(value any) []string {
 			seen[id] = true
 		}
 	}
+	visitShelfDocuments(value, func(ref map[string]any) {
+		if id := stringFromAny(ref["entityId"]); id != "" && !seen[id] {
+			ids = append(ids, id)
+			seen[id] = true
+		}
+	})
 	return ids
 }
 
@@ -207,6 +241,11 @@ func importWithDocuments[T any](db *gorm.DB, baseDir, campaignID string, docs []
 		if err := json.Unmarshal(data, &updated); err != nil {
 			return err
 		}
+		visitShelfDocuments(updated, func(ref map[string]any) {
+			if next := ids[stringFromAny(ref["format"])+"/"+stringFromAny(ref["entityId"])]; next != "" {
+				ref["entityId"] = next
+			}
+		})
 		*value = updated
 		return save(tx)
 	})

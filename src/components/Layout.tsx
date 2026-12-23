@@ -1,28 +1,34 @@
 import React, { useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
+import { WorkspaceLeaveContext, useWorkspaceGuards } from '../hooks/useWorkspaceLeaveGuard';
+import { recentReferences } from '../utils/quickReference';
 import Sidebar from './Sidebar';
 import TabPanel from './TabPanel';
 import { useCampaignSession, useCampaignTabs } from '../context/CampaignContext';
 import { useCampaignMemberRole } from '../hooks/useCampaignMemberRole';
 import DocumentPane from '../features/prep-documents/DocumentPane';
-import { ExcerptContext, type ExcerptTarget } from '../features/prep-documents/excerptContext';
+import { OpenDocumentContext, ExcerptContext, type ExcerptTarget } from '../features/prep-documents/excerptContext';
 import { parseSource, splitSourceLabel, type DocumentSource } from '../features/prep-documents/documentSources';
 import UploadQueue, { type UploadQueueHandle } from '../features/prep-documents/UploadQueue';
 import { GuideHelpButton, GuideId } from './common/InteractiveGuide';
 import ConfirmDialog from './common/ConfirmDialog';
 import ConnectionStatusPanel, { type BackendConnectionStatus } from './common/ConnectionStatusPanel';
-import { Columns2, Menu, PanelLeftClose, PanelLeftOpen, PanelRightOpen, Search } from 'lucide-react';
+import { LiveModeContext } from '../features/live-session/liveMode';
+import FullscreenButton from '../features/live-session/FullscreenButton';
+import { ChevronDown, Dices, Columns2, Menu, PanelLeftClose, PanelLeftOpen, PanelRightOpen, Search } from 'lucide-react';
 import '../styles/workspace.css';
 
 const QuickReferencePanel = React.lazy(() => import('./common/QuickReferencePanel'));
 
 const Layout: React.FC = () => {
   const { tabs, activeTabId, setActiveTabId } = useCampaignTabs();
-  const { canManageCampaignContent } = useCampaignMemberRole();
+  const { canManageCampaignContent, config, memberRoleLabel } = useCampaignMemberRole();
   const { currentCampaignId, user, isCampaignLoading, isCampaignSaving, hasUnsavedChanges, lastSaveError, showSavingNotice, showUnsavedWarning, sessionError, clearSessionError, reloadCurrentCampaign, saveCampaign, exportData } = useCampaignSession();
+  const leaveGuard = useWorkspaceGuards();
   const uploads = React.useRef<UploadQueueHandle>(null);
   const location = useLocation();
   const [isTabPanelMaximized, setIsTabPanelMaximized] = useState(false);
+  const [live, setLive] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const [compactPrep, setCompactPrep] = useState(false);
   const [prepOpen, setPrepOpen] = useState(false);
@@ -33,6 +39,14 @@ const Layout: React.FC = () => {
   const excerpt = React.useMemo(() => preparing ? {
     target, setTarget, source, setSource, showNote: () => setFocusPane(null),
   } : null, [preparing, target, source]);
+  const openDocument = (document: DocumentSource) => {
+    if (!canManageCampaignContent) return;
+    if (live) setActiveTabId(null);
+    setSource(document);
+    setPrepOpen(true);
+    setMobileTabsOpen(false);
+    setFocusPane(compactPrep ? 'document' : null);
+  };
   const followSource = (event: React.MouseEvent) => {
     const link = (event.target as Element).closest('a[href^="#trpg-pdf/"], a[href^="#trpg-docx/"]');
     if (!link) return;
@@ -42,10 +56,7 @@ const Layout: React.FC = () => {
     const citation = parseSource(href);
     if (!citation || !canManageCampaignContent) return;
     const label = link.getAttribute('aria-label') || link.textContent;
-    setSource({ ...citation, filename: splitSourceLabel(href, label)?.filename });
-    setPrepOpen(true);
-    setMobileTabsOpen(false);
-    setFocusPane(compactPrep ? 'document' : null);
+    openDocument({ ...citation, filename: splitSourceLabel(href, label)?.filename });
   };
   React.useLayoutEffect(() => {
     setTarget(null);
@@ -55,8 +66,39 @@ const Layout: React.FC = () => {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileTabsOpen, setMobileTabsOpen] = useState(false);
+  React.useLayoutEffect(() => {
+    if (live) setIsTabPanelMaximized(false);
+    setMobileTabsOpen(false);
+    setMobileSidebarOpen(false);
+  }, [live]);
+  const closeMobileTabs = React.useCallback(async () => {
+    if (leaveGuard.panel.current && !await leaveGuard.panel.current()) return;
+    setMobileTabsOpen(false);
+  }, [leaveGuard]);
   const [reloadDialogOpen, setReloadDialogOpen] = useState(false);
   const [quickSearchOpen, setQuickSearchOpen] = useState(false);
+  const history = React.useMemo(() => recentReferences(user.id, currentCampaignId), [user.id, currentCampaignId]);
+  const activeTab = tabs.find(tab => tab.id === activeTabId);
+  useEffect(() => {
+    const detail = /^\/(characters|monsters|locations|organizations|events|clues|timelines)\/(shared\/)?([^/]+)$/.exec(location.pathname);
+    if (!detail || ['characters/sheets', 'locations/maps', 'timelines/workbench'].includes(detail[1] + '/' + detail[3])) return;
+    history.record(detail[1] + ':' + (detail[2] ? 'shared:' : '') + detail[3]);
+  }, [history, location.pathname]);
+  useEffect(() => {
+    if (activeTab) history.record(activeTab.type + ':' + activeTab.entityId);
+  }, [history, activeTab]);
+  useEffect(() => {
+    const shortcut = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.altKey || event.shiftKey ||
+        !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'k' ||
+        document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]:not(.drawer)')) return;
+      event.preventDefault();
+      setQuickSearchOpen(true);
+      document.querySelector<HTMLInputElement>('.quick-reference input')?.select();
+    };
+    document.addEventListener('keydown', shortcut);
+    return () => document.removeEventListener('keydown', shortcut);
+  }, []);
   const [backendStatus, setBackendStatus] = useState<BackendConnectionStatus | null>(null);
   const [checkingConnection, setCheckingConnection] = useState(false);
   const [connectionRefresh, setConnectionRefresh] = useState(0);
@@ -81,7 +123,7 @@ const Layout: React.FC = () => {
 
   const togglePrep = () => {
     setSource(null);
-    if (preparing && !activeTabId && tabs.length) {
+    if (!live && preparing && !activeTabId && tabs.length) {
       setActiveTabId(tabs.find((tab) => tab.id === previousTab.current)?.id ?? tabs[tabs.length - 1].id);
     }
     setFocusPane(null);
@@ -135,11 +177,11 @@ const Layout: React.FC = () => {
   }, [isMobile, mobileSidebarOpen, mobileTabsOpen]);
 
   useEffect(() => {
-    if (!isMobile) return;
+    if (!isMobile && !live) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         if (mobileTabsOpen) {
-          setMobileTabsOpen(false);
+          void closeMobileTabs();
           return;
         }
         if (mobileSidebarOpen) {
@@ -149,7 +191,7 @@ const Layout: React.FC = () => {
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [isMobile, mobileSidebarOpen, mobileTabsOpen]);
+  }, [isMobile, live, mobileSidebarOpen, mobileTabsOpen, closeMobileTabs]);
 
 
   useEffect(() => {
@@ -248,8 +290,9 @@ const Layout: React.FC = () => {
       } as Record<string, string>)[location.pathname.split('/')[1]] || '模组资料';
 
   return (
-    <div className="app-shell theme-page">
-      {!isMobile && <Sidebar collapsed={sidebarCollapsed} />}
+    <WorkspaceLeaveContext.Provider value={leaveGuard}>
+    <div className={'app-shell theme-page' + (live ? ' app-shell--live' : '') + (live && mobileTabsOpen ? ' live-detail-open' : '')}>
+      {!isMobile && <Sidebar collapsed={!live && sidebarCollapsed} className={live && !mobileSidebarOpen ? 'live-sidebar-hidden' : ''} />}
       {isMobile && (
         <>
           {mobileSidebarOpen && <div className="drawer-overlay" onClick={() => setMobileSidebarOpen(false)} aria-hidden="true" />}
@@ -314,26 +357,41 @@ const Layout: React.FC = () => {
           ) : null}
         </div>
         <header className="app-toolbar ui-glass">
-          <div className="app-toolbar__location">
-            {isMobile && <button type="button" className="shell-icon-button" onClick={() => setMobileSidebarOpen(true)} aria-label="打开侧边栏"><Menu size={18} /></button>}
-            {!isMobile && <button type="button" className="shell-icon-button" onClick={() => setSidebarCollapsed((value) => !value)} aria-label={sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'} title={sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'}>{sidebarCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}</button>}
-            <span className="hidden sm:inline theme-text-secondary">工作区</span>
-            <span className="hidden sm:inline theme-text-secondary" aria-hidden="true">/</span>
-            <span className="truncate">{pageLabel}</span>
-          </div>
+          {live ? <>
+            <div className="live-brand">
+              <button type="button" aria-label={mobileSidebarOpen ? '收起侧边栏' : '展开侧边栏'} aria-expanded={mobileSidebarOpen}
+                onClick={() => setMobileSidebarOpen(open => !open)}>
+                <Dices size={26} />跑团工作台<ChevronDown size={16} />
+              </button>
+              <span>{config?.name}</span>
+            </div>
+            <button type="button" className="live-search" data-quick-search-trigger aria-label="搜索资料" aria-keyshortcuts="Control+k Meta+k"
+              aria-expanded={quickSearchOpen} onClick={() => setQuickSearchOpen(open => !open)}>
+              <Search size={17} /><span>快速检索资料</span><kbd>Ctrl K</kbd>
+            </button>
+          </> : (
+            <div className="app-toolbar__location">
+              {isMobile && <button type="button" className="shell-icon-button" onClick={() => setMobileSidebarOpen(true)} aria-label="打开侧边栏"><Menu size={18} /></button>}
+              {!isMobile && <button type="button" className="shell-icon-button" onClick={() => setSidebarCollapsed((value) => !value)} aria-label={sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'} title={sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'}>{sidebarCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}</button>}
+              <span className="hidden sm:inline theme-text-secondary">工作区</span>
+              <span className="hidden sm:inline theme-text-secondary" aria-hidden="true">/</span>
+              <span className="truncate">{pageLabel}</span>
+            </div>
+          )}
           <div className="app-toolbar__actions">
             {canManageCampaignContent && currentCampaignId && user && (
               <UploadQueue key={JSON.stringify([currentCampaignId, user.id])} ref={uploads} campaignId={currentCampaignId} user={user} />
             )}
-            {canManageCampaignContent && (
-              <button type="button" className="shell-icon-button prep-toggle" title={preparing ? '退出双栏备团' : '双栏备团'} aria-label="双栏备团" aria-pressed={preparing} onClick={togglePrep}>
-                <Columns2 size={18} /><span className="hidden lg:inline">双栏备团</span>
+            {canManageCampaignContent && (!live || preparing) && (
+              <button type="button" className="shell-icon-button prep-toggle" title={live ? '收起原文' : preparing ? '退出双栏备团' : '双栏备团'} aria-label={live ? '收起原文' : '双栏备团'} aria-pressed={preparing} onClick={togglePrep}>
+                <Columns2 size={18} /><span className="hidden lg:inline">{live ? '收起原文' : '双栏备团'}</span>
               </button>
             )}
-            <button type="button" className="shell-icon-button" data-quick-search-trigger aria-label="搜索资料" title="搜索资料名称、标签和正文" aria-expanded={quickSearchOpen} onClick={() => setQuickSearchOpen((open) => !open)}><Search size={18} /></button>
+            {!live && <button type="button" className="shell-icon-button" data-quick-search-trigger aria-label="搜索资料" aria-keyshortcuts="Control+k Meta+k" title="搜索资料（Ctrl / ⌘ + K）" aria-expanded={quickSearchOpen} onClick={() => setQuickSearchOpen((open) => !open)}><Search size={18} /></button>}
             {currentGuideId && <GuideHelpButton guideId={currentGuideId} className="shell-help" />}
-            {isMobile && !preparing && tabs.length > 0 && <button type="button" className="shell-icon-button" onClick={() => setMobileTabsOpen(true)} aria-label={`打开右侧面板，共 ${tabs.length} 项`}><PanelRightOpen size={18} /></button>}
-            <ConnectionStatusPanel connection={backendStatus} checking={checkingConnection} onRefresh={() => setConnectionRefresh((previous) => previous + 1)} />
+            {(isMobile || live) && !preparing && tabs.length > 0 && <button type="button" className="shell-icon-button" aria-pressed={mobileTabsOpen} onClick={() => mobileTabsOpen ? void closeMobileTabs() : setMobileTabsOpen(true)} aria-label={mobileTabsOpen ? "收起右侧面板" : `打开右侧面板，共 ${tabs.length} 项`}><PanelRightOpen size={18} /></button>}
+            <ConnectionStatusPanel live={live} connection={backendStatus} checking={checkingConnection} onRefresh={() => setConnectionRefresh((previous) => previous + 1)} />
+            {live && <><FullscreenButton /><span className="live-role" title={user.username}>{memberRoleLabel}</span></>}
           </div>
         </header>
         {preparing && compactPrep && (
@@ -345,9 +403,14 @@ const Layout: React.FC = () => {
         <ExcerptContext.Provider value={excerpt}>
         <div className={preparing ? 'app-panels' : 'contents'} onClickCapture={followSource}>
           <div className={preparing ? 'prep-editor' : 'app-panels'} hidden={preparing && focusPane === 'document'}>
-            <div className={`app-content ${(preparing ? activeTabId : isTabPanelMaximized && !isMobile) ? 'hidden' : ''}`}>
+            <div className={`app-content ${(preparing ? activeTabId : isTabPanelMaximized && !isMobile && (!live || mobileTabsOpen)) ? 'hidden' : ''}`}
+              onDoubleClick={event => {
+                if (live && !isMobile && !preparing && (event.target as Element).closest('.entity-link, .section-link')) setMobileTabsOpen(true);
+              }}>
               <div className={`workspace-surface ${location.pathname === '/overview' ? 'workspace-surface--overview' : ''} ${['/relation-graphs', '/mind-maps', '/locations/maps'].includes(location.pathname) ? 'workspace-surface--canvas' : ''}`}>
-                <Outlet />
+                <OpenDocumentContext.Provider value={openDocument}>
+                  <LiveModeContext.Provider value={setLive}><Outlet /></LiveModeContext.Provider>
+                </OpenDocumentContext.Provider>
               </div>
             </div>
             {preparing || !isMobile ? (
@@ -360,14 +423,14 @@ const Layout: React.FC = () => {
               />
             ) : (
               <>
-                {mobileTabsOpen && <div className="drawer-overlay" onClick={() => setMobileTabsOpen(false)} aria-hidden="true" />}
+                {mobileTabsOpen && <div className="drawer-overlay" onClick={closeMobileTabs} aria-hidden="true" />}
                 <div ref={mobileTabsRef} className={`drawer drawer-right ${mobileTabsOpen ? 'drawer-open' : ''}`} role="dialog" aria-label="右侧面板" aria-modal="true">
                   <TabPanel
                     maximized
                     onToggleMaximize={() => {}}
                     mobileMode
                     mobileOpen={mobileTabsOpen}
-                    onCloseMobile={() => setMobileTabsOpen(false)}
+                    onCloseMobile={closeMobileTabs}
                   />
                 </div>
               </>
@@ -386,9 +449,10 @@ const Layout: React.FC = () => {
         </ExcerptContext.Provider>
       </main>
       {quickSearchOpen && <React.Suspense fallback={null}>
-        <QuickReferencePanel key={currentCampaignId} preparing={preparing} onClose={() => setQuickSearchOpen(false)} onOpenEntity={() => {
+        <QuickReferencePanel key={currentCampaignId} history={history} preparing={preparing} onClose={() => setQuickSearchOpen(false)} onOpenEntity={() => {
           if (preparing && focusPane === 'document') setFocusPane(null);
-          if (isMobile) { setMobileTabsOpen(!preparing); setQuickSearchOpen(false); }
+          if (isMobile || live) setMobileTabsOpen(!preparing);
+          if (isMobile) setQuickSearchOpen(false);
         }} />
       </React.Suspense>}
       <ConfirmDialog
@@ -418,6 +482,7 @@ const Layout: React.FC = () => {
         }}
       />
     </div>
+    </WorkspaceLeaveContext.Provider>
   );
 };
 

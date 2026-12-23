@@ -6,6 +6,8 @@ export interface ExcerptTarget {
   insert: (text: string, source?: SourceLink) => boolean;
 }
 
+export const OpenDocumentContext = createContext<(source: DocumentSource) => void>(null);
+
 export const ExcerptContext = createContext<{
   target: ExcerptTarget | null;
   setTarget: Dispatch<SetStateAction<ExcerptTarget | null>>;

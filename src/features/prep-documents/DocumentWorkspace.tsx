@@ -142,7 +142,7 @@ function MissingDocument({ source, docs, onUpload }: { source: DocumentSource; d
         <span className="truncate" title={source.filename}>未找到 {source.filename || source.format.toUpperCase() + ' 原文'}</span>
         <button className="prep-icon" aria-label="关闭提示" onClick={() => setSource(null)}><X size={15} /></button>
       </div>
-      <p className="text-xs theme-text-secondary">摘录已保留。请选择相同版本的文件，重新关联本模组中引用它的全部笔记。</p>
+      <p className="text-xs theme-text-secondary">请选择相同版本的文件，重新关联本模组引用它的笔记和场次资料。</p>
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className="prep-action border border-theme" onClick={onUpload}>上传原文</button>
         {!!docs.length && <>

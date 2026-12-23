@@ -135,13 +135,17 @@ export default function PdfReader({ api, id, name, active, memory, onError }: {
 
   useEffect(() => {
     if (!citation || !viewer) return;
-    const first = citation.spans[0].page;
-    if (first > viewer.pagesCount) return;
+    const first = citation.page ?? citation.spans[0].page;
+    if (first > viewer.pagesCount) {
+      window.alert('指定页码超出原文范围，文档共 ' + viewer.pagesCount + ' 页。');
+      return;
+    }
     setPanel(null);
     viewer.eventBus.dispatch('findbarclose', { source: viewer });
     setQuery('');
     setMatches('');
     viewer.currentPageNumber = first;
+    if (citation.page) return;
     let centered = false;
     function highlight() {
       const ranges: Range[] = [];

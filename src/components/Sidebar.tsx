@@ -1,5 +1,6 @@
-import React, { useEffect, useRef } from 'react';
-import { NavLink, useLocation } from 'react-router-dom';
+import React, { useContext, useEffect, useRef } from 'react';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { WorkspaceLeaveContext } from '../hooks/useWorkspaceLeaveGuard';
 import { useCampaignData, useCampaignSession } from '../context/CampaignContext';
 import { APP_VERSION } from '../constants/appVersion';
 import { useCampaignMemberRole } from '../hooks/useCampaignMemberRole';
@@ -21,6 +22,14 @@ const Sidebar: React.FC<SidebarProps> = ({ className = '', onNavigate, collapsed
   const { canManageCampaignContent, memberRole, configQuery } = useCampaignMemberRole();
   const previousRoleRef = useRef<string | null>(null);
   const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const leaveGuard = useContext(WorkspaceLeaveContext);
+  const leave = async (action: () => void, exit = false) => {
+    if (leaveGuard?.current && !await leaveGuard.current()) return;
+    if (exit && leaveGuard?.panel?.current && !await leaveGuard.panel.current()) return;
+    onNavigate?.();
+    action();
+  };
   const workspaceActive = /^\/(play|clues|clue-board|session-tasks|team-notes|sessions)(\/|$)/.test(pathname);
 
   useEffect(() => {
@@ -88,7 +97,12 @@ const Sidebar: React.FC<SidebarProps> = ({ className = '', onNavigate, collapsed
                   title={collapsed ? item.label : undefined}
                   aria-label={collapsed ? item.label : undefined}
                   aria-current={item.to === '/play' && workspaceActive ? 'page' : undefined}
-                  onClick={onNavigate}
+                  onClick={event => {
+                    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                    if (!leaveGuard?.current) return onNavigate?.();
+                    event.preventDefault();
+                    void leave(() => navigate(item.to));
+                  }}
                   data-tour={
                     item.to === '/characters'
                       ? 'sidebar-characters'
@@ -120,10 +134,7 @@ const Sidebar: React.FC<SidebarProps> = ({ className = '', onNavigate, collapsed
         <button
           title={collapsed ? '返回主页' : undefined}
           aria-label={collapsed ? '返回主页' : undefined}
-          onClick={() => {
-            onNavigate?.();
-            exitCampaign();
-          }}
+          onClick={() => void leave(exitCampaign, true)}
           className="app-sidebar__link w-full"
         >
           <Home size={20} />
@@ -132,10 +143,7 @@ const Sidebar: React.FC<SidebarProps> = ({ className = '', onNavigate, collapsed
         <button
           title={collapsed ? '退出登录' : undefined}
           aria-label={collapsed ? '退出登录' : undefined}
-          onClick={() => {
-            onNavigate?.();
-            logout();
-          }}
+          onClick={() => void leave(logout, true)}
           className="app-sidebar__link w-full text-red-500"
         >
           <LogOut size={20} />

@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useCollaborationEditor } from '../hooks/useCollaborationEditor';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, FilePlus2, GripVertical, Lock, Trash2, Unlock } from 'lucide-react';
 import RichTextEditor from '../components/common/RichTextEditor';
@@ -9,10 +10,8 @@ import { useCampaignSession } from '../context/CampaignContext';
 import { queryKeys } from '../query/queryKeys';
 import { CampaignConfig, TeamNoteDocument } from '../types';
 import { teamNotesService } from '../services/teamNotesService';
-import { VersionConflictError } from '../services/conflictError';
 import { useSearchParams } from 'react-router-dom';
 import { getCampaignRoleLabel } from '../utils/campaignRoles';
-import { useWorkspaceLeaveGuard } from '../hooks/useWorkspaceLeaveGuard';
 
 const mergeSavedNote = (notes: TeamNoteDocument[], saved: TeamNoteDocument) => {
   if (saved.sortLocked) {
@@ -34,27 +33,11 @@ const TeamNotes: React.FC = () => {
   const [busy, setBusy] = useState(false);
   const [statusText, setStatusText] = useState('');
   const [deletingNote, setDeletingNote] = useState<TeamNoteDocument | null>(null);
-  const [leaseStartedAt, setLeaseStartedAt] = useState<number | null>(null);
   const [conflictNote, setConflictNote] = useState<TeamNoteDocument | null>(null);
   const [draggingNoteId, setDraggingNoteId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<{ id: string; position: 'before' | 'after' } | null>(null);
   const [lockingNoteId, setLockingNoteId] = useState<string | null>(null);
   const [isReordering, setIsReordering] = useState(false);
-  const saveTimerRef = useRef<number | null>(null);
-  const savePromiseRef = useRef<Promise<TeamNoteDocument> | null>(null);
-  const cleanupStateRef = useRef<{
-    campaignId: string | null;
-    noteId: string | null;
-    user: typeof user;
-    editing: boolean;
-    leaseStartedAt: number | null;
-  }>({
-    campaignId: null,
-    noteId: null,
-    user: null,
-    editing: false,
-    leaseStartedAt: null,
-  });
   const selectedNote = useMemo(() => notes.find((note) => note.id === selectedId) || null, [notes, selectedId]);
   const selectedNoteId = selectedNote?.id ?? null;
   const requestedNoteId = searchParams.get('noteId');
@@ -125,118 +108,64 @@ const TeamNotes: React.FC = () => {
   }, [selectedNote, editing]);
 
   useEffect(() => {
-    if (!requestedNoteId || notes.length === 0) return;
+    if (editing || !requestedNoteId || notes.length === 0) return;
     const exists = notes.some((note) => note.id === requestedNoteId);
     if (!exists) return;
     setSelectedId(requestedNoteId);
     const nextParams = new URLSearchParams(searchParams);
     nextParams.delete('noteId');
     setSearchParams(nextParams, { replace: true });
-  }, [notes, requestedNoteId, searchParams, setSearchParams]);
+  }, [editing, notes, requestedNoteId, searchParams, setSearchParams]);
 
-  useEffect(() => {
-    if (!currentCampaignId || !user || !editing || !selectedNoteId) return;
-    const timer = window.setInterval(() => {
-      teamNotesService.refreshLease(currentCampaignId, selectedNoteId, user, memberRole, leaseStartedAt).then((next) => {
-        setNotes((prev) => prev.map((item) => item.id === next.id ? next : item));
-        setLeaseStartedAt(next.activeLease?.startedAt ?? null);
-      }).catch(() => {
-        setEditing(false);
-        setLeaseStartedAt(null);
-        setStatusText('编辑时间已失效，请重新进入编辑');
-      });
-    }, 60000);
-    return () => window.clearInterval(timer);
-  }, [currentCampaignId, editing, leaseStartedAt, memberRole, selectedNoteId, user]);
-
-  useEffect(() => {
-    if (!editing || !currentCampaignId || !selectedNote || !user) return;
-    const changed = draftTitle !== selectedNote.title || draftContent !== selectedNote.content;
-    if (!changed) return;
-    if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
-    saveTimerRef.current = window.setTimeout(() => {
-      if (savePromiseRef.current) return;
-      const savePromise = teamNotesService.saveTeamNote(currentCampaignId, selectedNote.id, user, {
-        title: draftTitle,
-        content: draftContent,
-        expectedVersion: selectedNote.version,
-        leaseStartedAt,
-      });
-      savePromiseRef.current = savePromise;
-      savePromise.then((saved) => {
-        setNotes((prev) => mergeSavedNote(prev, saved));
-        queryClient.setQueryData<TeamNoteDocument[]>(notesQueryKey, (prev = []) =>
-          mergeSavedNote(prev, saved)
-        );
-        setLeaseStartedAt(saved.activeLease?.startedAt ?? null);
-        setStatusText(`已自动保存：${new Date(saved.updatedAt).toLocaleTimeString()}`);
-      }).catch((error) => {
-        if (error instanceof VersionConflictError && error.remote) {
-          setConflictNote(error.remote);
-        }
-        setStatusText(error instanceof Error ? error.message : '保存失败');
-      }).finally(() => {
-        if (savePromiseRef.current === savePromise) {
-          savePromiseRef.current = null;
-        }
-      });
-    }, 1200);
-    return () => {
-      if (saveTimerRef.current) {
-        window.clearTimeout(saveTimerRef.current);
-        saveTimerRef.current = null;
-      }
-    };
-  }, [currentCampaignId, draftContent, draftTitle, editing, leaseStartedAt, notesQueryKey, queryClient, selectedNote, user]);
-
-  useEffect(() => {
-    cleanupStateRef.current = {
-      campaignId: currentCampaignId,
-      noteId: selectedNote?.id ?? null,
-      user,
-      editing,
-      leaseStartedAt,
-    };
-  }, [currentCampaignId, editing, leaseStartedAt, selectedNote?.id, user]);
-
-  useEffect(() => {
-    const releaseCurrentLease = () => {
-      const {
-        campaignId,
-        noteId,
-        user: currentUser,
-        editing: isEditing,
-        leaseStartedAt: currentLeaseStartedAt,
-      } = cleanupStateRef.current;
-      if (!campaignId || !noteId || !currentUser || !isEditing) return;
-      const releaseLease = (startedAt?: number | null) => teamNotesService.endLease(
-        campaignId,
-        noteId,
-        currentUser,
-        startedAt,
-        true
+  const title = draftTitle.trim() || '新的团队笔记';
+  const editor = useCollaborationEditor<TeamNoteDocument>({
+    id: selectedNoteId, editing, setEditing, setStatus: setStatusText, setConflict: setConflictNote,
+    draft: JSON.stringify([title, draftContent]),
+    start: () => teamNotesService.startLease(currentCampaignId, selectedNoteId, user, memberRole),
+    refresh: startedAt => teamNotesService.refreshLease(currentCampaignId, selectedNoteId, user, memberRole, startedAt),
+    save: (expectedVersion, leaseStartedAt, keepalive) => teamNotesService.saveTeamNote(currentCampaignId, selectedNoteId, user, {
+      title, content: draftContent, expectedVersion, leaseStartedAt,
+    }, keepalive),
+    release: (startedAt, keepalive) => teamNotesService.endLease(currentCampaignId, selectedNoteId, user, startedAt, keepalive),
+    update: saved => {
+      const update = (prev: TeamNoteDocument[] = []) => editing
+        ? mergeSavedNote(prev, saved)
+        : prev.map(note => note.id === saved.id ? saved : note);
+      setNotes(update);
+      queryClient.setQueryData<TeamNoteDocument[]>(notesQueryKey, update);
+    },
+    hydrate: note => {
+      setDraftTitle(note.title);
+      setDraftContent(note.content);
+    },
+    stopped: () => {
+      void configQuery.refetch();
+      queryClient.setQueryData<TeamNoteDocument[]>(notesQueryKey, (prev = []) =>
+        prev.map(note => note.id === selectedNoteId ? { ...note, activeLease: null } : note)
       );
-      const activeSave = savePromiseRef.current;
-      if (activeSave) {
-        void activeSave.then(
-          (saved) => releaseLease(saved.activeLease?.startedAt ?? currentLeaseStartedAt),
-          () => releaseLease(currentLeaseStartedAt)
-        ).catch(() => void 0);
-        return;
-      }
-      void releaseLease(currentLeaseStartedAt).catch(() => void 0);
-    };
-    window.addEventListener('pagehide', releaseCurrentLease);
-    return () => {
-      window.removeEventListener('pagehide', releaseCurrentLease);
-      releaseCurrentLease();
-    };
-  }, []);
+    },
+  });
+
+  const stop = editor.stop;
+  useEffect(() => {
+    if (editing && requestedNoteId && requestedNoteId !== selectedNoteId) void stop();
+  }, [editing, requestedNoteId, selectedNoteId, stop]);
+
+  const toggleEdit = async () => {
+    if (editing) return editor.stop();
+    setBusy(true);
+    try {
+      await editor.start();
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const handleCreate = async () => {
     if (!currentCampaignId || !user) return;
     setBusy(true);
     try {
+      if (editing && !await editor.stop()) return;
       const created = await teamNotesService.createTeamNote(currentCampaignId, user, '新的团队笔记');
       setNotes((prev) => [created, ...prev]);
       queryClient.setQueryData<TeamNoteDocument[]>(notesQueryKey, (prev = []) => [created, ...prev]);
@@ -244,112 +173,17 @@ const TeamNotes: React.FC = () => {
       setDraftTitle(created.title);
       setDraftContent(created.content);
       setStatusText('已创建团队笔记');
+    } catch (error) {
+      setStatusText(error instanceof Error ? error.message : '创建笔记失败');
     } finally {
       setBusy(false);
     }
   };
 
-  const handleStartEdit = async () => {
-    if (!currentCampaignId || !selectedNote || !user) return;
-    try {
-      const locked = await teamNotesService.startLease(currentCampaignId, selectedNote.id, user, memberRole);
-      setNotes((prev) => prev.map((item) => item.id === locked.id ? locked : item));
-      queryClient.setQueryData<TeamNoteDocument[]>(notesQueryKey, (prev = []) =>
-        prev.map((item) => item.id === locked.id ? locked : item)
-      );
-      setDraftTitle(locked.title);
-      setDraftContent(locked.content);
-      setLeaseStartedAt(locked.activeLease?.startedAt ?? null);
-      setEditing(true);
-      setStatusText('已进入编辑状态');
-    } catch (error) {
-      setStatusText(error instanceof Error ? error.message : '当前无法进入编辑');
-    }
-  };
-
-  const persistCurrentDraft = async () => {
-    if (!currentCampaignId || !selectedNote || !user) return selectedNote;
-    let currentNote = selectedNote;
-    if (savePromiseRef.current) {
-      currentNote = await savePromiseRef.current;
-    }
-    const changed = draftTitle !== currentNote.title || draftContent !== currentNote.content;
-    if (!changed) return currentNote;
-    if (saveTimerRef.current) {
-      window.clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = null;
-    }
-    const savePromise = teamNotesService.saveTeamNote(currentCampaignId, currentNote.id, user, {
-      title: draftTitle,
-      content: draftContent,
-      expectedVersion: currentNote.version,
-      leaseStartedAt: currentNote.activeLease?.startedAt ?? leaseStartedAt,
-    });
-    savePromiseRef.current = savePromise;
-    let saved: TeamNoteDocument;
-    try {
-      saved = await savePromise;
-    } finally {
-      if (savePromiseRef.current === savePromise) {
-        savePromiseRef.current = null;
-      }
-    }
-    setNotes((prev) => mergeSavedNote(prev, saved));
-    queryClient.setQueryData<TeamNoteDocument[]>(notesQueryKey, (prev = []) =>
-      mergeSavedNote(prev, saved)
-    );
-    setLeaseStartedAt(saved.activeLease?.startedAt ?? null);
-    setStatusText(`已保存：${new Date(saved.updatedAt).toLocaleTimeString()}`);
-    return saved;
-  };
-
-  const handleStopEdit = async (): Promise<boolean> => {
-    if (!currentCampaignId || !selectedNote || !user) return false;
-    let shouldExitEdit = false;
-    try {
-      const saved = await persistCurrentDraft();
-      const currentLeaseStartedAt = saved?.activeLease?.startedAt ?? leaseStartedAt;
-      await teamNotesService.endLease(
-        currentCampaignId,
-        selectedNote.id,
-        user,
-        currentLeaseStartedAt
-      );
-      shouldExitEdit = true;
-    } catch (error) {
-      if (error instanceof VersionConflictError && error.remote) {
-        setConflictNote(error.remote);
-      }
-      setStatusText(error instanceof Error ? error.message : '保存失败，未结束编辑');
-      return false;
-    } finally {
-      if (shouldExitEdit) {
-        setEditing(false);
-        setLeaseStartedAt(null);
-        await Promise.all([configQuery.refetch(), notesQuery.refetch()]).catch(() => void 0);
-      }
-    }
-    return true;
-  };
-
-  useWorkspaceLeaveGuard(editing ? handleStopEdit : null);
-
-  const handleToggleEdit = async () => {
-    if (editing) {
-      await handleStopEdit();
-      return;
-    }
-    await handleStartEdit();
-  };
-
   const handleSelectNote = async (noteId: string) => {
-    if (noteId === selectedId) return;
-    if (editing) {
-      const stopped = await handleStopEdit();
-      if (!stopped) return;
-    }
+    if (noteId === selectedId || busy) return;
+    if (editing && !await editor.stop()) return;
     setConflictNote(null);
-    setLeaseStartedAt(null);
     setSelectedId(noteId);
   };
 
@@ -357,6 +191,7 @@ const TeamNotes: React.FC = () => {
     if (!currentCampaignId || !user || !deletingNote) return;
     setBusy(true);
     try {
+      if (editing && !await editor.stop()) return;
       await teamNotesService.deleteTeamNote(currentCampaignId, deletingNote.id, user);
       const removedId = deletingNote.id;
       const nextNotes = notes.filter((item) => item.id !== removedId);
@@ -369,52 +204,14 @@ const TeamNotes: React.FC = () => {
         return next?.id ?? null;
       });
       if (selectedId === removedId) {
-        setEditing(false);
-        setLeaseStartedAt(null);
         setDraftTitle('');
         setDraftContent('');
       }
       setStatusText('团队笔记已删除');
+    } catch (error) {
+      setStatusText(error instanceof Error ? error.message : '删除笔记失败');
     } finally {
       setBusy(false);
-    }
-  };
-
-  const handleUseRemoteConflict = () => {
-    if (!conflictNote) return;
-    setNotes((prev) => mergeSavedNote(prev, conflictNote));
-    queryClient.setQueryData<TeamNoteDocument[]>(notesQueryKey, (prev = []) =>
-      mergeSavedNote(prev, conflictNote)
-    );
-    if (selectedId === conflictNote.id) {
-      setDraftTitle(conflictNote.title);
-      setDraftContent(conflictNote.content);
-    }
-    setConflictNote(null);
-    setStatusText('已加载远端最新版本');
-  };
-
-  const handleOverwriteConflict = async () => {
-    if (!currentCampaignId || !user || !conflictNote || selectedId !== conflictNote.id) return;
-    try {
-      const saved = await teamNotesService.saveTeamNote(currentCampaignId, conflictNote.id, user, {
-        title: draftTitle,
-        content: draftContent,
-        expectedVersion: conflictNote.version,
-        leaseStartedAt,
-      });
-      setNotes((prev) => mergeSavedNote(prev, saved));
-      queryClient.setQueryData<TeamNoteDocument[]>(notesQueryKey, (prev = []) =>
-        mergeSavedNote(prev, saved)
-      );
-      setLeaseStartedAt(saved.activeLease?.startedAt ?? null);
-      setConflictNote(null);
-      setStatusText(`已覆盖保存：${new Date(saved.updatedAt).toLocaleTimeString()}`);
-    } catch (error) {
-      if (error instanceof VersionConflictError && error.remote) {
-        setConflictNote(error.remote);
-      }
-      setStatusText(error instanceof Error ? error.message : '覆盖保存失败');
     }
   };
 
@@ -486,7 +283,7 @@ const TeamNotes: React.FC = () => {
   };
 
   return (
-    <div className="notes-page space-y-4">
+    <div className="notes-page space-y-4" {...(editor.closing ? { inert: '' } : {})}>
       <section className="page-section">
         <div className="flex flex-col lg:flex-row lg:items-end gap-4 lg:justify-between">
           <div>
@@ -498,6 +295,7 @@ const TeamNotes: React.FC = () => {
           <div className="text-sm theme-text-secondary">模组公开/私密请在主页设置</div>
         </div>
         {statusText && <div className="mt-3 text-sm theme-text-secondary">{statusText}</div>}
+        {editor.retry && <button type="button" onClick={editor.retry} className="mt-2 text-sm underline">重试保存</button>}
       </section>
 
       <div className="workspace-notes-grid">
@@ -607,7 +405,8 @@ const TeamNotes: React.FC = () => {
                   )}
                   <button
                     type="button"
-                    onClick={handleToggleEdit}
+                    disabled={busy}
+                    onClick={toggleEdit}
                     className={`px-3 py-2 rounded flex items-center gap-2 ${
                       editing
                         ? 'border border-theme hover:bg-primary-light'
@@ -667,8 +466,8 @@ const TeamNotes: React.FC = () => {
           title: conflictNote?.title || '',
           content: conflictNote?.content || '',
         })}
-        onUseRemote={handleUseRemoteConflict}
-        onOverwrite={() => void handleOverwriteConflict()}
+        onUseRemote={() => conflictNote && editor.loadRemote(conflictNote)}
+        onOverwrite={() => conflictNote && void editor.save(conflictNote.version)}
         onCancel={() => setConflictNote(null)}
       />
     </div>

@@ -6,6 +6,7 @@ import { CampaignConfig, GraphEntityType, SharedEntityRecord, SharedPermission, 
 import { buildUserHeaders } from './apiClient';
 import {
   buildCollaborationHeaders,
+  checkLeaseRelease,
   parseCollaborationResponse,
   readCollaborationErrorMessage,
   rethrowGeneratedCollaborationError,
@@ -163,12 +164,7 @@ class SharingService {
       body: JSON.stringify({ leaseStartedAt }),
       keepalive,
     });
-    if (!response.ok) {
-      throw new Error(await readCollaborationErrorMessage<SharedEntityRecord>(response, {
-        remoteFieldNames: ['remoteShare'],
-        messageFromPayload: this.messageFromPayload.bind(this),
-      }));
-    }
+    await checkLeaseRelease(response, this.messageFromPayload.bind(this));
   }
 
   async saveShareContent(
@@ -184,10 +180,12 @@ class SharingService {
       allSections?: Array<Record<string, unknown>>;
       expectedVersion?: number;
       leaseStartedAt?: number | null;
-    }
+    },
+    keepalive = false
   ): Promise<SharedEntityRecord> {
     const response = await fetch(`/api/campaigns/${campaignId}/shares/${shareId}/content`, {
       method: 'PUT',
+      keepalive,
       headers: buildCollaborationHeaders(user, campaignId),
       body: JSON.stringify(payload),
     });

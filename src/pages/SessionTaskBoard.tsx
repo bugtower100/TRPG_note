@@ -1,15 +1,14 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useCollaborationEditor } from '../hooks/useCollaborationEditor';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCampaignData, useCampaignSession } from '../context/CampaignContext';
+import { useCampaignSession } from '../context/CampaignContext';
 import { queryKeys } from '../query/queryKeys';
 import { CampaignConfig, SessionTask, SessionTaskBoardDocument, SessionTaskStatus } from '../types';
 import { dataService } from '../services/dataService';
 import { teamNotesService } from '../services/teamNotesService';
 import { sessionTaskBoardService } from '../services/sessionTaskBoardService';
-import { VersionConflictError } from '../services/conflictError';
 import ConflictResolveDialog from '../components/common/ConflictResolveDialog';
 import { Lock, Unlock, AlertCircle, GripVertical } from 'lucide-react';
-import { useWorkspaceLeaveGuard } from '../hooks/useWorkspaceLeaveGuard';
 import EntityTagEditor from '../components/common/EntityTagEditor';
 import { getCampaignRoleLabel, isCampaignManagerRole } from '../utils/campaignRoles';
 
@@ -42,14 +41,12 @@ type TaskDropTarget = {
 };
 
 const SessionTaskBoard: React.FC = () => {
-  const { campaignData, setCampaignData } = useCampaignData();
   const { currentCampaignId, user } = useCampaignSession();
   const queryClient = useQueryClient();
   const [config, setConfig] = useState<CampaignConfig | null>(null);
   const [boardDoc, setBoardDoc] = useState<SessionTaskBoardDocument | null>(null);
   const [statusText, setStatusText] = useState('');
   const [editing, setEditing] = useState(false);
-  const [leaseStartedAt, setLeaseStartedAt] = useState<number | null>(null);
   const [conflictDoc, setConflictDoc] = useState<SessionTaskBoardDocument | null>(null);
   const [titleDraft, setTitleDraft] = useState('');
   const [tagDraft, setTagDraft] = useState('');
@@ -59,20 +56,6 @@ const SessionTaskBoard: React.FC = () => {
   const [permissionDraft, setPermissionDraft] = useState({ plCanView: true, plCanEdit: true });
   const [draggingTaskId, setDraggingTaskId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<TaskDropTarget | null>(null);
-  const saveTimerRef = useRef<number | null>(null);
-  const savePromiseRef = useRef<Promise<SessionTaskBoardDocument> | null>(null);
-  const cleanupStateRef = useRef<{
-    campaignId: string | null;
-    user: typeof user;
-    editing: boolean;
-    leaseStartedAt: number | null;
-  }>({
-    campaignId: null,
-    user: null,
-    editing: false,
-    leaseStartedAt: null,
-  });
-
   const memberRole = useMemo(() => {
     if (!config || !user) return 'PL';
     return config.members.find((member) => member.userId === user.id)?.role || 'PL';
@@ -113,12 +96,10 @@ const SessionTaskBoard: React.FC = () => {
   }, [configQuery.data]);
 
   useEffect(() => {
-    if (!taskBoardQuery.data) return;
+    if (editing || !taskBoardQuery.data) return;
     setBoardDoc(taskBoardQuery.data);
-    if (!editing) {
-      setPermissionDraft(resolvePermissions(taskBoardQuery.data));
-      setTaskDrafts(taskBoardQuery.data.tasks);
-    }
+    setPermissionDraft(resolvePermissions(taskBoardQuery.data));
+    setTaskDrafts(taskBoardQuery.data.tasks);
   }, [editing, taskBoardQuery.data]);
 
   useEffect(() => {
@@ -127,99 +108,31 @@ const SessionTaskBoard: React.FC = () => {
     setStatusText(error instanceof Error ? error.message : '任务看板加载失败');
   }, [configQuery.error, taskBoardQuery.error]);
 
-  useEffect(() => {
-    if (!currentCampaignId || !user || !editing) return;
-    const timer = window.setInterval(() => {
-      sessionTaskBoardService.refreshLease(currentCampaignId, user, memberRole, leaseStartedAt)
-        .then((nextDoc) => {
-          setBoardDoc(nextDoc);
-          setLeaseStartedAt(nextDoc.activeLease?.startedAt ?? null);
-        })
-        .catch(() => {
-          setEditing(false);
-          setLeaseStartedAt(null);
-          setStatusText('编辑状态已失效，请重新进入编辑');
-        });
-    }, 60000);
-    return () => window.clearInterval(timer);
-  }, [currentCampaignId, editing, leaseStartedAt, memberRole, user]);
-
-  useEffect(() => {
-    if (!editing || !currentCampaignId || !boardDoc || !user) return;
-    const tasksChanged = JSON.stringify(taskDrafts) !== JSON.stringify(boardDoc.tasks);
-    const currentPermissions = resolvePermissions(boardDoc);
-    const permissionsChanged =
-      isCampaignManagerRole(memberRole) &&
-      (permissionDraft.plCanView !== currentPermissions.plCanView ||
-        permissionDraft.plCanEdit !== currentPermissions.plCanEdit);
-    if (!tasksChanged && !permissionsChanged) return;
-    if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
-    saveTimerRef.current = window.setTimeout(() => {
-      if (savePromiseRef.current) return;
-      const savePromise = sessionTaskBoardService.saveTaskBoard(currentCampaignId, user, {
-        tasks: taskDrafts,
-        expectedVersion: boardDoc.version,
-        leaseStartedAt,
-        ...(isCampaignManagerRole(memberRole) ? permissionDraft : {}),
-      });
-      savePromiseRef.current = savePromise;
-      savePromise.then((saved) => {
-        setBoardDoc(saved);
-        setTaskDrafts(saved.tasks);
-        setPermissionDraft(resolvePermissions(saved));
-        setLeaseStartedAt(saved.activeLease?.startedAt ?? null);
-        queryClient.setQueryData(taskBoardQueryKey, saved);
-        setCampaignData({
-          ...campaignData,
-          sessionTasks: saved.tasks,
-          meta: { ...campaignData.meta, lastModified: Date.now() },
-        });
-        setStatusText(`已自动保存：${new Date(saved.updatedAt).toLocaleTimeString()}`);
-      }).catch((error) => {
-        if (error instanceof VersionConflictError && error.remote) {
-          setConflictDoc(error.remote);
-        }
-        setStatusText(error instanceof Error ? error.message : '保存失败');
-      }).finally(() => {
-        if (savePromiseRef.current === savePromise) {
-          savePromiseRef.current = null;
-        }
-      });
-    }, 1200);
-    return () => {
-      if (saveTimerRef.current) {
-        window.clearTimeout(saveTimerRef.current);
-        saveTimerRef.current = null;
-      }
-    };
-  }, [boardDoc, campaignData, currentCampaignId, editing, leaseStartedAt, memberRole, permissionDraft, queryClient, setCampaignData, taskBoardQueryKey, taskDrafts, user]);
-
-  useEffect(() => {
-    cleanupStateRef.current = {
-      campaignId: currentCampaignId,
-      user,
-      editing,
-      leaseStartedAt,
-    };
-  }, [currentCampaignId, editing, leaseStartedAt, user]);
-
-  useEffect(() => {
-    return () => {
-      const { campaignId, user: currentUser, editing: isEditing, leaseStartedAt: currentLeaseStartedAt } = cleanupStateRef.current;
-      if (!campaignId || !currentUser || !isEditing) return;
-      const releaseLease = (startedAt?: number | null) =>
-        sessionTaskBoardService.endLease(campaignId, currentUser, startedAt, true);
-      const activeSave = savePromiseRef.current;
-      if (activeSave) {
-        void activeSave.then(
-          (saved) => releaseLease(saved.activeLease?.startedAt ?? currentLeaseStartedAt),
-          () => releaseLease(currentLeaseStartedAt)
-        ).catch(() => void 0);
-        return;
-      }
-      void releaseLease(currentLeaseStartedAt).catch(() => void 0);
-    };
-  }, []);
+  const draft = { tasks: taskDrafts, ...(isCampaignManagerRole(memberRole) ? permissionDraft : {}) };
+  const editor = useCollaborationEditor<SessionTaskBoardDocument>({
+    id: currentCampaignId, editing, setEditing, setStatus: setStatusText, setConflict: setConflictDoc,
+    draft: JSON.stringify(draft),
+    start: () => sessionTaskBoardService.startLease(currentCampaignId, user, memberRole),
+    refresh: startedAt => sessionTaskBoardService.refreshLease(currentCampaignId, user, memberRole, startedAt),
+    save: (expectedVersion, leaseStartedAt, keepalive) => sessionTaskBoardService.saveTaskBoard(currentCampaignId, user, {
+      ...draft, expectedVersion, leaseStartedAt,
+    }, keepalive),
+    release: (startedAt, keepalive) => sessionTaskBoardService.endLease(currentCampaignId, user, startedAt, keepalive),
+    update: saved => {
+      setBoardDoc(saved);
+      queryClient.setQueryData(taskBoardQueryKey, saved);
+    },
+    hydrate: doc => {
+      setTaskDrafts(doc.tasks);
+      setPermissionDraft(resolvePermissions(doc));
+      if (!editing) setExpandedTaskIds(doc.tasks.map(task => task.id));
+    },
+    stopped: () => {
+      setExpandedTaskIds([]);
+      void configQuery.refetch();
+      void taskBoardQuery.refetch();
+    },
+  });
 
   const tagOptions = useMemo(() => {
     const pool = taskDrafts
@@ -248,14 +161,6 @@ const SessionTaskBoard: React.FC = () => {
       ),
     [filteredTasks]
   );
-
-  useEffect(() => {
-    if (editing) {
-      setExpandedTaskIds(taskDrafts.map((task) => task.id));
-      return;
-    }
-    setExpandedTaskIds([]);
-  }, [editing]);
 
   useEffect(() => {
     setExpandedTaskIds((prev) => prev.filter((taskId) => taskDrafts.some((task) => task.id === taskId)));
@@ -314,141 +219,6 @@ const SessionTaskBoard: React.FC = () => {
     setExpandedTaskIds((prev) =>
       prev.includes(taskId) ? prev.filter((id) => id !== taskId) : [...prev, taskId]
     );
-  };
-
-  const handleStartEdit = async () => {
-    if (!currentCampaignId || !user) return;
-    try {
-      const locked = await sessionTaskBoardService.startLease(currentCampaignId, user, memberRole);
-      setBoardDoc(locked);
-      setTaskDrafts(locked.tasks);
-      setPermissionDraft(resolvePermissions(locked));
-      queryClient.setQueryData(taskBoardQueryKey, locked);
-      setLeaseStartedAt(locked.activeLease?.startedAt ?? null);
-      setEditing(true);
-      setStatusText('已进入编辑状态');
-    } catch (error) {
-      setStatusText(error instanceof Error ? error.message : '当前无法进入编辑');
-    }
-  };
-
-  const persistCurrentDraft = async () => {
-    if (!currentCampaignId || !boardDoc || !user) return boardDoc;
-    let currentDoc = boardDoc;
-    if (savePromiseRef.current) {
-      currentDoc = await savePromiseRef.current;
-    }
-    const tasksChanged = JSON.stringify(taskDrafts) !== JSON.stringify(currentDoc.tasks);
-    const currentPermissions = resolvePermissions(currentDoc);
-    const permissionsChanged =
-      isCampaignManagerRole(memberRole) &&
-      (permissionDraft.plCanView !== currentPermissions.plCanView ||
-        permissionDraft.plCanEdit !== currentPermissions.plCanEdit);
-    if (!tasksChanged && !permissionsChanged) return currentDoc;
-    if (saveTimerRef.current) {
-      window.clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = null;
-    }
-    const savePromise = sessionTaskBoardService.saveTaskBoard(currentCampaignId, user, {
-      tasks: taskDrafts,
-      expectedVersion: currentDoc.version,
-      leaseStartedAt: currentDoc.activeLease?.startedAt ?? leaseStartedAt,
-      ...(isCampaignManagerRole(memberRole) ? permissionDraft : {}),
-    });
-    savePromiseRef.current = savePromise;
-    let saved: SessionTaskBoardDocument;
-    try {
-      saved = await savePromise;
-    } finally {
-      if (savePromiseRef.current === savePromise) {
-        savePromiseRef.current = null;
-      }
-    }
-    setBoardDoc(saved);
-    setTaskDrafts(saved.tasks);
-    setPermissionDraft(resolvePermissions(saved));
-    setLeaseStartedAt(saved.activeLease?.startedAt ?? null);
-    queryClient.setQueryData(taskBoardQueryKey, saved);
-    setCampaignData({
-      ...campaignData,
-      sessionTasks: saved.tasks,
-      meta: { ...campaignData.meta, lastModified: Date.now() },
-    });
-    setStatusText(`已保存：${new Date(saved.updatedAt).toLocaleTimeString()}`);
-    return saved;
-  };
-
-  const handleStopEdit = async (): Promise<boolean> => {
-    if (!currentCampaignId || !user) return false;
-    try {
-      const saved = await persistCurrentDraft();
-      const currentLeaseStartedAt = saved?.activeLease?.startedAt ?? leaseStartedAt;
-      await sessionTaskBoardService.endLease(currentCampaignId, user, currentLeaseStartedAt);
-      setEditing(false);
-      setLeaseStartedAt(null);
-      await Promise.all([configQuery.refetch(), taskBoardQuery.refetch()]).catch(() => void 0);
-      return true;
-    } catch (error) {
-      if (error instanceof VersionConflictError && error.remote) {
-        setConflictDoc(error.remote);
-      }
-      setStatusText(error instanceof Error ? error.message : '保存失败，未结束编辑');
-      return false;
-    }
-  };
-
-  useWorkspaceLeaveGuard(editing ? handleStopEdit : null);
-
-  const handleToggleEdit = async () => {
-    if (editing) {
-      await handleStopEdit();
-      return;
-    }
-    await handleStartEdit();
-  };
-
-  const handleUseRemoteConflict = () => {
-    if (!conflictDoc) return;
-    setBoardDoc(conflictDoc);
-    setTaskDrafts(conflictDoc.tasks);
-    setPermissionDraft(resolvePermissions(conflictDoc));
-    queryClient.setQueryData(taskBoardQueryKey, conflictDoc);
-    setCampaignData({
-      ...campaignData,
-      sessionTasks: conflictDoc.tasks,
-      meta: { ...campaignData.meta, lastModified: Date.now() },
-    });
-    setConflictDoc(null);
-    setStatusText('已加载远端最新版本');
-  };
-
-  const handleOverwriteConflict = async () => {
-    if (!currentCampaignId || !user || !conflictDoc) return;
-    try {
-      const saved = await sessionTaskBoardService.saveTaskBoard(currentCampaignId, user, {
-        tasks: taskDrafts,
-        expectedVersion: conflictDoc.version,
-        leaseStartedAt,
-        ...(isCampaignManagerRole(memberRole) ? permissionDraft : {}),
-      });
-      setBoardDoc(saved);
-      setTaskDrafts(saved.tasks);
-      setPermissionDraft(resolvePermissions(saved));
-      setLeaseStartedAt(saved.activeLease?.startedAt ?? null);
-      queryClient.setQueryData(taskBoardQueryKey, saved);
-      setCampaignData({
-        ...campaignData,
-        sessionTasks: saved.tasks,
-        meta: { ...campaignData.meta, lastModified: Date.now() },
-      });
-      setConflictDoc(null);
-      setStatusText(`已覆盖保存：${new Date(saved.updatedAt).toLocaleTimeString()}`);
-    } catch (error) {
-      if (error instanceof VersionConflictError && error.remote) {
-        setConflictDoc(error.remote);
-      }
-      setStatusText(error instanceof Error ? error.message : '覆盖保存失败');
-    }
   };
 
   const summarizeTasks = (tasks: SessionTask[]) => {
@@ -516,7 +286,7 @@ const SessionTaskBoard: React.FC = () => {
   };
 
   return (
-    <div className="task-board-page space-y-4">
+    <div className="task-board-page space-y-4" {...(editor.closing ? { inert: '' } : {})}>
       <div className="page-section">
         <h2 className="text-2xl font-bold">任务看板</h2>
         <p className="text-sm theme-text-secondary mt-1">安排备团事项或跟进团队任务，按进度和标签整理。</p>
@@ -550,6 +320,7 @@ const SessionTaskBoard: React.FC = () => {
           </div>
         )}
         {statusText && <div className="mt-2 text-sm theme-text-secondary">{statusText}</div>}
+        {editor.retry && <button type="button" onClick={editor.retry} className="mt-2 text-sm underline">重试保存</button>}
         <div data-tour="task-board-actions" className="flex flex-wrap items-center gap-2 mt-3">
           {leaseLabel && (
             <span className="px-2 py-1 rounded text-xs border border-theme bg-primary-light flex items-center gap-1">
@@ -559,7 +330,7 @@ const SessionTaskBoard: React.FC = () => {
           )}
           <button
             type="button"
-            onClick={() => void handleToggleEdit()}
+            onClick={() => editing ? void editor.stop() : void editor.start()}
             disabled={!editing && !canEditBoard}
             title={!editing && !canEditBoard ? 'GM 已设置你不可编辑任务看板' : undefined}
             className={`px-3 py-2 rounded flex items-center gap-2 ${
@@ -841,8 +612,8 @@ const SessionTaskBoard: React.FC = () => {
         description="远端内容已经更新。你可以加载远端版本，或使用当前草稿进行覆盖保存。"
         localSummary={summarizeTasks(taskDrafts)}
         remoteSummary={summarizeTasks(conflictDoc?.tasks || [])}
-        onUseRemote={handleUseRemoteConflict}
-        onOverwrite={() => void handleOverwriteConflict()}
+        onUseRemote={() => conflictDoc && editor.loadRemote(conflictDoc)}
+        onOverwrite={() => conflictDoc && void editor.save(conflictDoc.version)}
         onCancel={() => setConflictDoc(null)}
       />
     </div>

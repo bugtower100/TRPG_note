@@ -11,12 +11,13 @@ export interface BackendConnectionStatus {
 }
 
 interface ConnectionStatusPanelProps {
+  live?: boolean;
   connection: BackendConnectionStatus | null;
   checking: boolean;
   onRefresh: () => void;
 }
 
-export default function ConnectionStatusPanel({ connection, checking, onRefresh }: ConnectionStatusPanelProps) {
+export default function ConnectionStatusPanel({ live, connection, checking, onRefresh }: ConnectionStatusPanelProps) {
   const { currentCampaignId, user, isCampaignLoading, isCampaignSaving, hasUnsavedChanges, lastSavedAt, lastSaveError, exportData } = useCampaignSession();
   const { config, configQuery, canManageCampaignContent } = useCampaignMemberRole();
   const [open, setOpen] = useState(false);
@@ -29,7 +30,7 @@ export default function ConnectionStatusPanel({ connection, checking, onRefresh 
   const saveFailed = hasUnsavedChanges && Boolean(lastSaveError);
   const saveLabel = isCampaignLoading ? '加载中' : isCampaignSaving ? '保存中' : saveFailed ? '保存失败'
     : hasUnsavedChanges ? '待保存' : !config ? '状态未就绪' : !canManageCampaignContent ? '只读'
-      : lastSavedAt ? '已保存' : '暂无待保存修改';
+      : lastSavedAt || live ? '已保存' : '暂无待保存修改';
   const connectionLabel = checking ? '检查连接中' : connection === null ? '连接未检查' : connection.online ? '已连接' : '连接中断';
   const dotClass = checking || connection === null ? 'bg-amber-400' : connection.online ? 'bg-green-500' : 'bg-red-500';
   const SaveIcon = isCampaignLoading || isCampaignSaving ? Loader2 : saveFailed ? AlertCircle : hasUnsavedChanges || !config ? Clock3 : CheckCircle2;
@@ -68,7 +69,7 @@ export default function ConnectionStatusPanel({ connection, checking, onRefresh 
       >
         <span className="relative inline-flex items-center gap-1.5">
           <Users size={18} aria-hidden="true" />
-          {currentCampaignId && <span className="text-xs font-semibold tabular-nums">{membersAvailable ? members.length : '—'}</span>}
+          {currentCampaignId && <span className="text-xs font-semibold tabular-nums">{membersAvailable ? members.length : '—'}{live && <span className="hidden sm:inline"> 人在线</span>}</span>}
           <span className={`absolute -bottom-1 -left-0.5 h-2.5 w-2.5 rounded-full border-2 border-theme ${dotClass}`} />
         </span>
         <span className="hidden sm:inline text-xs" role="status">{currentCampaignId ? saveLabel : connectionLabel}</span>

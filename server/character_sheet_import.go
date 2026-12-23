@@ -42,14 +42,11 @@ var cocExportSegments = []struct {
 	{Key: "int", Labels: []string{"智力", "灵感", "int"}},
 }
 
-var cocExportStatusSegments = []struct {
-	Key    string
-	Labels []string
-}{
-	{Key: "san", Labels: []string{"san", "san值", "理智", "理智值"}},
-	{Key: "luck", Labels: []string{"幸运", "运气"}},
-	{Key: "mp", Labels: []string{"mp", "魔法"}},
-	{Key: "hp", Labels: []string{"hp", "体力"}},
+var cocStatusAliases = map[string][]string{
+	"san":  {"san", "san值", "理智", "理智值"},
+	"luck": {"luck", "幸运", "运气"},
+	"mp":   {"mp", "魔法值", "魔法"},
+	"hp":   {"hp", "生命值", "生命", "体力", "耐久值", "耐久"},
 }
 
 var cocSkillAliasMap = map[string][]string{
@@ -262,9 +259,9 @@ func detectCharacterSheetImportSystem(text, systemHint string) (string, float64)
 		{"app", "外貌"},
 		{"edu", "教育", "教养"},
 		{"siz", "体型"},
-		{"san", "san值", "理智", "理智值"},
-		{"幸运", "运气"},
-		{"mp", "魔法", "魔法值"},
+		cocStatusAliases["san"],
+		cocStatusAliases["luck"],
+		cocStatusAliases["mp"],
 	}) * 2
 	cocScore += countNumericImportFields(text, [][]string{
 		{"会计"}, {"人类学"}, {"估价"}, {"考古学"}, {"取悦", "魅惑"},
@@ -375,6 +372,9 @@ func cocCanonicalSkillName(name string) string {
 }
 
 func upsertCoCSkill(skills *[]map[string]any, name string, value int) {
+	if cocReservedLabels[strings.ToLower(strings.TrimSpace(name))] {
+		return
+	}
 	canonical := cocCanonicalSkillName(name)
 	if canonical == "" {
 		return
@@ -418,16 +418,12 @@ func fillCoCImportPreview(text string, preview *CharacterSheetImportPreview) {
 	}
 
 	derived := map[string]any{}
-	if current, max, ok := findPairValue(text, "hp", "生命", "体力"); ok {
-		derived["hp"] = map[string]any{"current": current, "max": max}
+	for _, key := range []string{"hp", "san", "mp"} {
+		if current, max, ok := findPairValue(text, cocStatusAliases[key]...); ok {
+			derived[key] = map[string]any{"current": current, "max": max}
+		}
 	}
-	if current, max, ok := findPairValue(text, "san", "理智"); ok {
-		derived["san"] = map[string]any{"current": current, "max": max}
-	}
-	if current, max, ok := findPairValue(text, "mp", "魔法", "魔法值"); ok {
-		derived["mp"] = map[string]any{"current": current, "max": max}
-	}
-	if value, ok := findIntValue(text, "幸运", "luck"); ok {
+	if value, ok := findIntValue(text, cocStatusAliases["luck"]...); ok {
 		derived["luck"] = value
 	}
 	if value, ok := findIntValue(text, "mov", "移动率", "移动力"); ok {
@@ -454,27 +450,15 @@ func fillCoCImportPreview(text string, preview *CharacterSheetImportPreview) {
 			}
 		}
 		for _, pair := range compactPairs {
-			if isReservedCoCCompactLabel(pair.Name) {
-				continue
-			}
 			upsertCoCSkill(&skills, pair.Name, pair.Value)
 		}
 	}
 	normalSkillMatches := regexp.MustCompile(`(?m)([\p{Han}A-Za-z]+(?::[\p{Han}A-Za-z]+)?)\s*[:：]\s*(\d+)`).FindAllStringSubmatch(text, -1)
-	reserved := map[string]bool{
-		"力量": true, "敏捷": true, "体质": true, "体型": true, "外貌": true, "智力": true, "意志": true, "教育": true,
-		"幸运": true, "运气": true, "DB": true, "db": true, "体格": true, "移动力": true, "移动率": true,
-		"理智": true, "理智值": true, "生命": true, "体力": true, "魔法": true, "护甲": true,
-		"姓名": true, "名称": true, "角色名": true, "调查员": true, "职业": true,
-	}
 	for _, match := range normalSkillMatches {
 		if len(match) < 3 {
 			continue
 		}
 		skillName := strings.TrimSpace(match[1])
-		if reserved[skillName] {
-			continue
-		}
 		skillValue, err := strconv.Atoi(match[2])
 		if err != nil {
 			continue
@@ -674,7 +658,8 @@ func findSignedIntValue(text string, aliases ...string) (int, bool) {
 func findPairValue(text string, aliases ...string) (int, int, bool) {
 	for _, pattern := range []string{
 		fmt.Sprintf(`(?im)(?:^|[\s,，;；|/])(?:%s)\s*[:：=]?\s*(\d{1,3})(?:\s*[/／]\s*(\d{1,3}))?`, joinAliases(aliases)),
-		fmt.Sprintf(`(?im)(?:%s)\s*[:：=]?\s*(\d{1,3})(?:\s*[/／]\s*(\d{1,3}))?`, joinAliases(aliases)),
+		// Compact fields can follow a score, but not the letters of a longer skill name.
+		fmt.Sprintf(`(?im)(?:^|[^\p{L}])(?:%s)\s*[:：=]?\s*(\d{1,3})(?:\s*[/／]\s*(\d{1,3}))?`, joinAliases(aliases)),
 	} {
 		matches := regexp.MustCompile(pattern).FindStringSubmatch(text)
 		if len(matches) <= 1 {
@@ -790,29 +775,24 @@ func findCompactLabelValuePairs(text string) []compactLabelValuePair {
 	return result
 }
 
-func isReservedCoCCompactLabel(label string) bool {
-	reservedGroups := make([][]string, 0, len(cocExportSegments)+len(cocExportStatusSegments)+4)
+var cocReservedLabels = func() map[string]bool {
+	labels := map[string]bool{
+		"mov": true, "移动率": true, "移动力": true, "db": true, "伤害加值": true,
+		"build": true, "护甲": true, "年龄": true,
+		"姓名": true, "名称": true, "角色名": true, "调查员": true, "职业": true,
+	}
 	for _, segment := range cocExportSegments {
-		reservedGroups = append(reservedGroups, segment.Labels)
-	}
-	for _, segment := range cocExportStatusSegments {
-		reservedGroups = append(reservedGroups, segment.Labels)
-	}
-	reservedGroups = append(reservedGroups,
-		[]string{"mov", "移动率", "移动力"},
-		[]string{"db", "伤害加值"},
-		[]string{"build", "体格"},
-		[]string{"护甲", "年龄"},
-	)
-	for _, aliases := range reservedGroups {
-		for _, alias := range aliases {
-			if strings.EqualFold(strings.TrimSpace(label), strings.TrimSpace(alias)) {
-				return true
-			}
+		for _, alias := range segment.Labels {
+			labels[strings.ToLower(alias)] = true
 		}
 	}
-	return false
-}
+	for _, aliases := range cocStatusAliases {
+		for _, alias := range aliases {
+			labels[strings.ToLower(alias)] = true
+		}
+	}
+	return labels
+}()
 
 func findBracketedName(text string) string {
 	for _, pattern := range []string{

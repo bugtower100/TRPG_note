@@ -20,7 +20,7 @@ const coc: RulePack = {
   attributes: {
     fields: [
       '力量|STR', '体质|CON', '体型|SIZ|体形', '敏捷|DEX', '外貌|APP', '智力|INT|灵感', '意志|POW',
-      '教育|EDU|知识', '幸运|LUCK|运气', '生命值|HP|耐久值|耐久|体力', '魔法值|MP|魔法', '理智|SAN|理智值|SAN值',
+      '教育|EDU|知识', '幸运|LUCK|运气', '生命值|生命|HP|耐久值|耐久|体力', '魔法值|MP|魔法', '理智|SAN|理智值|SAN值',
       '移动力|移动|MOV', '伤害加值|DB|伤害加成|伤害加权|平均伤害加权|平均伤害加值', '体格|BUILD', '护甲|装甲',
     ],
     skillTerms: 'trait',
@@ -84,7 +84,7 @@ const dnd: RulePack = {
   template: builtinTemplate('dnd5e'),
   attributes: {
     fields: [
-      '护甲等级|AC|护甲|Armor Class', '生命值|HP|生命骰总值|Hit Points', '速度|Speed|移动速度',
+      '护甲等级|AC|护甲|Armor Class', '生命值|生命|HP|生命骰总值|Hit Points', '速度|Speed|移动速度',
       '力量|STR', '敏捷|DEX', '体质|CON', '智力|INT', '感知|WIS', '魅力|CHA',
       '挑战等级|挑战|CR|Challenge', '熟练加值|PB', '被动察觉|被动感知(察觉)|Passive Perception',
     ],

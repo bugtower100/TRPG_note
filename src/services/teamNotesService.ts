@@ -7,6 +7,7 @@ import { CampaignConfig, CampaignMemberRole, CampaignVisibility, PublicCampaignS
 import { buildUserHeaders } from './apiClient';
 import {
   buildCollaborationHeaders,
+  checkLeaseRelease,
   parseCollaborationResponse,
   readCollaborationErrorMessage,
   rethrowGeneratedCollaborationError,
@@ -144,10 +145,12 @@ class TeamNotesService {
     campaignId: string,
     noteId: string,
     user: UserProfile | null,
-    payload: { title: string; content: string; expectedVersion?: number; leaseStartedAt?: number | null }
+    payload: { title: string; content: string; expectedVersion?: number; leaseStartedAt?: number | null },
+    keepalive = false
   ): Promise<TeamNoteDocument> {
     const response = await fetch(`/api/campaigns/${campaignId}/team-notes/${noteId}`, {
       method: 'PUT',
+      keepalive,
       headers: buildCollaborationHeaders(user, campaignId),
       body: JSON.stringify(payload),
     });
@@ -218,12 +221,7 @@ class TeamNotesService {
       body: JSON.stringify({ leaseStartedAt }),
       keepalive,
     });
-    if (!response.ok) {
-      throw new Error(await readCollaborationErrorMessage<TeamNoteDocument>(response, {
-        remoteFieldNames: ['remoteNote'],
-        messageFromPayload: this.messageFromPayload.bind(this),
-      }));
-    }
+    await checkLeaseRelease(response, this.messageFromPayload.bind(this));
   }
 
   async deleteTeamNote(campaignId: string, noteId: string, user: UserProfile | null): Promise<void> {

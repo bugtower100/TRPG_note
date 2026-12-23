@@ -4,18 +4,36 @@ import type {
   GameSessionAgendaStatus,
   GameSessionGoalStatus,
   GameSessionStatus,
-  GraphEntityType,
+  GameSessionResourceRef, GameSessionResourceType, SessionTask,
 } from '../types';
 
-const RESOURCE_TYPES = new Set<GraphEntityType>([
-  'characters',
-  'monsters',
-  'locations',
-  'organizations',
-  'events',
-  'clues',
-  'timelines',
-]);
+export const resourceLabels: Record<GameSessionResourceType, string> = {
+  characters: '角色', monsters: '怪物', locations: '地点', organizations: '组织',
+  events: '事件', clues: '线索', timelines: '时间线', locationMaps: '地图',
+  mindMaps: '思维导图/白板', relationGraphs: '关系图', characterSheets: '角色卡', documents: '原文',
+};
+
+export function resourceRoute(ref: GameSessionResourceRef) {
+  const id = encodeURIComponent(ref.entityId);
+  switch (ref.entityType) {
+    case 'locationMaps': return '/locations/maps?mapId=' + id;
+    case 'mindMaps': return '/mind-maps?mapId=' + id;
+    case 'relationGraphs': return '/relation-graphs?graphId=' + id;
+    case 'characterSheets': return '/characters/sheets/' + id;
+    case 'documents': return null;
+    default: return '/' + ref.entityType + '/' + id;
+  }
+}
+
+export const resourceKey = (ref: GameSessionResourceRef) => JSON.stringify([ref.entityType, ref.entityId, ref.page]);
+
+export const orderedResources = (refs: GameSessionResourceRef[]) =>
+  [...refs].sort((a, b) => Number(b.pinned) - Number(a.pinned));
+
+export function unfinishedTasks(ids: string[], tasks: SessionTask[]) {
+  const pending = new Set(tasks.filter(task => task.status !== 'done').map(task => task.id));
+  return ids.filter(id => pending.has(id));
+}
 
 const normalizeStatus = (value: unknown): GameSessionStatus => {
   if (value === 'active' || value === 'completed') return value;
@@ -90,17 +108,20 @@ export const normalizeGameSessions = (value: unknown): GameSession[] => {
     const resourceRefs = Array.isArray(item.resourceRefs) ? item.resourceRefs.flatMap((rawRef) => {
       if (!rawRef || typeof rawRef !== 'object') return [];
       const ref = rawRef as Record<string, unknown>;
-      const entityType = ref.entityType as GraphEntityType;
+      const entityType = ref.entityType as GameSessionResourceType;
       const entityId = stringValue(ref.entityId).trim();
-      const key = `${entityType}:${entityId}`;
-      if (!RESOURCE_TYPES.has(entityType) || !entityId || resourceKeys.has(key)) return [];
+      if (!Object.prototype.hasOwnProperty.call(resourceLabels, entityType) || !entityId) return [];
+      const link: GameSessionResourceRef = { entityType, entityId, usage: stringValue(ref.usage), pinned: Boolean(ref.pinned) };
+      if (entityType === 'documents') {
+        if (typeof ref.page !== 'number' || !Number.isSafeInteger(ref.page) || ref.page < 1) return [];
+        if (ref.format !== 'pdf' && ref.format !== 'docx') return [];
+        link.page = ref.page;
+        link.format = ref.format;
+      }
+      const key = resourceKey(link);
+      if (resourceKeys.has(key)) return [];
       resourceKeys.add(key);
-      return [{
-        entityType,
-        entityId,
-        usage: stringValue(ref.usage),
-        pinned: Boolean(ref.pinned),
-      }];
+      return [link];
     }) : [];
     const uniqueStrings = (input: unknown) => Array.isArray(input)
       ? Array.from(new Set(input.filter((entry): entry is string => typeof entry === 'string' && entry.trim().length > 0)))
@@ -148,6 +169,7 @@ export const normalizeGameSessions = (value: unknown): GameSession[] => {
       updatedAt: timestampValue(item.updatedAt, now),
       startedAt: typeof item.startedAt === 'number' ? item.startedAt : undefined,
       completedAt: typeof item.completedAt === 'number' ? item.completedAt : undefined,
+      pausedMs: Math.max(0, timestampValue(item.pausedMs, 0)),
     };
   });
 };

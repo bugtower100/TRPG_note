@@ -8,7 +8,7 @@ import { listener, listenerCtx } from '@milkdown/plugin-listener';
 import { Milkdown, MilkdownProvider, useEditor, useInstance } from '@milkdown/react';
 import { $prose, callCommand, getMarkdown, replaceAll } from '@milkdown/utils';
 import { EditorState, Plugin, PluginKey } from '@milkdown/prose/state';
-import { Decoration, DecorationSet } from '@milkdown/prose/view';
+import { Decoration, DecorationSet, type EditorView } from '@milkdown/prose/view';
 import { createPortal } from 'react-dom';
 import { useCampaignData, useCampaignTabs } from '../../context/CampaignContext';
 import { CampaignData } from '../../types';
@@ -48,6 +48,7 @@ const getEntityCollection = (campaignData: CampaignData, entityType: string) =>
   (campaignData as unknown as Record<string, any[]>)[entityType];
 
 export interface RichTextEditorProps {
+  viewRef?: React.Ref<EditorView>;
   excerptLabel?: string;
   imageNamePrefix?: string;
   value: string;
@@ -350,6 +351,7 @@ interface MilkdownEditorInnerProps extends RichTextEditorProps {
 
 const MilkdownEditorInner: React.FC<MilkdownEditorInnerProps> = ({
   offerAttributes,
+  viewRef,
   excerptLabel,
   imageNamePrefix,
   value,
@@ -451,8 +453,18 @@ const MilkdownEditorInner: React.FC<MilkdownEditorInnerProps> = ({
           ctx.get(listenerCtx).mounted(ctx => {
             const view = ctx.get(editorViewCtx);
             const serialize = ctx.get(serializerCtx);
-            // A debounced paste notification can arrive after a rename.
-            ctx.get(listenerCtx).updated(() => syncMarkdown(serialize(view.state.doc)));
+            let synced = view.state.doc;
+            const syncDocument = () => {
+              // Read the live document even if a debounced paste notification arrived after a rename.
+              if (view.isDestroyed || synced.eq(view.state.doc)) return;
+              synced = view.state.doc;
+              syncMarkdown(serialize(synced));
+            };
+            ctx.get(listenerCtx).updated(syncDocument).blur(() => {
+              // A save or navigation click can precede Milkdown's debounced update.
+              if (!view.composing) syncDocument();
+            });
+            if (viewRef) ctx.get(listenerCtx).destroy(syncDocument);
           });
         })
         .use(commonmark)
@@ -467,6 +479,7 @@ const MilkdownEditorInner: React.FC<MilkdownEditorInnerProps> = ({
   );
 
   const [loading, getEditor] = useInstance();
+  React.useImperativeHandle(viewRef, () => loading ? null : getEditor()?.action(ctx => ctx.get(editorViewCtx)), [loading, getEditor]);
   const excerpt = React.useContext(ExcerptContext);
   const setTarget = excerpt?.setTarget;
   const editorId = React.useId();
@@ -1235,6 +1248,7 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
   className = '',
   minHeight = '150px',
   mode = 'toggle',
+  viewRef,
 }) => {
   const [isPreview, setIsPreview] = useState(mode === 'preview');
   const insertionId = useRef(0);
@@ -1373,6 +1387,7 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
         <MilkdownProvider>
           <MilkdownEditorInner
             offerAttributes={offerAttributes}
+            viewRef={viewRef}
             excerptLabel={excerptLabel}
             imageNamePrefix={imageNamePrefix}
             value={value}

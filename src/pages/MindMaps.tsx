@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router-dom';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -53,6 +54,8 @@ const MindMapWorkspace = () => {
   const { campaignData, setCampaignData } = useCampaignData();
   const { currentCampaignId, user } = useCampaignSession();
   const { openInTab } = useCampaignTabs();
+  const [params] = useSearchParams();
+  const requestedId = params.get('mapId');
   const [activeMindMapId, setActiveMindMapId] = useState<string | null>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
@@ -161,9 +164,9 @@ const MindMapWorkspace = () => {
       return;
     }
     if (!activeMindMapId || !mindMaps.some((mindMap) => mindMap.id === activeMindMapId)) {
-      setActiveMindMapId(mindMaps[0].id);
+      setActiveMindMapId(mindMaps.find(item => item.id === requestedId)?.id ?? mindMaps[0].id);
     }
-  }, [activeMindMapId, mindMaps]);
+  }, [activeMindMapId, mindMaps, requestedId]);
 
   useEffect(() => {
     if (selectedNodeId && !selectedNode) {

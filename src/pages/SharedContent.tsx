@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCollaborationEditor } from '../hooks/useCollaborationEditor';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, ChevronDown, ChevronRight, ChevronUp, Plus, Trash2 } from 'lucide-react';
 import { useCampaignSession } from '../context/CampaignContext';
@@ -10,7 +11,6 @@ import { queryKeys } from '../query/queryKeys';
 import { CustomSubItem, GraphEntityType, SharedEntityRecord, TimelineEvent } from '../types';
 import { normalizeTimelinePriority, TIMELINE_PRIORITY_MAX } from '../utils/timelinePriority';
 import { sharingService } from '../services/sharingService';
-import { VersionConflictError } from '../services/conflictError';
 import { useNavigate } from 'react-router-dom';
 
 type SharedSectionDraft = {
@@ -39,26 +39,10 @@ const SharedContent: React.FC<SharedContentProps> = ({ embedded = false, shareId
   const [draftDetails, setDraftDetails] = useState('');
   const [draftTimelineEvents, setDraftTimelineEvents] = useState<TimelineEvent[]>([]);
   const [draftEntitySections, setDraftEntitySections] = useState<SharedSectionDraft[]>([]);
-  const [leaseStartedAt, setLeaseStartedAt] = useState<number | null>(null);
   const [leaseConflict, setLeaseConflict] = useState(false);
   const [conflictShare, setConflictShare] = useState<SharedEntityRecord | null>(null);
   const [collapsedKeys, setCollapsedKeys] = useState<Record<string, boolean>>({});
-  const saveTimerRef = useRef<number | null>(null);
-  const savePromiseRef = useRef<Promise<SharedEntityRecord> | null>(null);
   const leaseStartBlockedShareIdRef = useRef<string | null>(null);
-  const cleanupRef = useRef<{
-    campaignId: string | null;
-    shareId: string | null;
-    user: typeof user;
-    editing: boolean;
-    leaseStartedAt: number | null;
-  }>({
-    campaignId: null,
-    shareId: null,
-    user: null,
-    editing: false,
-    leaseStartedAt: null,
-  });
 
   const sharesQueryKey = currentCampaignId
     ? queryKeys.campaigns.shares(currentCampaignId, 'received', user?.id)
@@ -108,7 +92,7 @@ const SharedContent: React.FC<SharedContentProps> = ({ embedded = false, shareId
       if (preferredId && next.some((item) => item.id === preferredId)) {
         return preferredId;
       }
-      return next[0]?.id ?? null;
+      return shareId ? null : next[0]?.id ?? null;
     });
   }, [currentCampaignId, editing, shareId, sharesQuery.data, user]);
 
@@ -116,12 +100,6 @@ const SharedContent: React.FC<SharedContentProps> = ({ embedded = false, shareId
     if (!sharesQuery.error) return;
     setStatusText(sharesQuery.error instanceof Error ? sharesQuery.error.message : '共享内容加载失败');
   }, [sharesQuery.error]);
-
-  useEffect(() => {
-    if (shareId) {
-      setSelectedId(shareId);
-    }
-  }, [shareId]);
 
   useEffect(() => {
     setCollapsedKeys({});
@@ -157,18 +135,6 @@ const SharedContent: React.FC<SharedContentProps> = ({ embedded = false, shareId
     })));
   };
 
-  const buildComparableContent = (share: SharedEntityRecord) => (
-    share.scope === 'entity'
-      ? JSON.stringify({
-          details: share.snapshot.details || '',
-          timelineEvents: share.snapshot.timelineEvents || [],
-          allSections: share.snapshot.allSections || [],
-        })
-      : share.scope === 'section'
-        ? JSON.stringify(share.snapshot.sectionItems || [])
-        : JSON.stringify(share.snapshot.subItem ? [share.snapshot.subItem] : [])
-  );
-
   const buildDraftContent = (share: SharedEntityRecord) => (
     share.scope === 'entity'
       ? JSON.stringify({ details: draftDetails, timelineEvents: draftTimelineEvents, allSections: draftEntitySections })
@@ -177,7 +143,7 @@ const SharedContent: React.FC<SharedContentProps> = ({ embedded = false, shareId
         : JSON.stringify(draftSubItemItems)
   );
 
-  const buildSavePayload = (share: SharedEntityRecord, expectedVersion?: number) => ({
+  const buildSavePayload = (share: SharedEntityRecord, expectedVersion: number, leaseStartedAt: number) => ({
     content: share.scope === 'subItem' ? draftContent : undefined,
     subItem: share.scope === 'subItem' ? (draftSubItemItems[0] ? draftSubItemItems[0] as unknown as Record<string, unknown> : null) : undefined,
     sectionItems: share.scope === 'section' ? draftSectionItems as unknown as Array<Record<string, unknown>> : undefined,
@@ -217,217 +183,42 @@ const SharedContent: React.FC<SharedContentProps> = ({ embedded = false, shareId
     hydrateDraftFromShare(selected);
   }, [editing, selected]);
 
+  const editor = useCollaborationEditor<SharedEntityRecord>({
+    id: selected?.id, editing, setEditing, setStatus: setStatusText, setConflict: setConflictShare,
+    draft: selected ? buildDraftContent(selected) : '',
+    start: () => sharingService.startShareLease(currentCampaignId, selected.id, user),
+    refresh: startedAt => sharingService.refreshShareLease(currentCampaignId, selected.id, user, startedAt),
+    save: (version, startedAt, keepalive) => sharingService.saveShareContent(
+      currentCampaignId, selected.id, user, buildSavePayload(selected, version, startedAt), keepalive
+    ),
+    release: (startedAt, keepalive) => sharingService.endShareLease(currentCampaignId, selected.id, user, startedAt, keepalive),
+    update: saved => updateSharesStateAndCache(prev => prev.map(item => item.id === saved.id ? saved : item)),
+    hydrate: hydrateDraftFromShare,
+    stopped: () => {
+      leaseStartBlockedShareIdRef.current = selected.id;
+      void sharesQuery.refetch();
+    },
+  });
+
+  const { start, stop } = editor;
   useEffect(() => {
-    cleanupRef.current = {
-      campaignId: currentCampaignId,
-      shareId: selected?.id ?? null,
-      user,
-      editing,
-      leaseStartedAt,
-    };
-  }, [currentCampaignId, editing, leaseStartedAt, selected?.id, user]);
+    if (editing && shareId && shareId !== selectedId) void stop();
+  }, [editing, selectedId, shareId, stop]);
 
   useEffect(() => {
-    return () => {
-      const { campaignId, shareId, user: currentUser, editing: isEditing, leaseStartedAt: currentLeaseStartedAt } = cleanupRef.current;
-      if (!campaignId || !shareId || !currentUser || !isEditing) return;
-      const releaseLease = (startedAt?: number | null) =>
-        sharingService.endShareLease(campaignId, shareId, currentUser, startedAt, true);
-      const activeSave = savePromiseRef.current;
-      if (activeSave) {
-        void activeSave.then(
-          (saved) => releaseLease(saved.activeLease?.startedAt ?? currentLeaseStartedAt),
-          () => releaseLease(currentLeaseStartedAt)
-        ).catch(() => void 0);
-        return;
-      }
-      void releaseLease(currentLeaseStartedAt).catch(() => void 0);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!selected) return;
-    if (leaseStartBlockedShareIdRef.current === selected.id) return;
+    if (!selected || leaseStartBlockedShareIdRef.current === selected.id) return;
     leaseStartBlockedShareIdRef.current = null;
     if (!canEditSelected || editing || !currentCampaignId || !user) return;
-    if (selected.activeLease && selected.activeLease.userId !== user.id) {
-      setLeaseConflict(true);
-      return;
-    }
-    sharingService.startShareLease(currentCampaignId, selected.id, user)
-      .then((next) => {
-        updateSharesStateAndCache((prev) => prev.map((item) => item.id === next.id ? next : item));
-        hydrateDraftFromShare(next);
-        setLeaseStartedAt(next.activeLease?.startedAt ?? null);
-        setLeaseConflict(false);
-        setEditing(true);
-      })
-      .catch((error) => {
-        setLeaseConflict(true);
-        setStatusText(error instanceof Error ? error.message : '当前无法进入共享编辑');
-      });
-  }, [canEditSelected, currentCampaignId, editing, selected, user]);
+    const occupied = selected.activeLease && selected.activeLease.userId !== user.id;
+    setLeaseConflict(Boolean(occupied));
+    if (!occupied) void start();
+  }, [canEditSelected, currentCampaignId, editing, selected, start, user]);
 
-  useEffect(() => {
-    if (!editing || !currentCampaignId || !selected || !user) return;
-    const timer = window.setInterval(() => {
-      sharingService.refreshShareLease(currentCampaignId, selected.id, user, leaseStartedAt)
-        .then((next) => {
-          updateSharesStateAndCache((prev) => prev.map((item) => item.id === next.id ? next : item));
-          setLeaseStartedAt(next.activeLease?.startedAt ?? null);
-        })
-        .catch(() => {
-          setEditing(false);
-          setLeaseStartedAt(null);
-          setStatusText('共享编辑状态已失效，请重新进入编辑');
-          void sharesQuery.refetch();
-        });
-    }, 60000);
-    return () => window.clearInterval(timer);
-  }, [currentCampaignId, editing, leaseStartedAt, selected, sharesQuery, updateSharesStateAndCache, user]);
-
-  useEffect(() => {
-    if (!editing || !currentCampaignId || !selected || !user) return;
-    const currentContent = buildComparableContent(selected);
-    const nextContent = buildDraftContent(selected);
-    if (nextContent === currentContent) return;
-    if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
-    saveTimerRef.current = window.setTimeout(() => {
-      if (savePromiseRef.current) return;
-      const savePromise = sharingService.saveShareContent(
-        currentCampaignId,
-        selected.id,
-        user,
-        buildSavePayload(selected, selected.version)
-      );
-      savePromiseRef.current = savePromise;
-      savePromise.then((next) => {
-        updateSharesStateAndCache((prev) => prev.map((item) => item.id === next.id ? next : item));
-        setLeaseStartedAt(next.activeLease?.startedAt ?? null);
-        setStatusText(`已自动保存：${new Date(next.updatedAt).toLocaleTimeString()}`);
-      }).catch((error) => {
-        if (error instanceof VersionConflictError && error.remote) {
-          setConflictShare(error.remote);
-        }
-        setStatusText(error instanceof Error ? error.message : '共享内容保存失败');
-      }).finally(() => {
-        if (savePromiseRef.current === savePromise) {
-          savePromiseRef.current = null;
-        }
-      });
-    }, 1200);
-    return () => {
-      if (saveTimerRef.current) {
-        window.clearTimeout(saveTimerRef.current);
-        saveTimerRef.current = null;
-      }
-    };
-  }, [currentCampaignId, draftContent, draftDetails, draftEntitySections, draftSectionItems, draftSubItemItems, draftTimelineEvents, editing, selected, user]);
-
-  const persistDraft = async () => {
-    if (!currentCampaignId || !selected || !user) return selected;
-    let currentShare = selected;
-    if (savePromiseRef.current) {
-      currentShare = await savePromiseRef.current;
-    }
-    const currentContent = buildComparableContent(currentShare);
-    const nextContent = buildDraftContent(currentShare);
-    if (nextContent === currentContent) return currentShare;
-    if (saveTimerRef.current) {
-      window.clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = null;
-    }
-    const savePromise = sharingService.saveShareContent(
-      currentCampaignId,
-      currentShare.id,
-      user,
-      buildSavePayload(currentShare, currentShare.version)
-    );
-    savePromiseRef.current = savePromise;
-    let next: SharedEntityRecord;
-    try {
-      next = await savePromise;
-    } finally {
-      if (savePromiseRef.current === savePromise) {
-        savePromiseRef.current = null;
-      }
-    }
-    updateSharesStateAndCache((prev) => prev.map((item) => item.id === next.id ? next : item));
-    setLeaseStartedAt(next.activeLease?.startedAt ?? null);
-    setStatusText(`已保存：${new Date(next.updatedAt).toLocaleTimeString()}`);
-    return next;
-  };
-
-
-  const handleStopEdit = async (): Promise<boolean> => {
-    if (!currentCampaignId || !selected || !user) return false;
-    let shouldExit = false;
-    try {
-      const saved = await persistDraft();
-      const currentLeaseStartedAt = saved?.activeLease?.startedAt ?? leaseStartedAt;
-      await sharingService.endShareLease(currentCampaignId, selected.id, user, currentLeaseStartedAt);
-      shouldExit = true;
-    } catch (error) {
-      if (error instanceof VersionConflictError && error.remote) {
-        setConflictShare(error.remote);
-      }
-      setStatusText(error instanceof Error ? error.message : '共享内容保存失败，未结束编辑');
-      return false;
-    } finally {
-      if (shouldExit) {
-        setEditing(false);
-        setLeaseStartedAt(null);
-        setLeaseConflict(false);
-        await sharesQuery.refetch().catch(() => void 0);
-      }
-    }
-    return true;
-  };
-
-  const handleSelectShare = async (shareId: string) => {
-    if (shareId === selectedId) return;
-    if (editing) {
-      leaseStartBlockedShareIdRef.current = selected?.id ?? null;
-      const stopped = await handleStopEdit();
-      if (!stopped) {
-        leaseStartBlockedShareIdRef.current = null;
-        return;
-      }
-    }
+  const handleSelectShare = async (nextId: string) => {
+    if (nextId === selectedId || (editing && !await editor.stop())) return;
     setConflictShare(null);
-    setLeaseStartedAt(null);
     setLeaseConflict(false);
-    setSelectedId(shareId);
-  };
-
-  const handleUseRemoteConflict = () => {
-    if (!conflictShare) return;
-    updateSharesStateAndCache((prev) => prev.map((item) => item.id === conflictShare.id ? conflictShare : item));
-    if (selectedId === conflictShare.id) {
-      hydrateDraftFromShare(conflictShare);
-    }
-    setConflictShare(null);
-    setStatusText('已加载远端最新版本');
-  };
-
-  const handleOverwriteConflict = async () => {
-    if (!currentCampaignId || !user || !conflictShare || selectedId !== conflictShare.id) return;
-    try {
-      const next = await sharingService.saveShareContent(
-        currentCampaignId,
-        conflictShare.id,
-        user,
-        buildSavePayload(conflictShare, conflictShare.version)
-      );
-      updateSharesStateAndCache((prev) => prev.map((item) => item.id === next.id ? next : item));
-      setConflictShare(null);
-      setStatusText(`已覆盖保存：${new Date(next.updatedAt).toLocaleTimeString()}`);
-    } catch (error) {
-      if (error instanceof VersionConflictError && error.remote) {
-        setConflictShare(error.remote);
-      }
-      setStatusText(error instanceof Error ? error.message : '覆盖保存失败');
-    }
+    setSelectedId(nextId);
   };
 
   const handleDeleteShare = async () => {
@@ -435,6 +226,7 @@ const SharedContent: React.FC<SharedContentProps> = ({ embedded = false, shareId
     const ok = window.confirm('确定删除这份分享副本吗？删除后将不会再出现在你的列表中。');
     if (!ok) return;
     try {
+      if (editing && !await editor.stop()) return;
       await sharingService.revokeShare(currentCampaignId, selected.id, user);
       updateSharesStateAndCache((prev) => prev.filter((item) => item.id !== selected.id));
       setStatusText('已删除分享副本');
@@ -738,7 +530,8 @@ const SharedContent: React.FC<SharedContentProps> = ({ embedded = false, shareId
   };
 
   return (
-    <div className="shared-content-page space-y-4">
+    <div className="shared-content-page space-y-4" {...(editor.closing ? { inert: '' } : {})}>
+      {editor.retry && <button type="button" onClick={editor.retry} className="mt-2 text-sm underline">重试保存</button>}
       {!embedded && (
         <section className="page-section">
           <h2 className="text-xl sm:text-2xl font-bold">共享给我的内容</h2>
@@ -837,8 +630,8 @@ const SharedContent: React.FC<SharedContentProps> = ({ embedded = false, shareId
         description="远端内容已更新。你可以加载远端版本，或用当前草稿覆盖保存。"
         localSummary={summarizeLocalDraft(selected)}
         remoteSummary={summarizeShare(conflictShare)}
-        onUseRemote={handleUseRemoteConflict}
-        onOverwrite={() => void handleOverwriteConflict()}
+        onUseRemote={() => conflictShare && editor.loadRemote(conflictShare)}
+        onOverwrite={() => conflictShare && void editor.save(conflictShare.version)}
         onCancel={() => setConflictShare(null)}
       />
     </div>

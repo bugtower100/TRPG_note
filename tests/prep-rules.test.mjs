@@ -29,6 +29,18 @@ test('带乘数的属性公式按括号运算，保留平均值之外的完整�
   for (const bad of ['1d0', '0d6', '99999d6', 'd6*0', '1d6;alert(1)']) assert.equal(rollDice(bad), undefined);
 });
 
+test('快速建卡将生命、魔法值识别为 HP 和 MP，保留当前值和上限', () => {
+  const [coc, dnd] = builtins;
+  const draft = extractAttributes('体质 60 生命 7/12 魔法值 4/9 侦查 70', coc);
+  const { derived, skills } = quickSheet(coc, draft).coc7;
+  assert.deepEqual(derived.hp, { current: 7, max: 12 });
+  assert.deepEqual(derived.mp, { current: 4, max: 9 });
+  assert.deepEqual(skills, [{ name: '侦查', value: 70 }]);
+
+  const monster = extractAttributes('护甲等级 15 生命 8/17 速度 30', dnd);
+  assert.equal(monster.fields.find(f => f.name === '生命值').value, '8/17');
+});
+
 test('相邻 DND 资料各自提取，护甲与生命值不串行', () => {
   const raw = '青铜龙雏龙 Bronze Dragon Wyrmling中型龙类，守序善良\n护甲等级：17\n生命值：32（5d8+10）\n速度：30 尺\n力量17（+3） 敏捷10（+0） 体质15（+2）\n火蛇 Fire Snake\n小型元素生物，中立邪恶\n护甲等级：14\n生命值：22（5d8）\n速度：30 尺';
   const choices = attributeBlocks(raw).flatMap(block => attributeCandidates(block, builtins));

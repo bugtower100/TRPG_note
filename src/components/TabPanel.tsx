@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useCampaignTabs, Tab } from '../context/CampaignContext';
+import { WorkspaceLeaveContext } from '../hooks/useWorkspaceLeaveGuard';
 import { Maximize2, Minimize2, X } from 'lucide-react';
 import EntityDetailView from './common/EntityDetailView';
 
@@ -31,7 +32,27 @@ const TabPanel: React.FC<TabPanelProps> = ({
   const resizeRef = useRef<{ startX: number; startWidth: number } | null>(null);
   const [panelWidth, setPanelWidth] = useState<number | null>(null);
 
-  const activeTab = tabs.find(t => t.id === activeTabId);
+  const panelGuard = useContext(WorkspaceLeaveContext)?.panel;
+  const [displayedId, setDisplayedId] = useState(activeTabId);
+  const activeTab = tabs.find(t => t.id === displayedId);
+  const switching = useRef<Promise<boolean> | null>(null);
+
+  // Search and cross-references can switch the active tab without clicking its header.
+  useLayoutEffect(() => {
+    if (displayedId === activeTabId) return;
+    if (!panelGuard?.current) {
+      setDisplayedId(activeTabId);
+      return;
+    }
+    let cancelled = false;
+    switching.current ??= panelGuard.current().finally(() => { switching.current = null; });
+    void switching.current.then(saved => {
+      if (cancelled) return;
+      if (saved) setDisplayedId(activeTabId);
+      else setActiveTabId(displayedId);
+    });
+    return () => { cancelled = true; };
+  }, [activeTabId, displayedId, panelGuard, setActiveTabId]);
 
   const renderContent = (tab: Tab) => {
     return <EntityDetailView type={tab.type} entityId={tab.entityId} />;
@@ -206,8 +227,10 @@ const TabPanel: React.FC<TabPanelProps> = ({
           >
             <span className="truncate text-sm flex-1">{tab.title}</span>
             <button
-              onClick={(e) => {
+              title="关闭标签页"
+              onClick={async (e) => {
                 e.stopPropagation();
+                if (tab.id === displayedId && panelGuard?.current && !await panelGuard.current()) return;
                 closeTab(tab.id);
               }}
               className="text-gray-400 hover:text-red-500"
@@ -225,7 +248,9 @@ const TabPanel: React.FC<TabPanelProps> = ({
 
       {/* Tab Content */}
       <div ref={contentRef} hidden={!!workspaceLabel && !activeTab} className="detail-panel__content flex-1 min-h-0 overflow-y-auto bg-theme-card">
-        {activeTab && renderContent(activeTab)}
+        <WorkspaceLeaveContext.Provider value={panelGuard}>
+          {activeTab && renderContent(activeTab)}
+        </WorkspaceLeaveContext.Provider>
       </div>
     </div>
   );

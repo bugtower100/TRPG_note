@@ -127,13 +127,21 @@ const ImportAssistant: React.FC = () => {
         {actionSummary && <div className="text-sm theme-text-secondary">预计新增 {actionSummary.add} 个，覆盖 {actionSummary.overwrite} 个，跳过 {actionSummary.skip} 个。</div>}
         <div className="space-y-2">{preview.campaigns.map((campaign) => <div key={`${campaign.originalCampaignId}-${campaign.name}`} className="rounded border border-theme px-3 py-2">
           <div className="font-medium">{campaign.name}</div><div className="mt-1 text-xs theme-text-secondary">资料条目 {Object.values(campaign.collectionCounts).reduce((total, count) => total + count, 0)} · 图片资源 {campaign.assetCount}</div>
+          {preview.packageType === 'backup' && <p className="mt-1 text-xs theme-text-secondary">
+            {campaign.collectionCounts.locationMaps == null
+              ? '旧版备份不含独立角色卡、地图、绘制、共享资料和协作历史。覆盖时保留本地已有内容。'
+              : `角色卡 ${campaign.collectionCounts.characterSheets} · 地图 ${campaign.collectionCounts.locationMaps} · 绘制文档 ${campaign.collectionCounts.mapDrawings}`}
+          </p>}
+          {campaign.collectionCounts.shares != null && <p className="mt-1 text-xs theme-text-secondary">
+            团队笔记 {campaign.teamNoteCount} · 任务 {campaign.taskCount} · 共享资料 {campaign.collectionCounts.shares} · 协作历史 {campaign.collectionCounts.versions}
+          </p>}
           {!!campaign.documents?.length && <details className="mt-2 text-sm">
             <summary className="cursor-pointer">随包原文 {campaign.documents.length} 份 · {formatSize(campaign.documents.reduce((sum, doc) => sum + doc.size, 0))}</summary>
             {campaign.documents.map(doc => <div key={doc.id} className="mt-1 flex items-center gap-2 text-xs theme-text-secondary">
               <DocumentIcon type={doc.type} /><span className="min-w-0 flex-1 truncate" title={doc.name}>{doc.name}</span>{formatSize(doc.size)}
             </div>)}
           </details>}
-          {!!campaign.missingDocumentCount && <p className="mt-2 text-xs theme-text-secondary">有 {campaign.missingDocumentCount} 份引用的原文未随包导出。摘录仍会保留，点击出处可重新关联。</p>}
+          {!!campaign.missingDocumentCount && <p className="mt-2 text-xs theme-text-secondary">有 {campaign.missingDocumentCount} 份引用的原文未随包导出。可从笔记出处或场次资料架重新关联。</p>}
         </div>)}</div>
       </section>}
       <section className="page-section">
