@@ -9,7 +9,7 @@ import (
 	"sync"
 )
 
-//go:embed resource/**
+//go:embed all:resource
 var webFS embed.FS
 
 var (

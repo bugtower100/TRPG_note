@@ -146,3 +146,14 @@ dist
 # Vite logs files
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
+
+# Runtime data, generated web bundle and local debug artifacts
+.dbg/
+tmp/
+debug-import-preview-failure.md
+.vercel/
+server/.idea/
+data/storage.json
+server/data/
+server/resource/*
+!server/resource/.gitkeep

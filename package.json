@@ -1,7 +1,7 @@
 {
   "name": "bugtower-project",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.7.5",
   "description": "TRPG 模组笔记桌面版",
   "author": "TRPG Module Notes Team",
   "type": "module",
@@ -21,7 +21,9 @@
     "db:repair": "go -C server run ./cmd/database-doctor --database-path data/storage.db --repair --yes",
     "db:doctor:build": "go -C server build -o release/数据库检查工具.exe ./cmd/database-doctor",
     "clean:cache": "node scripts/maintenance.mjs --clean-cache",
-    "clean:data": "node scripts/maintenance.mjs --clean-data"
+    "clean:data": "node scripts/maintenance.mjs --clean-data",
+    "test": "node scripts/test-frontend.mjs",
+    "check:version": "node scripts/check-version.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.3.0",
