@@ -1,0 +1,18 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.trpgnote.app">
+    <!-- Android requires this permission even for a loopback socket. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <application android:label="TRPG 模组笔记" android:icon="@mipmap/notebook" android:roundIcon="@mipmap/notebook"
+        android:allowBackup="false" android:extractNativeLibs="true"
+        android:networkSecurityConfig="@xml/local_network"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <activity android:name=".MainActivity" android:exported="true"
+            android:launchMode="singleTask" android:resizeableActivity="true" android:enableOnBackInvokedCallback="false"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|uiMode"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

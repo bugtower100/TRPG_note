@@ -1,4 +1,5 @@
 import type { UserProfile } from '../types';
+import { downloadResponse } from '../utils/fileDownload';
 import { buildUserHeaders, readApiPayload } from './apiClient';
 
 export interface PrepPackageCatalogItem { id: string; name: string; documentIds?: string[]; dependencies?: Array<{ key: string; id: string }> }
@@ -10,17 +11,6 @@ const readDownloadFileName = (response: Response) => {
     try { return decodeURIComponent(encoded); } catch { /* Use the fallback below. */ }
   }
   return `TRPG模组导出-${new Date().toISOString().slice(0, 10)}.trpgzip`;
-};
-
-const downloadResponse = async (response: Response) => {
-  const url = URL.createObjectURL(await response.blob());
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = readDownloadFileName(response);
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  URL.revokeObjectURL(url);
 };
 
 const readError = async (response: Response, fallback: string) => {
@@ -55,6 +45,6 @@ export const prepPackageService = {
       body: JSON.stringify({ name, selections, documentIds }),
     });
     if (!response.ok) throw new Error(await readError(response, '备团包导出失败。'));
-    await downloadResponse(response);
+    return downloadResponse(response, readDownloadFileName(response));
   },
 };

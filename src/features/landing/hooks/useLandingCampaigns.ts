@@ -1,3 +1,4 @@
+import { isAndroidOffline } from '../../../utils/offlineMode';
 import { useMemo, useState } from 'react';
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CampaignConfig, CampaignMemberRole, CampaignSummary, PublicCampaignSummary, UserProfile } from '../../../types';
@@ -46,7 +47,7 @@ export const useLandingCampaigns = ({ user, campaignList, reloadCampaignList }: 
       }
       return teamNotesService.listPublicCampaigns(user);
     },
-    enabled: Boolean(user),
+    enabled: !isAndroidOffline && Boolean(user),
     staleTime: 10_000,
   });
 

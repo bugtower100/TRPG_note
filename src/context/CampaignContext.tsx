@@ -1,3 +1,4 @@
+import { isAndroidOffline } from '../utils/offlineMode';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type SetStateAction } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { v4 as uuidv4 } from 'uuid';
@@ -158,7 +159,10 @@ export const CampaignProvider: React.FC<{ children: ReactNode }> = ({ children }
       setCampaignList([]);
       return [];
     }
-    const items = await queryClient.fetchQuery(getCampaignListQueryOptions(nextUser));
+    const items = await queryClient.fetchQuery({
+      ...getCampaignListQueryOptions(nextUser),
+      staleTime: 0,
+    });
     if (mountedRef.current) {
       setCampaignList(items);
     }
@@ -420,7 +424,10 @@ export const CampaignProvider: React.FC<{ children: ReactNode }> = ({ children }
 
   useEffect(() => {
     mountedRef.current = true;
-    const currentUser = dataService.getCurrentUser();
+    const currentUser = isAndroidOffline
+      ? { id: 'android-local', username: '本机', role: 'GM' as const, lastActive: Date.now() }
+      : dataService.getCurrentUser();
+    if (isAndroidOffline) dataService.setCurrentUser(currentUser);
     if (currentUser) {
       setUser(currentUser);
     }

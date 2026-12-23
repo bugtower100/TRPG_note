@@ -1,3 +1,4 @@
+import { isAndroidOffline } from './utils/offlineMode';
 import { lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useParams } from 'react-router-dom';
 import { CampaignProvider, useCampaignSession } from './context/CampaignContext';
@@ -50,7 +51,7 @@ function AppContent() {
   const { user, currentCampaignId, isSessionBootstrapping } = useCampaignSession();
 
   if (isSessionBootstrapping) {
-    return <StartupSplashScreen message="正在恢复用户与最近打开的模组..." />;
+    return <StartupSplashScreen message={isAndroidOffline ? "正在打开本机模组..." : "正在恢复用户与最近打开的模组..."} />;
   }
 
   return (
@@ -71,25 +72,25 @@ function Workspace() {
               <Route path="overview" element={<Dashboard />} />
               <Route path="characters" element={<CharacterList />} />
               <Route path="characters/:id" element={<CharacterDetail />} />
-              <Route path="characters/shared/:shareId" element={<SharedEntityDetailRoute entityType="characters" />} />
+              {!isAndroidOffline && <Route path="characters/shared/:shareId" element={<SharedEntityDetailRoute entityType="characters" />} />}
               <Route path="monsters" element={<MonsterList />} />
               <Route path="monsters/:id" element={<MonsterDetail />} />
-              <Route path="monsters/shared/:shareId" element={<SharedEntityDetailRoute entityType="monsters" />} />
+              {!isAndroidOffline && <Route path="monsters/shared/:shareId" element={<SharedEntityDetailRoute entityType="monsters" />} />}
               <Route path="locations" element={<LocationList />} />
               <Route path="locations/maps" element={<LocationMaps />} />
               <Route path="locations/:id" element={<LocationDetail />} />
-              <Route path="locations/shared/:shareId" element={<SharedEntityDetailRoute entityType="locations" />} />
+              {!isAndroidOffline && <Route path="locations/shared/:shareId" element={<SharedEntityDetailRoute entityType="locations" />} />}
               <Route path="organizations" element={<OrganizationList />} />
               <Route path="organizations/:id" element={<OrganizationDetail />} />
-              <Route path="organizations/shared/:shareId" element={<SharedEntityDetailRoute entityType="organizations" />} />
+              {!isAndroidOffline && <Route path="organizations/shared/:shareId" element={<SharedEntityDetailRoute entityType="organizations" />} />}
               <Route path="events" element={<EventList />} />
               <Route path="events/:id" element={<EventDetail />} />
-              <Route path="events/shared/:shareId" element={<SharedEntityDetailRoute entityType="events" />} />
+              {!isAndroidOffline && <Route path="events/shared/:shareId" element={<SharedEntityDetailRoute entityType="events" />} />}
               <Route element={<PlayWorkspace />}>
                 <Route path="play" element={<PlayOverview />} />
                 <Route path="clues" element={<ClueList />} />
                 <Route path="clues/:id" element={<ClueDetail />} />
-                <Route path="clues/shared/:shareId" element={<SharedEntityDetailRoute entityType="clues" />} />
+                {!isAndroidOffline && <Route path="clues/shared/:shareId" element={<SharedEntityDetailRoute entityType="clues" />} />}
                 <Route path="clue-board" element={<Navigate to="/clues" replace />} />
                 <Route path="session-tasks" element={<SessionTaskBoard />} />
                 <Route path="team-notes" element={<TeamNotes />} />
@@ -99,14 +100,14 @@ function Workspace() {
               <Route path="timelines" element={<TimelineList />} />
               <Route path="timelines/workbench" element={<TimelineWorkbench />} />
               <Route path="timelines/:id" element={<TimelineList />} />
-              <Route path="timelines/shared/:shareId" element={<SharedEntityDetailRoute entityType="timelines" />} />
+              {!isAndroidOffline && <Route path="timelines/shared/:shareId" element={<SharedEntityDetailRoute entityType="timelines" />} />}
               <Route path="relation-graphs" element={<RelationGraphs />} />
               <Route path="mind-maps" element={<MindMaps />} />
               <Route path="characters/sheets" element={<CharacterSheets />} />
               <Route path="characters/sheets/:id" element={<CharacterSheets />} />
               <Route path="character-sheets" element={<LegacyCharacterSheetRedirect />} />
               <Route path="character-sheets/:id" element={<LegacyCharacterSheetRedirect />} />
-              <Route path="shared-content" element={<SharedContent />} />
+              {!isAndroidOffline && <Route path="shared-content" element={<SharedContent />} />}
               <Route path="versions" element={<Navigate to="/settings" replace />} />
               <Route path="settings" element={<Settings />} />
               <Route path="*" element={<Navigate to="/" replace />} />

@@ -1,4 +1,5 @@
 import { validateTemplate, type SheetTemplate } from '../character-sheets/templates';
+import { downloadBlob } from '../../utils/fileDownload';
 
 export interface MatchRule {
   patterns: string[];
@@ -156,9 +157,5 @@ export async function readRuleFile(file: File) {
 
 export function downloadJson(filename: string, data: unknown) {
   const file = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(file);
-  link.download = filename;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  downloadBlob(file, filename);
 }

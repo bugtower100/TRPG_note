@@ -1399,6 +1399,37 @@
   margin-left: 8px;
 }
 
+/* A split tablet editor can be as narrow as a phone. */
+.app-shell--offline .subitem-heading {
+  container-type: inline-size;
+}
+
+@container (max-width: 389px) {
+  .app-shell--offline .subitem-heading > .flex-1 {
+    order: -1;
+    flex-basis: 100%;
+  }
+
+  .app-shell--offline .subitem-heading > button:last-child {
+    margin-left: auto;
+  }
+}
+
+.app-shell--offline [data-tour="entity-detail-name"]:not(:focus) {
+  text-overflow: ellipsis;
+}
+
+.app-shell--offline .drawer-right {
+  width: 100vw;
+  max-width: 560px;
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .app-shell--offline .drawer .app-sidebar {
+    width: 100%;
+  }
+}
+
 .quick-reference {
   position: fixed;
   z-index: 45;

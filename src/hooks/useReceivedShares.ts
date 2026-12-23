@@ -1,3 +1,4 @@
+import { isAndroidOffline } from '../utils/offlineMode';
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useCampaignSession } from '../context/CampaignContext';
@@ -18,7 +19,7 @@ export const useReceivedShares = (entityType: GraphEntityType) => {
       }
       return sharingService.listReceivedShares(currentCampaignId, user);
     },
-    enabled: Boolean(currentCampaignId && user),
+    enabled: !isAndroidOffline && Boolean(currentCampaignId && user),
     refetchInterval: 15_000,
   });
 

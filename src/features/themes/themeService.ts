@@ -1,4 +1,5 @@
 import { CampaignTheme } from '../../types';
+import { downloadBlob } from '../../utils/fileDownload';
 
 export interface CustomThemeConfig {
   name: string;
@@ -203,10 +204,5 @@ export const downloadCustomThemeTemplate = () => {
     fontFamily: 'ui-sans-serif, system-ui, sans-serif',
   });
   const blob = new Blob([JSON.stringify(template, null, 2)], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = 'trpg-custom-theme-template.json';
-  link.click();
-  URL.revokeObjectURL(url);
+  downloadBlob(blob, 'trpg-custom-theme-template.json');
 };

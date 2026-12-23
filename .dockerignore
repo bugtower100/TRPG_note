@@ -1,6 +1,9 @@
 .git
 .github
 .vercel
+.cache
+android/build
+android/signing
 node_modules
 dist
 coverage

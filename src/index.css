@@ -506,8 +506,8 @@
     border-radius: 0.25rem;
   }
 
-  /* Mobile drawers */
-  @media (max-width: 767px) {
+  /* Drawers are mounted only on small screens, including portrait Android tablets. */
+  @media (max-width: 1023px) {
     .drawer-overlay {
       position: fixed;
       inset: 0;
@@ -537,6 +537,8 @@
     .drawer-open {
       transform: translateX(0);
     }
+  }
+  @media (max-width: 767px) {
     .mobile-keyword-sheet {
       position: fixed;
       left: 0;

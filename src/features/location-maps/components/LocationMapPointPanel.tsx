@@ -1,3 +1,4 @@
+import { isAndroidOffline } from '../../../utils/offlineMode';
 import React, { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, Save, Trash2, Upload, X } from 'lucide-react';
@@ -171,24 +172,24 @@ const LocationMapPointPanel: React.FC<LocationMapPointPanelProps> = ({
       </div>
 
       <label className="mt-4 block text-sm">
-        <span className="mb-1 block font-medium">给 PL 查看时显示的简介</span>
+        <span className="mb-1 block font-medium">{isAndroidOffline ? '点位简介' : '给 PL 查看时显示的简介'}</span>
         <textarea
           value={draft.introduction}
           onChange={(event) => updateDraft({ introduction: event.target.value })}
           rows={4}
           className="w-full resize-y rounded border border-theme bg-theme-card px-3 py-2"
-          placeholder="填写玩家点击点位时可以看到的公开介绍"
+          placeholder={isAndroidOffline ? '填写点位介绍' : '填写玩家点击点位时可以看到的公开介绍'}
         />
       </label>
 
-      <label className="mt-4 flex items-center gap-2 text-sm">
+      {!isAndroidOffline && <label className="mt-4 flex items-center gap-2 text-sm">
         <input
           type="checkbox"
           checked={draft.visibleToPlayers}
           onChange={(event) => updateDraft({ visibleToPlayers: event.target.checked })}
         />
         向 PL 显示此点位
-      </label>
+      </label>}
 
       <div className="mt-4">
         <div className="mb-2 text-sm font-medium">{draft.kind === 'character' || draft.kind === 'monster' ? '指示物样式' : '点位图标'}</div>

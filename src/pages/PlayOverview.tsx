@@ -1,3 +1,4 @@
+import { isAndroidOffline } from '../utils/offlineMode';
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -33,7 +34,7 @@ export default function PlayOverview() {
   const sharesQuery = useQuery({
     queryKey: queryKeys.campaigns.shares(campaignId, 'received', user?.id),
     queryFn: () => sharingService.listReceivedShares(campaignId, user),
-    enabled, refetchInterval: 15_000,
+    enabled: !isAndroidOffline && enabled, refetchInterval: 15_000,
   });
   const notes = useMemo(() => [...(notesQuery.data || [])].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 4)
     .map((note) => ({ ...note, preview: markdownToPreviewText(note.content).slice(0, 100) })), [notesQuery.data]);
@@ -51,10 +52,10 @@ export default function PlayOverview() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      {!isAndroidOffline && <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm theme-text-secondary">{canManageCampaignContent ? '主持人视图 · 单人使用时可直接整理，不需要添加成员。' : '玩家视图 · 仅展示当前已授权的内容。'}</p>
         <button type="button" disabled={refreshing} onClick={() => { void notesQuery.refetch(); void tasksQuery.refetch(); void sharesQuery.refetch(); }} className="rounded border border-theme px-3 py-1.5 text-sm hover:bg-primary-light disabled:opacity-50">{refreshing ? '刷新中…' : '刷新协作内容'}</button>
-      </div>
+      </div>}
       <div className="workbench-grid">
         <section className="workbench-section">
           <div className="workbench-section__header">
@@ -94,7 +95,7 @@ export default function PlayOverview() {
               </button>
             ))}
             {sharesQuery.isError ? <p role="status" className="workbench-empty">共享线索读取失败，请刷新重试。</p>
-              : !clues.length && !sharedClues.length && <p className="workbench-empty">{sharesQuery.isPending ? '正在读取线索…' : canManageCampaignContent ? '暂无线索，可在“线索”栏目新建。' : '尚未收到线索，请等待主持人分享。'}</p>}
+              : !clues.length && !sharedClues.length && <p className="workbench-empty">{!isAndroidOffline && sharesQuery.isPending ? '正在读取线索…' : canManageCampaignContent ? '暂无线索，可在“线索”栏目新建。' : '尚未收到线索，请等待主持人分享。'}</p>}
           </div>
         </section>
         <section className="workbench-section">

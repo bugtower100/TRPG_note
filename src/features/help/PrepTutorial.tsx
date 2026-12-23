@@ -1,4 +1,6 @@
 import { ArrowRight, Download } from 'lucide-react';
+import { downloadBlob } from '../../utils/fileDownload';
+import { isAndroidOffline } from '../../utils/offlineMode';
 import { prepTopics, type PrepTopicId } from './updateTopics';
 
 const sampleRules = `{
@@ -135,6 +137,11 @@ export default function PrepTutorial({ id, onOpen }: { id: PrepTopicId; onOpen: 
       <h3>从零添加一套识别规则</h3>
       <p>下面是一份可独立导入的示例。下载后导入，展开“寻迹示例”，会看到“野外技能”复选框。将当前模组切到“自动匹配已启用规则”或“寻迹示例”，试试“追踪检定”和“辨向检定”。</p>
       <a className="inline-flex items-center gap-1 text-sm" download="trail-demo.rules.json"
+        onClick={event => {
+          if (!isAndroidOffline) return;
+          event.preventDefault();
+          downloadBlob(new Blob([sampleRules], { type: 'application/json' }), 'trail-demo.rules.json');
+        }}
         href={'data:application/json;charset=utf-8,' + encodeURIComponent(sampleRules)}><Download size={15} />下载示例规则包</a>
       <pre><code>{sampleRules}</code></pre>
       <p><code>id</code> 标识规则包，<code>system</code> 标识规则系统。给新系统取一个独立标识，使用英文字母、数字、短横线或下划线。<code>format</code> 和 <code>version</code> 请保持示例中的值。</p>

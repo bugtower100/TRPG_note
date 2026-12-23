@@ -1,3 +1,4 @@
+import { isAndroidOffline } from '../utils/offlineMode';
 import React, { useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { WorkspaceLeaveContext, useWorkspaceGuards } from '../hooks/useWorkspaceLeaveGuard';
@@ -132,7 +133,7 @@ const Layout: React.FC = () => {
   };
 
   useEffect(() => {
-    const mediaQuery = window.matchMedia('(max-width: 767px)');
+    const mediaQuery = window.matchMedia(isAndroidOffline ? '(max-width: 1023px)' : '(max-width: 767px)');
     const apply = () => setIsMobile(mediaQuery.matches);
     apply();
     mediaQuery.addEventListener('change', apply);
@@ -221,6 +222,7 @@ const Layout: React.FC = () => {
   }, [isMobile, mobileSidebarOpen, mobileTabsOpen]);
 
   useEffect(() => {
+    if (isAndroidOffline) return;
     let active = true;
     let controller: AbortController | null = null;
     const checkConnection = async () => {
@@ -291,7 +293,7 @@ const Layout: React.FC = () => {
 
   return (
     <WorkspaceLeaveContext.Provider value={leaveGuard}>
-    <div className={'app-shell theme-page' + (live ? ' app-shell--live' : '') + (live && mobileTabsOpen ? ' live-detail-open' : '')}>
+    <div className={'app-shell theme-page' + (isAndroidOffline ? ' app-shell--offline' : '') + (live ? ' app-shell--live' : '') + (live && mobileTabsOpen ? ' live-detail-open' : '')}>
       {!isMobile && <Sidebar collapsed={!live && sidebarCollapsed} className={live && !mobileSidebarOpen ? 'live-sidebar-hidden' : ''} />}
       {isMobile && (
         <>
@@ -390,8 +392,8 @@ const Layout: React.FC = () => {
             {!live && <button type="button" className="shell-icon-button" data-quick-search-trigger aria-label="搜索资料" aria-keyshortcuts="Control+k Meta+k" title="搜索资料（Ctrl / ⌘ + K）" aria-expanded={quickSearchOpen} onClick={() => setQuickSearchOpen((open) => !open)}><Search size={18} /></button>}
             {currentGuideId && <GuideHelpButton guideId={currentGuideId} className="shell-help" />}
             {(isMobile || live) && !preparing && tabs.length > 0 && <button type="button" className="shell-icon-button" aria-pressed={mobileTabsOpen} onClick={() => mobileTabsOpen ? void closeMobileTabs() : setMobileTabsOpen(true)} aria-label={mobileTabsOpen ? "收起右侧面板" : `打开右侧面板，共 ${tabs.length} 项`}><PanelRightOpen size={18} /></button>}
-            <ConnectionStatusPanel live={live} connection={backendStatus} checking={checkingConnection} onRefresh={() => setConnectionRefresh((previous) => previous + 1)} />
-            {live && <><FullscreenButton /><span className="live-role" title={user.username}>{memberRoleLabel}</span></>}
+            {!isAndroidOffline && <ConnectionStatusPanel live={live} connection={backendStatus} checking={checkingConnection} onRefresh={() => setConnectionRefresh((previous) => previous + 1)} />}
+            {live && <><FullscreenButton />{!isAndroidOffline && <span className="live-role" title={user.username}>{memberRoleLabel}</span>}</>}
           </div>
         </header>
         {preparing && compactPrep && (

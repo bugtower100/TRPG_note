@@ -1,3 +1,4 @@
+import { isAndroidOffline } from '../utils/offlineMode';
 import React, { lazy, Suspense, useMemo, useState } from 'react';
 import { useCampaignSession, useCampaignTheme } from '../context/CampaignContext';
 import { CampaignTheme } from '../types';
@@ -13,6 +14,7 @@ import {
 import { useDirectContentEditPreference } from '../hooks/useDirectContentEditPreference';
 import RuleLibrarySettings from '../features/rule-library/RuleLibrarySettings';
 import { useSearchParams } from 'react-router-dom';
+import { APP_VERSION } from '../constants/appVersion';
 import { useGuide } from '../components/common/InteractiveGuide';
 
 const ImportAssistant = lazy(() => import('./ImportAssistant'));
@@ -226,9 +228,11 @@ const Settings: React.FC = () => {
           <h3 className="font-semibold">关于应用</h3>
           <button type="button" className="text-sm text-primary hover:underline" onClick={openUpdates}>本次更新与手册</button>
         </div>
-        <Suspense fallback={sectionFallback}>
-          <ReleaseUpdatePanel compact className="settings-update-panel" />
-        </Suspense>
+        {isAndroidOffline ? <p className="text-sm theme-text-secondary">Android 单机版 · {APP_VERSION}</p> : (
+          <Suspense fallback={sectionFallback}>
+            <ReleaseUpdatePanel compact className="settings-update-panel" />
+          </Suspense>
+        )}
       </section>
 
       {/* Data Management */}

@@ -1,4 +1,5 @@
 import type { UserProfile } from '../types';
+import { downloadResponse } from '../utils/fileDownload';
 import { buildUserHeaders } from './apiClient';
 import { sha256 } from '@noble/hashes/sha2';
 import { bytesToHex } from '@noble/hashes/utils';
@@ -113,12 +114,7 @@ export function campaignAttachmentService(campaignId: string, user: UserProfile)
       return (await request('/' + id, { signal })).blob();
     },
     async download(doc: Pick<CampaignAttachment, 'id' | 'name'>) {
-      const url = URL.createObjectURL(await this.read(doc.id));
-      const link = document.createElement('a');
-      link.download = doc.name;
-      link.href = url;
-      link.click();
-      URL.revokeObjectURL(url);
+      await downloadResponse(await request('/' + encodeURIComponent(doc.id)), doc.name);
     },
   };
 }

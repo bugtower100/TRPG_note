@@ -92,15 +92,15 @@ const ReleaseUpdatePanel: React.FC<ReleaseUpdatePanelProps> = ({ compact = false
         </div>
       </div>
       {latestRelease && (
-        <div className={`${compact ? 'mt-2' : 'mt-4'}`}>
-          <div className={`${compact ? 'text-xs' : 'text-sm'} font-medium theme-text-secondary`}>更新内容</div>
+        <details className={compact ? 'mt-2' : 'mt-4'}>
+          <summary className={`${compact ? 'text-xs' : 'text-sm'} cursor-pointer font-medium theme-text-secondary`}>完整发布记录（所有平台）</summary>
           <div className={`${compact ? 'mt-1 max-h-32' : 'mt-2 max-h-48'} overflow-auto rounded border border-theme bg-theme-card px-3 py-2`}>
             <ReleaseNotesContent
               content={latestRelease.releaseNotes}
               className={`${compact ? 'text-xs leading-5' : 'text-sm leading-6'} theme-text-secondary`}
             />
           </div>
-        </div>
+        </details>
       )}
     </div>
   );

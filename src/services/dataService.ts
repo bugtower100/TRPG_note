@@ -1,5 +1,6 @@
 import { CampaignData, UserProfile, BaseEntity, Character, Location, Organization, Event, Clue, Timeline, Monster, RelationGraph, MindMapDocument, GraphEntityType, ClueRevealStatus, ClueRevealLogItem, SessionTask, SessionTaskStatus, MIND_MAP_MAX_ENTITY_REFS } from '../types';
 import { normalizeTimelinePriority } from '../utils/timelinePriority';
+import { downloadBlob } from '../utils/fileDownload';
 import { normalizeGameSessions } from '../utils/gameSessions';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -675,13 +676,8 @@ class DataService {
     if (hasExternalGraphImages) {
       alert('检测到关系图节点图片资源。当前导出的 JSON 不包含图片文件，导入后请重新上传图片。');
     }
-    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(data, null, 2));
-    const downloadAnchorNode = document.createElement('a');
-    downloadAnchorNode.setAttribute("href", dataStr);
-    downloadAnchorNode.setAttribute("download", `${data.meta.projectName || 'campaign'}_${new Date().toISOString().split('T')[0]}.json`);
-    document.body.appendChild(downloadAnchorNode);
-    downloadAnchorNode.click();
-    downloadAnchorNode.remove();
+    const file = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    downloadBlob(file, `${data.meta.projectName || 'campaign'}_${new Date().toISOString().split('T')[0]}.json`);
   }
 
   generateId(): string {

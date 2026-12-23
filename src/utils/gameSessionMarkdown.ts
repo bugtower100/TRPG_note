@@ -1,4 +1,5 @@
 import { orderedResources, resourceLabels } from './gameSessions';
+import { downloadBlob } from './fileDownload';
 import type { CampaignData, GameSession, GameSessionResourceRef } from '../types';
 
 type CampaignMember = { userId: string; username: string };
@@ -118,12 +119,5 @@ export const gameSessionMarkdownFileName = (session: GameSession, playerView: bo
 
 export const downloadSessionMarkdown = (content: string, fileName: string) => {
   const blob = new Blob([`\uFEFF${content}`], { type: 'text/markdown;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = fileName;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  URL.revokeObjectURL(url);
+  downloadBlob(blob, fileName);
 };

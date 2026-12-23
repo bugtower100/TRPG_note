@@ -1,0 +1,86 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      allow_missing_signing:
+        type: boolean
+        default: false
+    secrets:
+      TRPG_ANDROID_KEYSTORE:
+        required: false
+      TRPG_ANDROID_PASSWORD:
+        required: false
+    outputs:
+      apk_name:
+        value: ${{ jobs.build.outputs.apk_name }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      apk_name: ${{ steps.apk.outputs.name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check signing configuration and resolve APK name
+        id: apk
+        env:
+          SIGNING_READY: ${{ secrets.TRPG_ANDROID_KEYSTORE != '' && secrets.TRPG_ANDROID_PASSWORD != '' }}
+          ALLOW_MISSING_SIGNING: ${{ inputs.allow_missing_signing }}
+        run: |
+          if [[ "$SIGNING_READY" != "true" ]]; then
+            if [[ "$ALLOW_MISSING_SIGNING" == "true" ]]; then
+              echo "::warning::未配置 Android 签名，本次只发布桌面包。"
+              exit 0
+            fi
+            echo "::error::请先配置 TRPG_ANDROID_KEYSTORE 和 TRPG_ANDROID_PASSWORD，详见 android/README.md。"
+            exit 1
+          fi
+          version="$(tr -d '\r\n' < version.txt)"
+          echo "name=TRPG模组笔记-${version#v}-android-arm64.apk" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v4
+        if: steps.apk.outputs.name
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-go@v5
+        if: steps.apk.outputs.name
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+
+      - uses: actions/setup-java@v4
+        if: steps.apk.outputs.name
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install Android build tools and dependencies
+        if: steps.apk.outputs.name
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+          npm ci
+
+      - name: Build and verify Android APK
+        if: steps.apk.outputs.name
+        env:
+          TRPG_ANDROID_KEYSTORE: ${{ secrets.TRPG_ANDROID_KEYSTORE }}
+          TRPG_ANDROID_PASSWORD: ${{ secrets.TRPG_ANDROID_PASSWORD }}
+        run: npm run build:android
+
+      - name: Upload signed APK
+        if: steps.apk.outputs.name
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-android-arm64
+          path: server/release/${{ steps.apk.outputs.name }}
+          if-no-files-found: error

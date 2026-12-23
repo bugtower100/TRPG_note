@@ -98,7 +98,8 @@ const PrepPackageManager: React.FC = () => {
     setBusy(true);
     setStatus('');
     try {
-      await prepPackageService.exportPackage(currentCampaignId, user, packageName.trim(), selections, documentIds);
+      const saved = await prepPackageService.exportPackage(currentCampaignId, user, packageName.trim(), selections, documentIds);
+      if (!saved) return;
       setStatus(`已导出 ${selectedCount} 个条目和引用的图片资源，附带 ${documentIds.length} 份原文。`);
       setExportDialogOpen(false);
     } catch (error) {

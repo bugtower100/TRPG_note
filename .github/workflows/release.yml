@@ -1,4 +1,4 @@
-name: Build and Release Desktop Packages
+name: Build and Release Desktop and Android Packages
 
 on:
   push:
@@ -194,8 +194,18 @@ jobs:
           path: ${{ steps.version.outputs.package_name }}
           if-no-files-found: error
 
+  build-android:
+    uses: ./.github/workflows/android.yml
+    permissions:
+      contents: read
+    with:
+      allow_missing_signing: true
+    secrets:
+      TRPG_ANDROID_KEYSTORE: ${{ secrets.TRPG_ANDROID_KEYSTORE }}
+      TRPG_ANDROID_PASSWORD: ${{ secrets.TRPG_ANDROID_PASSWORD }}
+
   publish-release:
-    needs: build-packages
+    needs: [build-packages, build-android]
     runs-on: ubuntu-latest
 
     steps:
@@ -251,6 +261,9 @@ jobs:
           make_latest: true
           body: |
             ## ${{ steps.version.outputs.name }} 更新内容
+            ${{ needs.build-android.outputs.apk_name && '- new: Android 单机版，64 位 ARM 手机和平板共用一个 APK，布局随屏幕宽度调整。无需登录或联网，数据保存在本机，可用备份和备团包与电脑互传。联机仍可使用浏览器连接电脑或服务器。' || '本次仅提供桌面安装包。' }}
+
+            ### 同步收录 1.7.4 更新
             - new: 跑团现场同屏显示流程、记录和资料架，支持全屏与个人计时显示开关，手机可切换三栏。
             - new: 现场记录可插入时间、将选区或当前段落标为待办，创建下一场时仅带入未解决的问题。
             - new: 场次资料架支持地图缩放、点位和角色卡预览，可打开白板、关系图及原文指定页，置顶资料优先显示。
@@ -271,6 +284,8 @@ jobs:
             TRPG模组笔记-${{ steps.version.outputs.app_version }}-linux-amd64.tar.gz
             TRPG模组笔记-${{ steps.version.outputs.app_version }}-linux-arm64.tar.gz
             TRPG模组笔记-${{ steps.version.outputs.app_version }}-macos-arm64.zip
+            ${{ needs.build-android.outputs.apk_name }}
+          fail_on_unmatched_files: true
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

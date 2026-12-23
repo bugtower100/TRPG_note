@@ -1,3 +1,4 @@
+import { isAndroidOffline } from '../../utils/offlineMode';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { MoreHorizontal, Share2 } from 'lucide-react';
@@ -19,7 +20,7 @@ interface EntityShareActionsProps {
   menu?: boolean;
 }
 
-const EntityShareActions: React.FC<EntityShareActionsProps> = ({
+const EntityShareActions: React.FC<EntityShareActionsProps> = isAndroidOffline ? () => null : function EntityShareActions({
   entityType,
   entity,
   scope,
@@ -27,7 +28,7 @@ const EntityShareActions: React.FC<EntityShareActionsProps> = ({
   label,
   compact = false,
   menu = false,
-}) => {
+}) {
   const { currentCampaignId, user } = useCampaignSession();
   const [open, setOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);

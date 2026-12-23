@@ -1,3 +1,4 @@
+import { isAndroidOffline } from '../../../utils/offlineMode';
 import React, { useMemo, useState } from 'react';
 import type { CharacterSheetDocument, CharacterSheetPayload } from '../../../generated/api';
 import type { CampaignMember, Character } from '../../../types';
@@ -263,7 +264,7 @@ const CharacterSheetEditor: React.FC<CharacterSheetEditorProps> = ({
             <div className="text-xs theme-text-secondary">角色实体关联仅 GM / 副GM 可维护，用于快速跳转查看。</div>
           )}
         </label>
-        <label className="space-y-1 text-sm">
+        {!isAndroidOffline && <label className="space-y-1 text-sm">
           <span className="theme-text-secondary">可见性</span>
           <select
             value={draft.visibility}
@@ -276,7 +277,7 @@ const CharacterSheetEditor: React.FC<CharacterSheetEditorProps> = ({
             <option value="party_edit">全团可编辑</option>
             <option value="assigned_only">按成员单独授权</option>
           </select>
-        </label>
+        </label>}
         <label className="space-y-1 text-sm">
           <span className="theme-text-secondary">头像资源路径</span>
           <div className="space-y-2">
@@ -360,7 +361,7 @@ const CharacterSheetEditor: React.FC<CharacterSheetEditorProps> = ({
         </label>
       </div>
 
-      <div className="page-section space-y-3">
+      {!isAndroidOffline && <div className="page-section space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="text-sm font-medium">归属与成员权限</div>
           {!canManageAccess && (
@@ -420,7 +421,7 @@ const CharacterSheetEditor: React.FC<CharacterSheetEditorProps> = ({
             ? ' 当前为“按成员单独授权”，只有负责人和上方被授权的成员能访问。'
             : ' 当前可见性仍会作为默认权限，上方配置用于补充指定 PL 的个人权限。'}
         </div>
-      </div>
+      </div>}
 
       {draft.system === 'coc7' ? (
         <CoCSheetFields

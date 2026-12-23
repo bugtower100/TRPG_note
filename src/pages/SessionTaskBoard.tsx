@@ -1,3 +1,4 @@
+import { isAndroidOffline } from '../utils/offlineMode';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useCollaborationEditor } from '../hooks/useCollaborationEditor';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -75,7 +76,7 @@ const SessionTaskBoard: React.FC = () => {
       return teamNotesService.getConfig(currentCampaignId, user);
     },
     enabled: Boolean(currentCampaignId && user),
-    refetchInterval: editing ? false : 15_000,
+    refetchInterval: isAndroidOffline || editing ? false : 15_000,
   });
   const taskBoardQuery = useQuery({
     queryKey: taskBoardQueryKey,
@@ -86,7 +87,7 @@ const SessionTaskBoard: React.FC = () => {
       return sessionTaskBoardService.getTaskBoard(currentCampaignId, user);
     },
     enabled: Boolean(currentCampaignId && user),
-    refetchInterval: editing ? false : 15_000,
+    refetchInterval: isAndroidOffline || editing ? false : 15_000,
   });
 
   useEffect(() => {
@@ -290,11 +291,11 @@ const SessionTaskBoard: React.FC = () => {
       <div className="page-section">
         <h2 className="text-2xl font-bold">任务看板</h2>
         <p className="text-sm theme-text-secondary mt-1">安排备团事项或跟进团队任务，按进度和标签整理。</p>
-        <div data-tour="task-board-header" className="text-sm theme-text-secondary mt-2">
+        {!isAndroidOffline && <div data-tour="task-board-header" className="text-sm theme-text-secondary mt-2">
           当前身份：{getCampaignRoleLabel(memberRole)}
           {boardDoc ? ` · 版本：${boardDoc.version}` : ''}
-        </div>
-        {isCampaignManagerRole(memberRole) && (
+        </div>}
+        {!isAndroidOffline && isCampaignManagerRole(memberRole) && (
           <div data-tour="task-board-permissions" className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
             <label className="inline-flex items-center gap-2">
               <input

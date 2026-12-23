@@ -1,3 +1,4 @@
+import { isAndroidOffline } from '../utils/offlineMode';
 import React, { useContext, useEffect, useRef } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { WorkspaceLeaveContext } from '../hooks/useWorkspaceLeaveGuard';
@@ -52,7 +53,7 @@ const Sidebar: React.FC<SidebarProps> = ({ className = '', onNavigate, collapsed
     {
       label: canManageCampaignContent ? '模组资料' : '可用资料',
       items: [
-        ...(canManageCampaignContent ? [
+        ...(canManageCampaignContent || isAndroidOffline ? [
           { to: '/characters', icon: <Users size={20} />, label: '角色' },
           { to: '/monsters', icon: <Skull size={20} />, label: '怪物' },
           { to: '/locations', icon: <MapPin size={20} />, label: '地点' },
@@ -140,7 +141,7 @@ const Sidebar: React.FC<SidebarProps> = ({ className = '', onNavigate, collapsed
           <Home size={20} />
           <span>返回主页</span>
         </button>
-        <button
+        {!isAndroidOffline && <button
           title={collapsed ? '退出登录' : undefined}
           aria-label={collapsed ? '退出登录' : undefined}
           onClick={() => void leave(logout, true)}
@@ -148,7 +149,7 @@ const Sidebar: React.FC<SidebarProps> = ({ className = '', onNavigate, collapsed
         >
           <LogOut size={20} />
           <span>退出登录</span>
-        </button>
+        </button>}
         <p className="px-3 pt-3 text-xs theme-text-secondary">TRPG 备团工具 · {APP_VERSION}</p>
       </div>
     </div>

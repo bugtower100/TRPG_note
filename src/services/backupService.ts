@@ -1,4 +1,5 @@
 import { UserProfile } from '../types';
+import { downloadResponse } from '../utils/fileDownload';
 import { buildUserHeaders, readApiPayload } from './apiClient';
 import type { CampaignAttachment } from './campaignAttachmentService';
 
@@ -68,17 +69,6 @@ const readDownloadFileName = (response: Response, fallbackName: string) => {
   return fallbackName;
 };
 
-const triggerDownload = (blob: Blob, fileName: string) => {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = fileName;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  URL.revokeObjectURL(url);
-};
-
 async function parseImportResponse(response: Response) {
   if (!response.ok) throw new Error(await readBackupError(response, '备份导入失败'));
   const { payload } = await readApiPayload<BackupImportResult>(response);
@@ -130,8 +120,7 @@ async function readBackupError(response: Response, fallbackMessage: string) {
 }
 
 async function triggerResponseDownload(response: Response, fallbackName: string) {
-  const blob = await response.blob();
-  triggerDownload(blob, readDownloadFileName(response, fallbackName));
+  if (!await downloadResponse(response, readDownloadFileName(response, fallbackName))) return;
   if (response.headers.get('X-TRPG-Backup-Warnings') === 'missing_assets') {
     window.alert('备份已导出，但部分图片在服务器上缺失。请查看包内 warnings.json 清单，补齐图片后重新备份。');
   }

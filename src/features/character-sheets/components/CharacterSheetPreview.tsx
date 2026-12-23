@@ -1,3 +1,4 @@
+import { isAndroidOffline } from '../../../utils/offlineMode';
 import React, { useMemo } from 'react';
 import type { CharacterSheetDocument } from '../../../generated/api';
 import { buildResourceFileUrl } from '../../../services/resourceService';
@@ -185,12 +186,12 @@ const CharacterSheetPreview: React.FC<CharacterSheetPreviewProps> = ({
                   {formatCharacterSheetSystem(sheet.system)}
                   {template.id && template.id !== sheet.system && ' · ' + getStringValue(template.name)}
                 </span>
-                <span className="px-2.5 py-1 rounded-full text-xs border border-theme theme-text-secondary">
+                {!isAndroidOffline && <><span className="px-2.5 py-1 rounded-full text-xs border border-theme theme-text-secondary">
                   {formatCharacterSheetVisibility(sheet.visibility)}
                 </span>
                 <span className="px-2.5 py-1 rounded-full text-xs border border-theme theme-text-secondary">
                   负责人：{sheet.ownerUsername || '未归属'}
-                </span>
+                </span></>}
                 {linkedCharacter && (
                   <button
                     type="button"
@@ -338,7 +339,7 @@ const CharacterSheetPreview: React.FC<CharacterSheetPreviewProps> = ({
           </section>
 
           <section className="page-section">
-            <div className="text-sm font-medium mb-3">协作信息</div>
+            <div className="text-sm font-medium mb-3">{isAndroidOffline ? '更新信息' : '协作信息'}</div>
             <div className="space-y-2 text-sm">
               <div>最后更新：{sheet.updatedByName || '未知'}</div>
               <div>更新时间：{new Date(sheet.updatedAt).toLocaleString()}</div>
@@ -346,7 +347,7 @@ const CharacterSheetPreview: React.FC<CharacterSheetPreviewProps> = ({
             </div>
           </section>
 
-          <section className="page-section">
+          {!isAndroidOffline && <section className="page-section">
             <div className="text-sm font-medium mb-3">成员授权</div>
             <div className="space-y-2">
               {assignedMembers.length > 0 ? assignedMembers.map((member) => (
@@ -360,7 +361,7 @@ const CharacterSheetPreview: React.FC<CharacterSheetPreviewProps> = ({
                 <div className="text-sm theme-text-secondary">当前没有额外的 PL 单独授权。</div>
               )}
             </div>
-          </section>
+          </section>}
         </aside>
       </div>
     </div>

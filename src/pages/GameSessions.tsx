@@ -1,3 +1,4 @@
+import { isAndroidOffline } from '../utils/offlineMode';
 import { useQuery } from '@tanstack/react-query';
 import { queryKeys } from '../query/queryKeys';
 import { characterSheetService } from '../services/characterSheetService';
@@ -458,7 +459,7 @@ function SessionDetail({ session, canEdit, campaignData, members, onChange, onDe
         <div className="text-xs theme-text-secondary">已关联 {session.taskIds.length} 项，其中未完成 {incompleteTaskIds.length} 项。任务状态仍在任务看板中维护。</div>
       </section>
 
-      <section className="theme-card space-y-4 rounded-xl border border-theme p-5">
+      {!isAndroidOffline && <section className="theme-card space-y-4 rounded-xl border border-theme p-5">
         <h3 className="font-semibold">参与成员</h3>
         <div className="flex flex-wrap gap-3">
           {members.map((member) => {
@@ -466,7 +467,7 @@ function SessionDetail({ session, canEdit, campaignData, members, onChange, onDe
             return <label key={member.userId} className="inline-flex items-center gap-2 rounded-full border border-theme px-3 py-2 text-sm"><input disabled={!canEdit} type="checkbox" checked={selected} onChange={() => update({ participantUserIds: selected ? session.participantUserIds.filter((id) => id !== member.userId) : [...session.participantUserIds, member.userId] })} />{member.username}</label>;
           })}
         </div>
-      </section>
+      </section>}
       </div>
 
       <div hidden={activeTab === 'recap'} className="session-tab-content">
@@ -497,7 +498,7 @@ function SessionDetail({ session, canEdit, campaignData, members, onChange, onDe
           <div className="space-y-2 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span>玩家版回顾</span>
-              {canEdit ? (
+              {!isAndroidOffline && canEdit ? (
                 session.playerRecapPublishedAt ? (
                   <button type="button" onClick={() => update({ playerRecapPublishedAt: undefined })} className="rounded-md border border-theme px-3 py-1.5 hover:bg-primary-light">撤回发布</button>
                 ) : (
@@ -506,11 +507,11 @@ function SessionDetail({ session, canEdit, campaignData, members, onChange, onDe
               ) : null}
             </div>
             <textarea disabled={!canEdit} value={session.playerRecap} onChange={(event) => update({ playerRecap: event.target.value })} rows={8} className="w-full resize-y rounded-md border border-theme bg-transparent px-3 py-2" />
-            <p className="text-xs theme-text-secondary">
+            {!isAndroidOffline && <p className="text-xs theme-text-secondary">
               {session.playerRecapPublishedAt
                 ? `已于 ${formatDateTime(session.playerRecapPublishedAt)} 发布；后续编辑会同步到玩家视图。`
                 : session.status !== 'completed' ? '结束场次后才能发布。' : '填写回顾后即可发布。'}
-            </p>
+            </p>}
           </div>
         </div>
       </section>

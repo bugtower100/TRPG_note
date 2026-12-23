@@ -1,20 +1,25 @@
 import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, BookOpen, X, Layers3, Archive, Users, Library, Search, Gauge, IdCard } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, X, Archive, Library, Search, CalendarDays, ListChecks, Smartphone } from 'lucide-react';
 import { APP_VERSION } from '../../constants/appVersion';
+import { isAndroidOffline } from '../../utils/offlineMode';
 import type { TopicId } from './OfficialManual';
 
-const updates = [
-  { id: 'backup', title: '模组备份与恢复', summary: '备份包含角色卡、地图点位和绘制、共享资料及协作历史。完整备份按引用收集图片，缺图时提示并附清单。', icon: Archive },
-  { id: 'online', title: '多人协作保存', summary: '连续输入时保留新修改，切换前检查保存结果。断网后可在当前页面重试，长时间失联会释放编辑锁。', icon: Users },
-  { id: 'play', title: '跑团现场与资料架', summary: '同屏推进流程、记录现场、预览地图和角色卡。可插入时间、标记待办，点击计时器即可隐藏或恢复显示。', icon: Library },
-  { id: 'entities', title: '快速检索', summary: '按 Ctrl / ⌘ + K 搜索名称、标签和正文，按资料类型筛选或查看最近访问。', icon: Search },
-  { id: 'attributes', title: '角色卡属性识别', summary: '导入时，“生命”和“魔法值”等别名会填入 HP 和 MP，保留当前值与上限，不再重复出现在技能列表中。', icon: IdCard },
-  { id: 'start', title: '启动与保存提速', summary: '打开应用时按需加载富文本编辑器，保存模组时跳过未改动的资料。', icon: Gauge },
-  { id: 'update', title: '服务端模块整理', summary: '协作、资源管理和角色卡等功能分开维护，原有操作入口不变。点击查看升级和保留数据的方法。', icon: Layers3 },
+const features = [
+  { id: 'live', title: '跑团现场', summary: '一边推进场景，一边记下玩家的行动。计时器可以随时隐藏。', icon: CalendarDays },
+  { id: 'shelf', title: '本场资料架', summary: '提前放好地图、角色卡和要用的原文页，开团时点开就能看。', icon: Library },
+  { id: 'todo', title: '现场记录与待办', summary: '把没弄清的问题标为待办，下一场接着跟进。', icon: ListChecks },
+  { id: 'lookup', title: '快速检索', summary: isAndroidOffline ? '点顶栏的放大镜，按名称、标签或正文查资料。' : '按 Ctrl / ⌘ + K 搜索资料，也能找回最近看过的条目。', icon: Search },
 ] as const;
 
+const updates = isAndroidOffline ? [
+  { id: 'mobile', title: '手机和平板单机使用', summary: '打开就能记，资料保存在本机。窄屏和横屏都能查看场次。', icon: Smartphone },
+  { id: 'backup', title: '从电脑带来模组', summary: '在电脑导出备份，复制到本机后从“工具与备份”导入。', icon: Archive },
+  ...features,
+] as const : features;
+
 const OfficialManual = lazy(() => import('./OfficialManual'));
-const seenKey = 'trpg:updates-seen:' + APP_VERSION;
+// Bump only when this platform has new features to introduce.
+const seenKey = isAndroidOffline ? 'trpg:updates-seen:android-1.7.5' : 'trpg:updates-seen:v1.7.4';
 
 export function needsUpdateGuide() {
   try { return !localStorage.getItem(seenKey); }
@@ -53,7 +58,7 @@ export default function UpdateGuideDialog({ onClose }: { onClose: () => void }) 
         </Suspense>
       </div> : <>
         <div className="min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-6">
-          <p className="pb-1 pt-4 text-sm theme-text-secondary">点击更新条目，查看相关使用说明。</p>
+          <p className="pb-1 pt-4 text-sm theme-text-secondary">点选新功能，查看具体用法。</p>
           {updates.map(({ id, icon: Icon, title, summary }) => (
             <button type="button" className="update-guide-row" key={id} onClick={() => setTopic(id)}>
               <Icon size={19} className="text-primary" />

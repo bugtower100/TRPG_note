@@ -1,3 +1,4 @@
+import { isAndroidOffline } from '../../../utils/offlineMode';
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, Download, Pencil, Trash2, X } from 'lucide-react';
 import { CampaignConfig, CampaignMember, CampaignMemberRole, CampaignSummary } from '../../../types';
@@ -160,7 +161,7 @@ const OwnedCampaignCard: React.FC<OwnedCampaignCardProps> = ({
             )}
           </div>
         )}
-        <div className="flex items-center gap-2 flex-wrap mb-2 text-xs">
+        {!isAndroidOffline && <div className="flex items-center gap-2 flex-wrap mb-2 text-xs">
           <span className={`px-2 py-1 rounded border ${config?.visibility === 'public' ? 'border-green-300 text-green-700 bg-green-50' : 'border-theme theme-text-secondary bg-theme-card'}`}>
             {config?.visibility === 'public' ? '公开模组' : '私密模组'}
           </span>
@@ -169,10 +170,10 @@ const OwnedCampaignCard: React.FC<OwnedCampaignCardProps> = ({
               已设进入密码
             </span>
           )}
-        </div>
+        </div>}
         <div className="flex items-center justify-between gap-2 text-xs theme-text-secondary">
           <span>最后修改: {new Date(campaign.lastModified).toLocaleDateString()}</span>
-          <span>在线 {onlineMembers.length} / {previewMembers.length || 1}</span>
+          {!isAndroidOffline && <span>在线 {onlineMembers.length} / {previewMembers.length || 1}</span>}
         </div>
       </div>
       <div className="landing-campaign__footer">
@@ -195,7 +196,7 @@ const OwnedCampaignCard: React.FC<OwnedCampaignCardProps> = ({
         </button>
       </div>
       <div hidden={!managementOpen} className="landing-campaign__management">
-        <div data-tour="landing-campaign-members">
+        {!isAndroidOffline && <div data-tour="landing-campaign-members">
           <div className="flex items-center justify-between gap-2 mb-2">
             <div className="text-xs font-semibold theme-text-secondary">成员列表</div>
             <div className="text-[11px] theme-text-secondary">
@@ -257,8 +258,8 @@ const OwnedCampaignCard: React.FC<OwnedCampaignCardProps> = ({
               </span>
             )}
           </div>
-        </div>
-        {canManageCampaign && <div data-tour="landing-campaign-access" className="mt-4 space-y-2">
+        </div>}
+        {!isAndroidOffline && canManageCampaign && <div data-tour="landing-campaign-access" className="mt-4 space-y-2">
           <div className="text-xs font-semibold theme-text-secondary">访问控制</div>
           <select
             value={config?.visibility || 'private'}

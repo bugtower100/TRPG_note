@@ -1,3 +1,4 @@
+import { isAndroidOffline } from '../../utils/offlineMode';
 import { useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ExternalLink, Pin, Search, X } from 'lucide-react';
@@ -33,7 +34,7 @@ export default function QuickReferencePanel({ history, onClose, onOpenEntity, pr
   const shares = useQuery({
     queryKey: queryKeys.campaigns.shares(campaignId, 'received', user?.id),
     queryFn: () => sharingService.listReceivedShares(campaignId, user),
-    enabled: Boolean(campaignId && user && configQuery.isSuccess),
+    enabled: !isAndroidOffline && Boolean(campaignId && user && configQuery.isSuccess),
     refetchInterval: 15_000,
   });
 
@@ -133,7 +134,7 @@ export default function QuickReferencePanel({ history, onClose, onOpenEntity, pr
             <span className="mt-1 block line-clamp-2 text-xs theme-text-secondary">{getSearchExcerpt(entry.content, keyword)}</span>
           </button>
         ))}
-        {configQuery.isSuccess && !matches.length && <p className="py-6 text-sm theme-text-secondary">{shares.isPending ? '正在读取共享资料…' : recentOnly && !keyword && !type ? '尚未访问资料，打开资料后会在这里显示。' : '没有匹配资料，可尝试其他正文片段。'}</p>}
+        {configQuery.isSuccess && !matches.length && <p className="py-6 text-sm theme-text-secondary">{!isAndroidOffline && shares.isPending ? '正在读取共享资料…' : recentOnly && !keyword && !type ? '尚未访问资料，打开资料后会在这里显示。' : '没有匹配资料，可尝试其他正文片段。'}</p>}
       </div>
     </aside>
   );

@@ -2,13 +2,14 @@ import React, { useMemo, useState } from 'react';
 import { ExternalLink, RefreshCw, X } from 'lucide-react';
 import { APP_VERSION } from '../../constants/appVersion';
 import { compareVersions, releaseCheckService, type LatestReleaseInfo } from '../../services/releaseCheckService';
-import ReleaseNotesContent from './ReleaseNotesContent';
+import { useGuide } from './InteractiveGuide';
 
 interface ReleaseUpdateButtonProps {
   className?: string;
 }
 
 const ReleaseUpdateButton: React.FC<ReleaseUpdateButtonProps> = ({ className = '' }) => {
+  const { openUpdates } = useGuide();
   const [loading, setLoading] = useState(false);
   const [latestRelease, setLatestRelease] = useState<LatestReleaseInfo | null>(null);
   const [error, setError] = useState('');
@@ -97,15 +98,10 @@ const ReleaseUpdateButton: React.FC<ReleaseUpdateButtonProps> = ({ className = '
                       发布时间：{new Date(latestRelease.publishedAt).toLocaleString()}
                     </div>
                   )}
-                  <div className="mt-3">
-                    <div className="text-xs font-medium theme-text-secondary">更新内容</div>
-                    <div className="mt-1 max-h-56 overflow-auto rounded border border-theme bg-theme-card px-3 py-2">
-                      <ReleaseNotesContent
-                        content={latestRelease.releaseNotes}
-                        className="text-xs leading-6 theme-text-secondary"
-                      />
-                    </div>
-                  </div>
+                  <button type="button" className="mt-3 text-primary hover:underline"
+                    onClick={() => { setDialogOpen(false); openUpdates(); }}>
+                    查看当前版本的新功能与教程
+                  </button>
                 </div>
               )}
             </div>

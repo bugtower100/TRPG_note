@@ -1,3 +1,4 @@
+import { isAndroidOffline } from '../utils/offlineMode';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useCampaignSession, useCampaignTheme } from '../context/CampaignContext';
 import { Download, Upload, Plus, ChevronDown, HardDrive, LogOut } from 'lucide-react';
@@ -109,7 +110,7 @@ const LandingPage: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    testLatency();
+    if (!isAndroidOffline) testLatency();
   }, [testLatency]);
 
   useEffect(() => {
@@ -256,7 +257,7 @@ const LandingPage: React.FC = () => {
           <div>
             <h1 className="text-2xl font-semibold text-theme-primary">TRPG备团笔记·主页</h1>
             <p className="mt-2 text-sm theme-text-secondary">
-                {user.username}，选择模组以继续准备冒险。
+                {isAndroidOffline ? '单机版 · 换机或卸载前请导出完整备份。' : `${user.username}，选择模组以继续准备冒险。`}
             </p>
             {sessionError && (
               <div className="mt-3 rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700 max-w-xl">
@@ -277,7 +278,7 @@ const LandingPage: React.FC = () => {
             <details className="compact-actions landing-tools">
               <summary>工具与备份</summary>
               <div className="compact-actions__menu">
-             <ReleaseUpdateButton />
+             {!isAndroidOffline && <ReleaseUpdateButton />}
             <button 
                 onClick={() => setImportAssistantOpen(true)}
                 className="flex gap-2 items-center text-sm theme-text-secondary"
@@ -297,21 +298,21 @@ const LandingPage: React.FC = () => {
             <button
                 onClick={() => setExportDialogTarget({ type: 'all' })}
                 className="flex gap-2 items-center text-sm theme-text-secondary"
-                title="导出当前账号下的所有模组备份包"
+                title={isAndroidOffline ? '导出本机所有模组备份包' : '导出当前账号下的所有模组备份包'}
             >
                 <Download size={18} />
                 <span>导出所有模组</span>
             </button>
               </div>
             </details>
-            <button
+            {!isAndroidOffline && <button
               type="button"
               onClick={logout}
               className="inline-flex items-center gap-1.5 rounded-md border border-theme px-3 py-2 text-sm font-medium theme-text-secondary hover:bg-primary-light hover:text-primary"
             >
               <LogOut size={16} aria-hidden="true" />
               退出登录
-            </button>
+            </button>}
             {(isCampaignLoading || isCampaignSaving) && (
               <span className="text-sm theme-text-secondary">
                 {isCampaignLoading ? '正在加载模组...' : '正在保存模组...'}
@@ -324,7 +325,7 @@ const LandingPage: React.FC = () => {
         <div className="landing-toolbar">
           <h2 className="text-base font-semibold">我的模组 <span className="ml-2 text-sm font-normal theme-text-secondary">{campaignList.length}</span></h2>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="relative" ref={passwordMenuRef}>
+            {!isAndroidOffline && <div className="relative" ref={passwordMenuRef}>
                 <button
                     type="button"
                     onClick={() => {
@@ -373,7 +374,7 @@ const LandingPage: React.FC = () => {
                         </div>
                     </div>
                 )}
-            </div>
+            </div>}
             <details className="compact-actions landing-appearance">
               <summary>外观</summary>
               <div className="compact-actions__menu">
@@ -430,7 +431,7 @@ const LandingPage: React.FC = () => {
         {/* Campaign List */}
         {campaignList.length === 0 && <div className="landing-empty">
           <p className="font-medium">还没有模组</p>
-          <p className="mt-2 text-sm theme-text-secondary">点击“新建模组”开始，或从“工具与备份”导入已有模组。</p>
+          <p className="mt-2 text-sm theme-text-secondary">{isAndroidOffline ? '新建模组，或从“工具与备份”导入。' : '点击“新建模组”开始，或从“工具与备份”导入已有模组。'}</p>
         </div>}
         <div className="landing-campaign-grid" data-tour="landing-campaign-list">
           {/* Existing Campaigns */}
@@ -475,7 +476,7 @@ const LandingPage: React.FC = () => {
           ))}
         </div>
 
-        {publicCampaigns.length > 0 && (
+        {!isAndroidOffline && publicCampaigns.length > 0 && (
           <div className="mt-8">
             <div className="mb-3">
               <h3 className="text-lg font-semibold">公开模组</h3>

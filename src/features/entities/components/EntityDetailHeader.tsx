@@ -1,3 +1,4 @@
+import { isAndroidOffline } from '../../../utils/offlineMode';
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import EntityShareActions from '../../../components/common/EntityShareActions';
@@ -45,8 +46,8 @@ const EntityDetailHeader = <T extends BaseEntity>({
   );
 
   return (
-    <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 border-b pb-3">
-      <div className="flex items-center gap-3 sm:gap-4 min-w-0 flex-1">
+    <div className={`flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 border-b pb-3 ${isAndroidOffline ? 'sm:flex-wrap' : ''}`}>
+      <div className={`flex items-center gap-3 sm:gap-4 min-w-0 flex-1 ${isAndroidOffline ? 'max-w-full sm:min-w-[min(16rem,100%)]' : ''}`}>
         {!hideBackButton && (
           <button
             onClick={() => navigate(backTo)}

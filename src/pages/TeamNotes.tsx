@@ -1,3 +1,4 @@
+import { isAndroidOffline } from '../utils/offlineMode';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useCollaborationEditor } from '../hooks/useCollaborationEditor';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -12,6 +13,8 @@ import { CampaignConfig, TeamNoteDocument } from '../types';
 import { teamNotesService } from '../services/teamNotesService';
 import { useSearchParams } from 'react-router-dom';
 import { getCampaignRoleLabel } from '../utils/campaignRoles';
+
+const noteLabel = isAndroidOffline ? '笔记' : '团队笔记';
 
 const mergeSavedNote = (notes: TeamNoteDocument[], saved: TeamNoteDocument) => {
   if (saved.sortLocked) {
@@ -63,7 +66,7 @@ const TeamNotes: React.FC = () => {
       return teamNotesService.getConfig(currentCampaignId, user);
     },
     enabled: Boolean(currentCampaignId && user),
-    refetchInterval: editing ? false : 15_000,
+    refetchInterval: isAndroidOffline || editing ? false : 15_000,
   });
   const notesQuery = useQuery({
     queryKey: notesQueryKey,
@@ -74,7 +77,7 @@ const TeamNotes: React.FC = () => {
       return teamNotesService.listTeamNotes(currentCampaignId, user);
     },
     enabled: Boolean(currentCampaignId && user),
-    refetchInterval: editing ? false : 15_000,
+    refetchInterval: isAndroidOffline || editing ? false : 15_000,
   });
 
   const summarizeNote = (note: { title: string; content: string }) => {
@@ -98,7 +101,7 @@ const TeamNotes: React.FC = () => {
   useEffect(() => {
     const error = notesQuery.error ?? configQuery.error;
     if (!error) return;
-    setStatusText(error instanceof Error ? error.message : '团队笔记加载失败');
+    setStatusText(error instanceof Error ? error.message : `${noteLabel}加载失败`);
   }, [configQuery.error, notesQuery.error]);
 
   useEffect(() => {
@@ -117,7 +120,7 @@ const TeamNotes: React.FC = () => {
     setSearchParams(nextParams, { replace: true });
   }, [editing, notes, requestedNoteId, searchParams, setSearchParams]);
 
-  const title = draftTitle.trim() || '新的团队笔记';
+  const title = draftTitle.trim() || `新的${noteLabel}`;
   const editor = useCollaborationEditor<TeamNoteDocument>({
     id: selectedNoteId, editing, setEditing, setStatus: setStatusText, setConflict: setConflictNote,
     draft: JSON.stringify([title, draftContent]),
@@ -166,13 +169,13 @@ const TeamNotes: React.FC = () => {
     setBusy(true);
     try {
       if (editing && !await editor.stop()) return;
-      const created = await teamNotesService.createTeamNote(currentCampaignId, user, '新的团队笔记');
+      const created = await teamNotesService.createTeamNote(currentCampaignId, user, `新的${noteLabel}`);
       setNotes((prev) => [created, ...prev]);
       queryClient.setQueryData<TeamNoteDocument[]>(notesQueryKey, (prev = []) => [created, ...prev]);
       setSelectedId(created.id);
       setDraftTitle(created.title);
       setDraftContent(created.content);
-      setStatusText('已创建团队笔记');
+      setStatusText(`已创建${noteLabel}`);
     } catch (error) {
       setStatusText(error instanceof Error ? error.message : '创建笔记失败');
     } finally {
@@ -207,7 +210,7 @@ const TeamNotes: React.FC = () => {
         setDraftTitle('');
         setDraftContent('');
       }
-      setStatusText('团队笔记已删除');
+      setStatusText(`${noteLabel}已删除`);
     } catch (error) {
       setStatusText(error instanceof Error ? error.message : '删除笔记失败');
     } finally {
@@ -288,11 +291,11 @@ const TeamNotes: React.FC = () => {
         <div className="flex flex-col lg:flex-row lg:items-end gap-4 lg:justify-between">
           <div>
             <h2 className="text-xl sm:text-2xl font-bold">跑团笔记</h2>
-            <div className="text-sm theme-text-secondary mt-1">
+            {!isAndroidOffline && <div className="text-sm theme-text-secondary mt-1">
               当前身份：{getCampaignRoleLabel(memberRole)} · 模组可见性：{config?.visibility === 'public' ? '公开' : '私密'}
-            </div>
+            </div>}
           </div>
-          <div className="text-sm theme-text-secondary">模组公开/私密请在主页设置</div>
+          {!isAndroidOffline && <div className="text-sm theme-text-secondary">模组公开/私密请在主页设置</div>}
         </div>
         {statusText && <div className="mt-3 text-sm theme-text-secondary">{statusText}</div>}
         {editor.retry && <button type="button" onClick={editor.retry} className="mt-2 text-sm underline">重试保存</button>}
@@ -375,7 +378,7 @@ const TeamNotes: React.FC = () => {
                 </div>
               );
             })}
-            {notes.length === 0 && <div className="text-sm theme-text-secondary p-2">还没有团队笔记</div>}
+            {notes.length === 0 && <div className="text-sm theme-text-secondary p-2">还没有{noteLabel}</div>}
           </div>
         </aside>
 
@@ -432,7 +435,7 @@ const TeamNotes: React.FC = () => {
                   <RichTextEditor
                     value={draftContent}
                     onChange={setDraftContent}
-                    placeholder="记录团队共用笔记..."
+                    placeholder={isAndroidOffline ? '记录跑团笔记...' : '记录团队共用笔记...'}
                     minHeight="420px"
                     mode="edit"
                   />
@@ -444,14 +447,14 @@ const TeamNotes: React.FC = () => {
               )}
             </div>
           ) : (
-            <div className="h-full flex items-center justify-center theme-text-secondary">请选择或新建一条团队笔记</div>
+            <div className="h-full flex items-center justify-center theme-text-secondary">请选择或新建一条{noteLabel}</div>
           )}
         </section>
       </div>
       <ConfirmDialog
         open={Boolean(deletingNote)}
-        title="确认删除团队笔记"
-        description={`确定要删除团队笔记「${deletingNote?.title || '未命名笔记'}」吗？此操作不可恢复。`}
+        title={`确认删除${noteLabel}`}
+        description={`确定要删除${noteLabel}「${deletingNote?.title || '未命名笔记'}」吗？此操作不可恢复。`}
         confirmText="删除"
         cancelText="取消"
         onCancel={() => setDeletingNote(null)}

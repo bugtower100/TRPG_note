@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { Link as RouterLink, useInRouterContext } from 'react-router-dom';
 import { prepTopics } from './updateTopics';
+import { isAndroidOffline } from '../../utils/offlineMode';
 import PrepTutorial from './PrepTutorial';
 import { Archive, ArrowLeft, ArrowRight, BookOpen, BrainCircuit, CalendarDays, Cloud, Database, ExternalLink, Images, Kanban, Layers3, Map, Network, PackageOpen, RefreshCw, Search, Settings2, Smartphone, Sparkles, UserRound, Users, Wifi } from 'lucide-react';
 
@@ -46,11 +47,15 @@ const moduleGroups = [
 
 const topics = [
   { id: 'start', title: '快速开始', summary: '下载安装、创建模组，完成第一份备团资料。', category: '入门', icon: Sparkles },
-  { id: 'update', title: '如何更新', summary: '保留原有 data 目录，替换程序并核对版本。', category: '入门', icon: RefreshCw },
+  { id: 'update', title: '如何更新', summary: isAndroidOffline ? '先备份资料，再覆盖安装新版 APK。' : '保留原有 data 目录，替换程序并核对版本。', category: '入门', icon: RefreshCw },
   { id: 'account', title: '账号与密码', summary: '登录、修改密码和区分模组进入密码。', category: '入门', icon: UserRound },
   ...prepTopics.map(topic => ({ ...topic, category: '双栏与规则' as const })),
   { id: 'modules', title: '各版块如何使用', summary: '按跑团、资料、整理工具找到对应入口。', category: '使用', icon: Layers3 },
   { id: 'entities', title: '角色等资料卡片怎么整理', summary: '角色、怪物、地点、组织、事件和角色卡的共通用法。', category: '使用', icon: BookOpen },
+  { id: 'live', title: '跑团现场', summary: '开始场次、推进流程和切换计时显示。', category: '使用', icon: CalendarDays },
+  { id: 'shelf', title: '本场资料架', summary: '预览地图、角色卡和指定页的原文。', category: '使用', icon: Layers3 },
+  { id: 'todo', title: '现场记录与待办', summary: '插入时间、标记问题和带入下一场。', category: '使用', icon: BookOpen },
+  { id: 'lookup', title: '快速检索', summary: '在模组内搜索资料，查看最近访问。', category: '使用', icon: Search },
   { id: 'play', title: '跑团工作台怎么使用', summary: '总览、线索、任务、团队笔记和场次回顾。', category: '使用', icon: Kanban },
   { id: 'maps', title: '地图怎么使用', summary: '上传底图、放置点位、调整视图和使用画板。', category: '使用', icon: Map },
   { id: 'relation', title: '关系图怎么使用', summary: '添加人物节点、连线、编辑关系与操作画布。', category: '使用', icon: Network },
@@ -61,13 +66,14 @@ const topics = [
   { id: 'online', title: '如何联机与定向分享', summary: '让玩家加入模组、只向指定 PL 分享卡片，并设置副 GM。', category: '连接', icon: Users },
   { id: 'onlineFaq', title: '联机常见问题', summary: '排查无法连接、找不到模组和同步延迟。', category: '连接', icon: Wifi },
   { id: 'cloud', title: '如何上云', summary: '在 Windows 云服务器运行程序，或使用 Docker 部署到云服务器、NAS。', category: '连接', icon: Cloud },
-  { id: 'mobile', title: '如何在手机上使用', summary: '局域网或云端访问同一套数据。', category: '连接', icon: Smartphone },
+  { id: 'mobile', title: 'Android 手机和平板', summary: '离线使用、切换布局及与电脑传递模组资料。', category: '入门', icon: Smartphone },
   { id: 'settings', title: '设置与外观', summary: '主题、编辑偏好、回收站和版本信息。', category: '维护', icon: Settings2 },
   { id: 'resources', title: '图片资源怎么管理', summary: '上传、分类、复用和删除图片资源。', category: '维护', icon: Images },
   { id: 'database', title: '如何检查数据库', summary: '使用随包提供的数据库检查工具.exe。', category: '维护', icon: Database },
 ] as const;
 
 export type TopicId = typeof topics[number]['id'];
+const availableTopics = topics.filter(item => !isAndroidOffline || !['account', 'online', 'onlineFaq', 'cloud', 'database'].includes(item.id));
 type SettingsSection = 'general' | 'data' | 'resources' | 'recycle' | 'updates';
 
 // The update dialog also offers the manual before a campaign has been opened.
@@ -82,9 +88,9 @@ const OfficialManual = ({ initialTopic = null, onOpenSettingsSection }: {
   const [topicId, setTopicId] = useState<TopicId | null>(initialTopic);
   const layout = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState('');
-  const topic = topics.find((item) => item.id === topicId);
+  const topic = availableTopics.find((item) => item.id === topicId);
   const tutorial = prepTopics.find(item => item.id === topicId);
-  const visibleTopics = topics.filter(item =>
+  const visibleTopics = availableTopics.filter(item =>
     [item.title, item.summary, item.category, 'keywords' in item && item.keywords].filter(Boolean).join(' ').toLowerCase().includes(query.trim().toLowerCase()));
   const openTopic = (id: TopicId | null) => {
     setTopicId(id);
@@ -100,9 +106,9 @@ const OfficialManual = ({ initialTopic = null, onOpenSettingsSection }: {
       <nav className="manual-nav" aria-label="官方手册目录">
         <button type="button" className={!topicId ? 'is-active' : ''} onClick={() => openTopic(null)}><BookOpen size={17} />手册首页</button>
         {(['入门', '双栏与规则', '使用', '连接', '维护'] as const).map((category) => (
-          <div key={category}>
+          availableTopics.some(item => item.category === category) && <div key={category}>
             <p className="manual-nav-label">{category}</p>
-            {topics.filter((item) => item.category === category).map((item) => (
+            {availableTopics.filter((item) => item.category === category).map((item) => (
               <button key={item.id} type="button" className={topicId === item.id ? 'is-active' : ''} onClick={() => openTopic(item.id)}>{item.title}</button>
             ))}
           </div>
@@ -127,7 +133,7 @@ const OfficialManual = ({ initialTopic = null, onOpenSettingsSection }: {
             </section>
 
             <div className="manual-contact-grid">
-              <a href={SOURCE_URL} target="_blank" rel="noopener noreferrer" className="manual-contact-card"><span>源码与问题反馈</span><strong>GitHub 仓库</strong><ExternalLink size={17} /></a>
+              {!isAndroidOffline && <a href={SOURCE_URL} target="_blank" rel="noopener noreferrer" className="manual-contact-card"><span>源码与问题反馈</span><strong>GitHub 仓库</strong><ExternalLink size={17} /></a>}
               <div className="manual-contact-card"><span>交流与反馈</span><strong>QQ 群 {QQ_GROUP}</strong><span className="text-xs theme-text-secondary">入群请在 QQ 中搜索群号</span></div>
             </div>
 
@@ -149,7 +155,12 @@ const OfficialManual = ({ initialTopic = null, onOpenSettingsSection }: {
             <p className="manual-lead">{topic.summary}</p>
             {tutorial && <PrepTutorial id={tutorial.id} onOpen={openTopic} />}
 
-            {topicId === 'start' && <>
+            {isAndroidOffline && topicId === 'start' && <>
+              <p>在首页新建模组，或打开“工具与备份”导入电脑上的模组备份。进入模组后，可从导航中打开角色、地点和场次。</p>
+              <p>本机保存不需要联网。退出前请确认已保存，换机或卸载前请先导出完整备份。</p>
+              <button type="button" className="manual-inline-action" onClick={() => openTopic('mobile')}>了解手机版 <ArrowRight size={16} /></button>
+            </>}
+            {!isAndroidOffline && topicId === 'start' && <>
               <h3>1. 下载并启动</h3>
               <p>从 <a href={RELEASE_URL} target="_blank" rel="noopener noreferrer">GitHub Releases</a> 下载对应系统的安装包。Windows 用户先完整解压到独立文件夹，再运行 <code>TRPG模组笔记.exe</code>。数据保存在程序同文件夹下的 <code>data</code> 目录。若程序直接放在桌面或下载文件夹，启动时会提示整理；已有 <code>data</code> 文件夹也要与程序一起移动。</p>
               <p>程序启动后会在默认浏览器打开页面。需要调整时，可右键系统托盘图标，勾选或取消“启动时自动打开网页”；“开机自启动”在后台运行时仍不会弹出网页。</p>
@@ -161,8 +172,11 @@ const OfficialManual = ({ initialTopic = null, onOpenSettingsSection }: {
               <p>在 <Link to="/play">跑团工作台</Link> 查看任务、线索、团队笔记和场次。需要把资料分享给玩家时，再按模组权限设置可见范围。</p>
             </>}
 
-            {topicId === 'update' && <>
-              <p>新版本第一次打开时会显示“本次更新”。点一项功能即可阅读教程。关闭后，在登录页或主页点“本次更新与手册”，也可以从“设置 → 版本与更新”重新打开。</p>
+            {isAndroidOffline && topicId === 'update' && <>
+              <p>先把完整备份保存到应用外的文件夹，再打开采用相同签名的新版 APK 覆盖安装。卸载或清除应用数据会删除本机资料。</p>
+            </>}
+            {!isAndroidOffline && topicId === 'update' && <>
+              <p>有新功能时，首次打开会显示“本次更新”。点一项功能即可阅读教程。关闭后，在登录页或主页点“本次更新与手册”，也可以从“设置 → 版本与更新”重新打开。</p>
               <h3>Windows 桌面版</h3>
               <ol><li>先从系统托盘彻底退出旧版程序，并导出完整备份，或复制原程序文件夹中的 <code>data</code> 目录留存。</li><li>从 <a href={RELEASE_URL} target="_blank" rel="noopener noreferrer">GitHub Releases</a> 下载新版压缩包，解压到临时位置。</li><li>把新版 <code>TRPG模组笔记.exe</code> 和 <code>数据库检查工具.exe</code> 复制到原来的程序文件夹，替换旧程序文件；保留原有 <code>data</code> 目录。</li><li>重新启动，在“设置 → 版本与更新”核对版本，并检查原有模组是否仍在。</li></ol>
               <p className="manual-notice">请检查自己是否放在单一文件夹下！如果更新后看不到旧模组，先确认启动的是原文件夹里的程序。</p>
@@ -181,8 +195,8 @@ const OfficialManual = ({ initialTopic = null, onOpenSettingsSection }: {
             </>}
 
             {topicId === 'modules' && <>
-              <p>左侧导航按跑团、模组资料、整理工具和管理分组。玩家账号只会看到获授权的资料与功能。</p>
-              {moduleGroups.map((group) => <section key={group.title}><h3>{group.title}</h3><div className="manual-module-list">{group.items.map((item) => <div key={item.name}>{!onOpenSettingsSection ? <strong>{item.name}</strong> : item.path === '/settings' ? <button type="button" onClick={() => onOpenSettingsSection('general')}>{item.name} <ArrowRight size={14} /></button> : <Link to={item.path}>{item.name} <ArrowRight size={14} /></Link>}<p>{item.description}</p></div>)}</div></section>)}
+              <p>导航按跑团、模组资料、整理工具和管理分组。{!isAndroidOffline && '玩家账号只会看到获授权的资料与功能。'}</p>
+              {moduleGroups.map((group) => <section key={group.title}><h3>{group.title}</h3><div className="manual-module-list">{group.items.filter(item => !isAndroidOffline || item.path !== '/shared-content').map((item) => <div key={item.name}>{!onOpenSettingsSection ? <strong>{item.name}</strong> : item.path === '/settings' ? <button type="button" onClick={() => onOpenSettingsSection('general')}>{item.name} <ArrowRight size={14} /></button> : <Link to={item.path}>{item.name} <ArrowRight size={14} /></Link>}<p>{item.description}</p></div>)}</div></section>)}
               <h3>按操作查看详细说明</h3>
               <p>角色、怪物、地点、组织、事件等资料卡片的基本操作相近，放在同一篇说明；画布类工具和跑团工作台各有独立步骤。</p>
               {(['entities', 'play', 'maps', 'relation', 'timeline', 'mindMap'] as const).map((id) => (
@@ -194,28 +208,55 @@ const OfficialManual = ({ initialTopic = null, onOpenSettingsSection }: {
 
             {topicId === 'entities' && <>
               <button type="button" className="manual-inline-action" onClick={() => openTopic('attributes')}>从原文提取属性，创建角色或怪物 <ArrowRight size={16} /></button>
-              <h3>快速检索</h3>
-              <p>点击顶栏放大镜，或按 Ctrl + K（Mac 用 ⌘ + K）。可按类型筛选名称、标签和正文，也可切到“最近访问”。按 Enter 打开首项，按 ↓ 选择其他结果，Esc 关闭。访问记录按账号与模组保存在当前浏览器，只显示仍有权查看的资料。</p>
+              <button type="button" className="manual-inline-action" onClick={() => openTopic('lookup')}>快速检索和最近访问 <ArrowRight size={16} /></button>
               <h3>先建立资料，再补充内容</h3>
               <p>在角色、怪物、地点、组织或事件列表中创建条目，填写名称后进入详情页。可以先记最常用的身份、地点或事件经过，再按需要补充正文、分区、条目和图片。角色卡在“角色卡”版块单独管理，适合记录属性和跑团时需要查阅的数值。</p>
               <h3>把资料串起来</h3>
               <p>需要说明人物之间的关系时使用 <button type="button" className="manual-text-link" onClick={() => openTopic('relation')}>关系图</button>；地点需要空间位置时使用 <button type="button" className="manual-text-link" onClick={() => openTopic('maps')}>地图</button>；事件需要先后顺序时使用 <button type="button" className="manual-text-link" onClick={() => openTopic('timeline')}>时间线</button>。这些工具和资料卡片各有用途，不必在创建卡片时一次填完。</p>
+              {!isAndroidOffline && <>
               <h3>只给玩家看选定内容</h3>
               <p>GM 或副 GM 打开资料详情后，可点“分享整张卡片”；只想透露一部分时，在对应区块或条目的“…”菜单中选择“分享区块”或“分享条目”。在弹窗里只勾选目标 PL，并选择“仅查看”。详细步骤见 <button type="button" className="manual-text-link" onClick={() => openTopic('online')}>如何联机与定向分享</button>。</p>
+              </>}
             </>}
 
             {topicId === 'play' && <>
               <p>进入 <Link to="/play">跑团工作台</Link> 后，用上方的“总览、线索、任务、笔记、场次”标签切换。总览会汇总正在使用的内容，适合开团时先检查进度。</p>
+              {isAndroidOffline ? <p>在“场次”新建一次跑团，填写本场目标，按顺序添加流程，再选出要用的资料。</p> : <>
               <h3>GM 的准备顺序</h3>
               <ol><li>在线索中建立待揭示的信息；需要让玩家看到时，再对指定成员分享。</li><li>在任务看板建立准备事项、安排成员并更新状态。GM 可设置 PL 是否能查看或编辑看板。</li><li>用团队笔记记录多人需要共同查看的决定；进入编辑状态后留意自动保存提示，切换栏目时若尚未保存，页面会先处理保存。</li><li>在“场次”建立一次跑团的准备页，记录目标、流程、关联任务和现场内容。场次结束后，填写玩家回顾并点击“发布给玩家”；未完成的场次或空白回顾不能发布。</li></ol>
-              <h3>跑团现场</h3>
-              <p>点击“现场”可提前查看布局，点“开始场次”才开始计时。点击右上角的时间隐藏计时，点击原位置的时钟图标恢复显示。这个选择按账号保存在当前浏览器，不影响场次起止时间。顶栏可展开导航、检索资料或切换全屏。小屏幕可在“流程”“记录”和“资料”间切换。</p>
-              <p>点击流程节点可切换当前场景。“完成并继续”会推进到下一项，旁边的“…”可跳过或顺延。现场记录可插入当前时间，选中文字再点“标为待办”即可加入未解决问题，未选择文字时使用光标所在段落。问题解决后打勾，创建下一场时只带入未勾选的问题。结束后在“复盘”单独编写玩家回顾。</p>
-              <h3>本场资料架</h3>
-              <p>在“准备”中选择资料，或在“现场”的资料架点击“添加”，选择类型和条目后点“加入”。在现场点击条目预览，地图可以缩放、平移和查看点位。点击打开图标查看完整资料。选择 PDF 或 Word 原文时填写页码，即可从资料架跳至对应页。Word 页码以当前设备的排版为准。置顶资料排在前面，并会带到下一场。</p>
+
               <h3>PL 看到什么</h3>
               <p>PL 可查看收到的线索分享、获授权的任务看板和团队笔记，以及 GM 已发布的场次回顾。主持人的未发布准备内容不会自动出现在玩家界面。</p>
+              </>}
+              <button type="button" className="manual-inline-action" onClick={() => openTopic('live')}>跑团现场与计时器 <ArrowRight size={16} /></button>
+              <button type="button" className="manual-inline-action" onClick={() => openTopic('shelf')}>本场资料架 <ArrowRight size={16} /></button>
+              <button type="button" className="manual-inline-action" onClick={() => openTopic('todo')}>现场记录与待办 <ArrowRight size={16} /></button>
               <p>场次目标和流程输入框可按 Enter 添加。其他操作以页面按钮和保存提示为准。</p>
+            </>}
+
+            {topicId === 'live' && <>
+              <p>打开“跑团工作台 → 场次”，新建或选择一场跑团，在“准备”里按顺序添加流程。</p>
+              <p>点击“现场”可提前查看布局，点“开始场次”才开始计时。点击右上角的时间隐藏计时，点击原位置的时钟图标恢复显示。这个选择按账号保存在当前浏览器，不影响场次起止时间。顶栏可展开导航、检索资料或切换全屏。小屏幕可在“流程”“记录”和“资料”间切换。</p>
+              <p>点选流程节点即可切换场景。“完成并继续”会推进到下一项，点“…”可以跳过或顺延。</p>
+              <button type="button" className="manual-inline-action" onClick={() => openTopic('shelf')}>把地图和原文放到资料架 <ArrowRight size={16} /></button>
+              <button type="button" className="manual-inline-action" onClick={() => openTopic('todo')}>记录现场并跟进待办 <ArrowRight size={16} /></button>
+            </>}
+
+            {topicId === 'shelf' && <>
+              <p>在“跑团工作台 → 场次”里打开要准备的场次。窄屏下进入“现场”后，点“资料”切换到资料架。</p>
+              <p>在“准备”中选择资料，或在“现场”的资料架点击“添加”，选择类型和条目后点“加入”。在现场点击条目预览，地图可以缩放、平移和查看点位。点击打开图标查看完整资料。选择 PDF 或 Word 原文时填写页码，即可从资料架跳至对应页。Word 页码以当前设备的排版为准。置顶资料排在前面，并会带到下一场。</p>
+            </>}
+
+            {topicId === 'todo' && <>
+              <p>在“场次 → 现场”打开记录区。点“插入时间”后输入现场发生的事。</p>
+              <p>选中还需要跟进的文字，点“标为待办”。不选文字时，会把光标所在段落加入未解决问题。</p>
+              <p>问题解决后，在对应条目前打勾。创建下一场时只会带入未勾选的问题。</p>
+            </>}
+
+            {topicId === 'lookup' && <>
+              <p>打开模组，点顶栏放大镜，输入角色名、标签或记得的一段正文。点选结果即可查看详情。想缩小范围时，先选资料类型再搜索。</p>
+              <p>切到“最近访问”可以重新打开看过的资料，记录保存在本机。</p>
+              {!isAndroidOffline && <p>键盘操作可用 Ctrl + K（Mac 用 ⌘ + K）打开检索，按 ↓ 选择结果，Enter 打开，Esc 关闭。</p>}
             </>}
 
             {topicId === 'maps' && <>
@@ -262,6 +303,7 @@ const OfficialManual = ({ initialTopic = null, onOpenSettingsSection }: {
             </>}
 
             {topicId === 'backup' && <>
+              {isAndroidOffline && <p>在电脑上导出完整备份，把文件复制到手机或平板。在应用首页点“工具与备份”，选择导入文件。先核对预览，选择“添加导入”即可保留原来的模组。</p>}
               <h3>备份一个模组还是全部模组？</h3>
               <p>备份包含共享资料及协作版本记录，请妥善保管。导入副本时，共享资料转给导入者。覆盖同一模组时，仍有相同分享对象和范围的资料沿用本地权限，其余资料转给导入者。旧版包覆盖时保留本地共享资料和协作历史。</p>
               <p>服务器会先生成临时压缩包，请预留相应磁盘空间。若下载后提示缺图，可查看包内 <code>warnings.json</code> 的文件清单，补齐后重新导出。</p>
@@ -270,7 +312,7 @@ const OfficialManual = ({ initialTopic = null, onOpenSettingsSection }: {
               <h3>如何恢复？</h3>
               <p>在“设置 → 备份与导入”使用导入助手，或从首页“工具与备份”进入导入流程。请核对预览中的模组和资料数量。添加导入会创建私有副本，覆盖导入保留本地模组的归属、成员和访问设置。旧版包缺少的独立角色卡和地图只在覆盖时保留本地已有内容。导入后检查资料与图片。备团包只用于分享选定内容，不能代替完整备份。</p>
               <h3>如何防止本机数据丢失？</h3>
-              <p>首页“工具与备份 → 自动备份”可设置数据库自动备份。数据库快照不包含单独存放的图片和原文。手动更新程序前，也建议保存一份完整备份，并保留程序旁的 <code>data</code> 目录。</p>
+              {!isAndroidOffline && <p>首页“工具与备份 → 自动备份”可设置数据库自动备份。数据库快照不包含单独存放的图片和原文。手动更新程序前，也建议保存一份完整备份，并保留程序旁的 <code>data</code> 目录。</p>}
             </>}
 
             {topicId === 'online' && <>
@@ -320,12 +362,21 @@ const OfficialManual = ({ initialTopic = null, onOpenSettingsSection }: {
             </>}
 
             {topicId === 'mobile' && <>
+              <h3>Android 单机版</h3>
+              <p>在 64 位 ARM 手机或平板上安装同一个 APK。首次打开就可以新建模组，不需要登录、启动电脑或连接服务器。此版本不提供联机、多人协作或自动同步。</p>
+              <p>窄屏下可在跑团现场切换流程、记录和资料架。平板横屏或分屏时，布局会根据可用宽度调整。</p>
+              <h3>与电脑互传</h3>
+              <p>迁移整份模组时，在原设备上导出完整备份，按需勾选 PDF 和 Word 原文。把文件复制到另一台设备后，从“工具与备份”导入。只需部分内容时，可使用备团包。</p>
+              <p>两台设备各自保存修改。覆盖导入前请备份，卸载或清除应用数据前请把备份保存到应用外。</p>
+              {!isAndroidOffline && <>
+              <h3>通过手机浏览器联机</h3>
               <p>手机不必安装桌面 EXE，使用浏览器打开正在运行的应用即可。手机和电脑登录后访问的是同一套服务器数据。</p>
               <h3>同一 Wi-Fi 下</h3>
               <p>保持电脑上的应用运行，在手机浏览器打开 <code>http://电脑的局域网 IP:端口/web</code>。端口以电脑实际打开的地址为准；若无法连接，检查电脑防火墙和两台设备是否在同一网络。</p>
               <h3>外出访问</h3>
               <p>要从其他网络长期访问，建议部署到云服务器，再用手机打开云端地址。</p>
               <button type="button" className="manual-inline-action" onClick={() => openTopic('cloud')}>继续阅读：如何上云 <ArrowRight size={16} /></button>
+              </>}
             </>}
 
             {topicId === 'settings' && <>
@@ -348,7 +399,7 @@ const OfficialManual = ({ initialTopic = null, onOpenSettingsSection }: {
               <p>如果没有找到数据库，请先确认程序和检查工具在同一目录，或在命令行用 <code>--database-path</code> 指定实际路径。</p>
             </>}
 
-            <div className="manual-article-footer"><span>仍有疑问？</span><a href={`${SOURCE_URL}/issues`} target="_blank" rel="noopener noreferrer">提交 GitHub Issue <ExternalLink size={14} /></a><span>或加入 QQ 群 {QQ_GROUP}</span></div>
+            <div className="manual-article-footer"><span>仍有疑问？</span>{!isAndroidOffline && <a href={`${SOURCE_URL}/issues`} target="_blank" rel="noopener noreferrer">提交 GitHub Issue <ExternalLink size={14} /></a>}<span>加入 QQ 群 {QQ_GROUP}</span></div>
           </article>
         )}
       </div>

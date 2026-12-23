@@ -1,3 +1,4 @@
+import { isAndroidOffline } from '../../utils/offlineMode';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -154,7 +155,7 @@ const LocationMaps: React.FC = () => {
       return locationMapService.load(currentCampaignId, user);
     },
     enabled: Boolean(currentCampaignId && user),
-    refetchInterval: pointEditorDirty || nameDirty || placingPoint || drawingEnabled || Boolean(dragPreview) || Boolean(resizePreview)
+    refetchInterval: isAndroidOffline || pointEditorDirty || nameDirty || placingPoint || drawingEnabled || Boolean(dragPreview) || Boolean(resizePreview)
       ? false
       : 15_000,
   });
@@ -205,7 +206,7 @@ const LocationMaps: React.FC = () => {
       return locationMapDrawingService.load(currentCampaignId, activeMap.id, user);
     },
     enabled: Boolean(currentCampaignId && activeMap?.imageRef && user),
-    refetchInterval: 3_000,
+    refetchInterval: isAndroidOffline ? false : 3_000,
   });
 
   const updateDrawingCache = useCallback((document: LocationMapDrawingDocument) => {
@@ -763,7 +764,7 @@ const LocationMaps: React.FC = () => {
   const handleClearDrawing = async () => {
     const affectedCount = canManageCampaignContent ? drawingShapes.length : ownDrawingShapes.length;
     if (affectedCount === 0) return;
-    const description = canManageCampaignContent
+    const description = isAndroidOffline ? '确定清空当前地图上的全部绘制吗？此操作不能整体撤回。' : canManageCampaignContent
       ? '确定清空当前地图上所有成员的联机画板内容吗？此操作不能整体撤回。'
       : '确定清空你在当前地图上绘制的全部内容吗？不会影响其他成员。';
     if (!window.confirm(description)) return;
@@ -864,12 +865,12 @@ const LocationMaps: React.FC = () => {
       {statusText ? (
         <div className="map-status rounded border border-theme bg-theme-card px-3 py-2 text-sm">{statusText}</div>
       ) : null}
-      {refreshPaused ? (
+      {!isAndroidOffline && refreshPaused ? (
         <div className="map-feedback rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800">
           正在本地编辑，联机自动刷新已暂停；保存或退出编辑后会恢复。
         </div>
       ) : null}
-      {remoteUpdateAvailable ? (
+      {!isAndroidOffline && remoteUpdateAvailable ? (
         <div className="flex flex-col gap-2 rounded border border-blue-300 bg-blue-50 px-3 py-2 text-sm text-blue-800 sm:flex-row sm:items-center sm:justify-between">
           <span>已载入其他客户端保存的最新地图内容。</span>
           <button
@@ -883,7 +884,7 @@ const LocationMaps: React.FC = () => {
       ) : null}
       {mapQuery.isRefetchError ? (
         <div className="flex flex-col gap-2 rounded border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700 sm:flex-row sm:items-center sm:justify-between">
-          <span>联机刷新失败，当前仍显示上一次成功加载的内容。</span>
+          <span>{isAndroidOffline ? '地图刷新失败，当前仍显示上一次成功加载的内容。' : '联机刷新失败，当前仍显示上一次成功加载的内容。'}</span>
           <button
             type="button"
             onClick={() => void mapQuery.refetch()}
@@ -1139,7 +1140,7 @@ const LocationMaps: React.FC = () => {
                       {placingPoint ? '取消放置' : '放置点位'}
                     </button>
                   </div>
-                  <p className="text-xs theme-text-secondary">临时点位只保存在地图；新增地点同名时关联已有档案。新点位默认不向 PL 显示。</p>
+                  <p className="text-xs theme-text-secondary">临时点位只保存在地图；新增地点同名时关联已有档案。{!isAndroidOffline && '新点位默认不向 PL 显示。'}</p>
                 </div>
               ) : null}
 
@@ -1155,8 +1156,8 @@ const LocationMaps: React.FC = () => {
                   hasShapes={(canManageCampaignContent ? drawingShapes : ownDrawingShapes).length > 0}
                   busy={migratingLegacyDrawing}
                   failedCount={failedDrawingOperations.length}
-                  clearLabel={canManageCampaignContent ? '清空全员' : '清空我的'}
-                  syncText={drawingQuery.isLoading
+                  clearLabel={isAndroidOffline ? '清空画板' : canManageCampaignContent ? '清空全员' : '清空我的'}
+                  syncText={isAndroidOffline ? (drawingQuery.isLoading ? '正在加载画板...' : pendingDrawingShapes.length > 0 ? '正在保存...' : '本机画板') : drawingQuery.isLoading
                     ? '正在加载联机画板...'
                     : migratingLegacyDrawing
                       ? '正在迁移旧版本地画板...'

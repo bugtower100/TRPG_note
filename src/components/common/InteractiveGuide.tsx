@@ -1,3 +1,4 @@
+import { isAndroidOffline } from '../../utils/offlineMode';
 import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { ACTIONS, EVENTS, EventData, Joyride, STATUS, Step } from 'react-joyride';
 import { HelpCircle } from 'lucide-react';
@@ -29,7 +30,7 @@ const GUIDE_STEPS: Record<GuideId, Step[]> = {
       target: '[data-tour="play-workspace"]',
       skipBeacon: true,
       placement: 'bottom',
-      content: '工作台集中显示线索、任务、笔记和场次。通过上方栏目继续处理内容，单人使用无需添加成员；玩家仅看到已授权资料。',
+      content: isAndroidOffline ? '这里是跑团工作台，点击相应栏目整理线索、任务、笔记和场次。' : '工作台集中显示线索、任务、笔记和场次。通过上方栏目继续处理内容，单人使用无需添加成员；玩家仅看到已授权资料。',
     },
     {
       target: '[data-tour="sidebar-nav"]',
@@ -55,13 +56,13 @@ const GUIDE_STEPS: Record<GuideId, Step[]> = {
       target: '[data-tour="landing-campaign-card"]',
       skipBeacon: true,
       placement: 'left',
-      content: '这里是模组卡片。卡片会显示简介、公开/私密状态，以及当前在线成员概览。',
+      content: isAndroidOffline ? '点铅笔图标可以修改模组名称和简介。' : '这里是模组卡片。卡片会显示简介、公开/私密状态，以及当前在线成员概览。',
     },
     {
       target: '[data-tour="landing-campaign-manage"]',
       skipBeacon: true,
       placement: 'bottom',
-      content: '展开后查看成员和备份操作；主持人可管理公开状态、进入密码及成员权限，创建者可删除模组。',
+      content: isAndroidOffline ? '展开后可以导出本机备份或删除模组。' : '展开后查看成员和备份操作；主持人可管理公开状态、进入密码及成员权限，创建者可删除模组。',
     },
   ],
   dashboard: [
@@ -189,19 +190,19 @@ const GUIDE_STEPS: Record<GuideId, Step[]> = {
       target: '[data-tour="team-notes-list"]',
       skipBeacon: true,
       placement: 'right',
-      content: '左侧是团队笔记列表。你可以在这里新建、切换和查看当前模组中的共享团队笔记。',
+      content: isAndroidOffline ? '在笔记列表中新建或切换本机笔记。' : '左侧是团队笔记列表。你可以在这里新建、切换和查看当前模组中的共享团队笔记。',
     },
     {
       target: '[data-tour="team-notes-editor-actions"]',
       skipBeacon: true,
       placement: 'bottom',
-      content: '这里是团队笔记的操作区，可以进入编辑、结束编辑，也能删除当前笔记。删除会弹出自定义确认框。',
+      content: isAndroidOffline ? '在这里进入编辑、结束编辑或删除笔记。' : '这里是团队笔记的操作区，可以进入编辑、结束编辑，也能删除当前笔记。删除会弹出自定义确认框。',
     },
     {
       target: '[data-tour="team-notes-editor-body"]',
       skipBeacon: true,
       placement: 'top',
-      content: '这里是团队笔记正文区域。当前版本支持团队共享、限定编辑时间和自动保存，后续会继续接入实时协作。',
+      content: isAndroidOffline ? '进入编辑后，在这里记录跑团进展，修改会自动保存到本机。' : '这里是团队笔记正文区域。当前版本支持团队共享、限定编辑时间和自动保存，后续会继续接入实时协作。',
     },
   ],
   'session-tasks': [
@@ -221,7 +222,7 @@ const GUIDE_STEPS: Record<GuideId, Step[]> = {
       target: '[data-tour="task-board-actions"]',
       skipBeacon: true,
       placement: 'bottom',
-      content: '通过这里进入/结束编辑。编辑态下会自动续租与自动保存，冲突时会弹出对比处理。',
+      content: isAndroidOffline ? '点“进入编辑”添加和调整任务，修改会自动保存到本机。' : '通过这里进入/结束编辑。编辑态下会自动续租与自动保存，冲突时会弹出对比处理。',
     },
     {
       target: '[data-tour="task-board-create"]',
@@ -257,7 +258,9 @@ export const GuideProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, []);
 
   const startGuide = useCallback((guideId: GuideId, onFinish?: () => void) => {
-    const nextSteps = GUIDE_STEPS[guideId];
+    const nextSteps = isAndroidOffline && guideId === 'session-tasks'
+      ? GUIDE_STEPS[guideId].slice(2)
+      : GUIDE_STEPS[guideId];
     if (!nextSteps || nextSteps.length === 0) return;
     onFinishRef.current = onFinish || null;
     setRun(false);

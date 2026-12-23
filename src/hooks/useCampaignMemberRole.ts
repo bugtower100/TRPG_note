@@ -1,3 +1,4 @@
+import { isAndroidOffline } from '../utils/offlineMode';
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useCampaignSession } from '../context/CampaignContext';
@@ -17,7 +18,7 @@ export const useCampaignMemberRole = () => {
       return teamNotesService.getConfig(currentCampaignId, user);
     },
     enabled: Boolean(currentCampaignId && user),
-    refetchInterval: 10_000,
+    refetchInterval: isAndroidOffline ? false : 10_000,
   });
 
   const memberRole = useMemo(

@@ -1,3 +1,4 @@
+import { isAndroidOffline } from '../../../utils/offlineMode';
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Upload, X } from 'lucide-react';
@@ -92,7 +93,7 @@ const CharacterSheetImportDialog: React.FC<CharacterSheetImportDialogProps> = ({
     setPreviewing(true);
     setErrorText('');
     // #region debug-point A:preview-request
-    fetch('http://127.0.0.1:7777/event', {
+    if (!isAndroidOffline) fetch('http://127.0.0.1:7777/event', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -112,7 +113,7 @@ const CharacterSheetImportDialog: React.FC<CharacterSheetImportDialogProps> = ({
         systemHint: systemHint === 'auto' ? undefined : systemHint,
       });
       // #region debug-point A:preview-success
-      fetch('http://127.0.0.1:7777/event', {
+      if (!isAndroidOffline) fetch('http://127.0.0.1:7777/event', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -135,7 +136,7 @@ const CharacterSheetImportDialog: React.FC<CharacterSheetImportDialogProps> = ({
       setPreview(next);
     } catch (error) {
       // #region debug-point B:preview-error
-      fetch('http://127.0.0.1:7777/event', {
+      if (!isAndroidOffline) fetch('http://127.0.0.1:7777/event', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

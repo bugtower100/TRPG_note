@@ -1,3 +1,4 @@
+import { isAndroidOffline } from '../utils/offlineMode';
 import React, { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useCampaignTabs, Tab } from '../context/CampaignContext';
 import { WorkspaceLeaveContext } from '../hooks/useWorkspaceLeaveGuard';
@@ -207,13 +208,13 @@ const TabPanel: React.FC<TabPanelProps> = ({
                 关闭
               </button>
             )}
-            <button
+            {!(mobileMode && isAndroidOffline) && <button
               onClick={onToggleMaximize}
               className="flex items-center gap-1 text-xs px-2 py-1 rounded border border-theme theme-text-secondary hover:text-primary hover:border-primary"
             >
               {maximized ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
               {maximized ? '还原' : '最大化'}
-            </button>
+            </button>}
           </div>
         )}
         {tabs.map(tab => (

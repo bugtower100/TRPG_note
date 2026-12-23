@@ -1,3 +1,4 @@
+import { isAndroidOffline } from '../utils/offlineMode';
 import {
   createCharacterSheet as createGeneratedCharacterSheet,
   deleteCharacterSheet as deleteGeneratedCharacterSheet,
@@ -101,7 +102,7 @@ export const characterSheetService = {
     user: UserProfile | null
   ): Promise<CharacterSheetImportPreview> {
     // #region debug-point B:service-request
-    fetch('http://127.0.0.1:7777/event', {
+    if (!isAndroidOffline) fetch('http://127.0.0.1:7777/event', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -128,7 +129,7 @@ export const characterSheetService = {
         body: payload,
       })) as CharacterSheetImportPreview;
       // #region debug-point B:service-success
-      fetch('http://127.0.0.1:7777/event', {
+      if (!isAndroidOffline) fetch('http://127.0.0.1:7777/event', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -149,7 +150,7 @@ export const characterSheetService = {
       return result;
     } catch (error) {
       // #region debug-point B:service-error
-      fetch('http://127.0.0.1:7777/event', {
+      if (!isAndroidOffline) fetch('http://127.0.0.1:7777/event', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
