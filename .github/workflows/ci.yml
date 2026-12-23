@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - name: Prepare embedded web placeholder
+        run: mkdir -p ui/dist && touch ui/dist/.gitkeep
+      - run: npm ci
+        working-directory: ui
+      - run: npm run check
+        working-directory: ui
+      - run: npm run lint
+        working-directory: ui
+      - run: npm test
+        working-directory: ui
+      - run: npm run check:version
+        working-directory: ui
+      - name: Verify OpenAPI contract and generated client are up to date
+        run: npm run generate:api
+        working-directory: ui
+      - name: Check contract diff
+        run: git diff --exit-code openapi ui/src/generated/api
+
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - name: Prepare embedded web placeholder
+        run: mkdir -p ui/dist && touch ui/dist/.gitkeep
+      - run: go vet . ./cmd/... ./internal/...
+      - run: go test . ./cmd/... ./internal/... -count=1

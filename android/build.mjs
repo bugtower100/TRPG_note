@@ -22,12 +22,12 @@ const tool = name => path.join(tools, name + (process.platform === 'win32' ? '.e
 const jar = (name, ...args) => run(java('java'), ['-jar', path.join(tools, 'lib', name + '.jar'), ...args])
 
 if (!existsSync(platform) || !existsSync(tool('aapt2'))) throw new Error('请安装 SDK Platform 36 和 Android Build Tools 36.0.0，并设置 ANDROID_HOME。')
-process.chdir(root)
+process.chdir(path.join(root, 'ui'))
 for (const dir of ['classes', 'dex', 'lib/arm64-v8a']) mkdirSync(path.join(work, dir), { recursive: true })
 mkdirSync(path.dirname(apk), { recursive: true })
 
 // Keep the Android bundle separate from the web assets embedded by desktop builds.
-const web = path.join(work, 'resource')
+const web = path.join(work, 'web')
 process.env.VITE_ANDROID_OFFLINE = 'true'
 await build({
   logLevel: 'warn',
@@ -40,22 +40,26 @@ await build({
     },
   }],
 })
-copyFileSync('version.txt', path.join(web, 'version.txt'))
-const server = path.join(root, 'server')
+copyFileSync(path.join(root, 'version.txt'), path.join(web, 'version.txt'))
+const uiDist = path.join(root, 'ui', 'dist')
+mkdirSync(uiDist, { recursive: true })
 const overlay = {}
-for (const file of readdirSync(path.join(server, 'resource'), {recursive:true, withFileTypes:true})) {
-  if (file.isFile()) overlay[path.join(file.parentPath, file.name)] = ''
+for (const file of readdirSync(uiDist, {recursive:true, withFileTypes:true})) {
+  if (!file.isFile()) continue
+  const rel = path.relative(uiDist, path.join(file.parentPath, file.name)).split(path.sep).join('/')
+  overlay['ui/dist/' + rel] = path.join(uiDist, rel)
 }
 for (const file of readdirSync(web, {recursive:true, withFileTypes:true})) {
   if (!file.isFile()) continue
   const actual = path.join(file.parentPath, file.name)
-  overlay[path.join(server, 'resource', path.relative(web, actual))] = actual
+  const rel = path.relative(web, actual).split(path.sep).join('/')
+  overlay[path.join('ui', 'dist', rel)] = actual
 }
 const overlayFile = path.join(work, 'overlay.json')
 writeFileSync(overlayFile, JSON.stringify({Replace: overlay}))
 run('go', ['build', '-overlay', overlayFile, '-tags', 'headless,androidoffline', '-trimpath',
   '-ldflags', '-s -w -X main.buildAppVersion=v' + version, '-o', path.join(work, 'lib/arm64-v8a/libtrpgnote.so'), '.'],
-  { cwd: server, env: {...process.env, GOOS:'android', GOARCH:'arm64', CGO_ENABLED:'0'} })
+  { cwd: root, env: {...process.env, GOOS:'android', GOARCH:'arm64', CGO_ENABLED:'0'} })
 
 run(tool('aapt2'), ['compile', '--dir', path.join(source, 'res'), '-o', 'res.zip'])
 run(tool('aapt2'), ['link', '-I', platform, '--manifest', path.join(source, 'AndroidManifest.xml'),

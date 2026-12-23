@@ -95,6 +95,12 @@ BTR_DB_PATH="./data/storage.db" ../MacOS/trpg-note
 - 建议把 EXE 与备份文件放在同一个专用目录
 - 不建议放在系统保护目录（如 `C:\Program Files`）
 
+## 账号与部署模式
+
+- **桌面便携版 / Android 单机版**：打开即用，免密选择本机档案；数据只保存在本机，服务只监听 `127.0.0.1`。
+- **Docker / 局域网共享模式**：使用服务端账号登录（开放注册），所有资料接口都要求有效登录会话。Docker 镜像默认已配置 `BTR_AUTH_MODE=shared`、`BTR_HOST=0.0.0.0`。
+- 需要让同桌通过局域网访问桌面版时，可在启动前设置环境变量 `BTR_AUTH_MODE=shared` 和 `BTR_HOST=0.0.0.0`（所有玩家注册账号后登录）；首次从旧版升级时，本机旧档案会自动导入并保留原有模组归属。
+
 ### 云端部署
 
 Windows 云服务器也可直接使用 Windows 发布包：解压到独立文件夹，运行 `TRPG模组笔记.exe`，先在服务器本机访问 `http://localhost:8080/web`。随后在 Windows 防火墙和云平台安全组中允许应用使用的 TCP 端口入站，玩家便可访问 `http://服务器公网 IP:8080/web`；若改过端口，请替换示例中的 `8080`。保持程序运行，并保留程序旁的 `data` 目录。
@@ -132,13 +138,14 @@ Docker 用户先备份挂载到 `/app/data` 的数据卷，拉取新版镜像并
 
 ### 环境要求
 - Node.js 22、npm（前端构建，与 CI 一致）
-- Go 1.25（后端服务，以 `server/go.mod` 为准）
+- Go 1.25（以根目录 `go.mod` 为准）
 - Windows / Linux / macOS（当前发布目标：windows/amd64、linux/amd64、linux/arm64、darwin/arm64）
 
 ### 常用命令
 
 ```bash
 npm install
+cd ui
 npm run dev
 npm run build
 npm run lint
@@ -150,39 +157,39 @@ go -C server run .
 
 ```bash
 # 1) 构建前端并同步到 Go 内置静态目录
-npm run build
+cd ui && npm run build
 
 # 2) 构建 Windows 桌面版
-cd server && go build -o release/TRPG模组笔记.exe
+go build -o release/TRPG模组笔记.exe .
 ```
 
-项目以根目录 `version.txt` 作为版本号的唯一来源。`npm run build` 会同时把该版本写入 Go 的内嵌资源；发布流水线仍可通过 `-ldflags` 覆盖版本。请先执行前端构建再编译 Go，确保 WebUI 与托盘显示一致。
+项目以根目录 `version.txt` 作为版本号的唯一来源。Go 构建直接读取根目录 `version.txt` 并嵌入；`cd ui && npm run build` 会把前端产物输出到 `ui/dist` 供 Go 嵌入。发布流水线仍可通过 `-ldflags` 覆盖版本。请先执行前端构建再编译 Go，确保 WebUI 与托盘显示一致。
 
 ```bash
 # 3) 构建 Linux amd64 版
-cd server && GOOS=linux GOARCH=amd64 go build -o release/trpg-note
+GOOS=linux GOARCH=amd64 go build -o release/trpg-note .
 ```
 
 ```bash
 # 4) 构建 Linux arm64 版
-cd server && GOOS=linux GOARCH=arm64 go build -o release/trpg-note
+GOOS=linux GOARCH=arm64 go build -o release/trpg-note .
 ```
 
 ```bash
 # 5) 构建 macOS Apple Silicon 版
-cd server && GOOS=darwin GOARCH=arm64 go build -o release/trpg-note
+GOOS=darwin GOARCH=arm64 go build -o release/trpg-note .
 ```
 
 ```bash
 # 6) 构建 Docker/headless 版
-cd server && GOOS=linux GOARCH=amd64 go build -tags headless -o release/trpg-note-headless
+GOOS=linux GOARCH=amd64 go build -tags headless -o release/trpg-note-headless .
 ```
 
 若需 arm64 headless 版，可将上面的 `GOARCH=amd64` 替换为 `GOARCH=arm64`。
 
 运行方式：
 - 双击 `release/TRPG模组笔记.exe` 后，程序会在默认浏览器打开页面；右键托盘图标可通过“启动时自动打开网页”开关调整。开机后台自启动不会弹出网页。
-- 若需调试 API，仅运行后端：`go run ./server`，前端开发服：`npm run dev`（已配置 `/api` 代理至 `:8080`）
+- 若需调试 API，仅运行后端：`go run .`，前端开发服：`cd ui && npm run dev`（已配置 `/api` 代理至 `:8080`）
 - 若需容器部署，请使用 `Dockerfile` 或 `ghcr.io` 镜像；容器版本使用 `headless` build tag，不包含托盘依赖
 
 ## 常见问题（FAQ）
@@ -206,13 +213,13 @@ Windows 普通用户不需要更新主程序。把独立的 `数据库检查工�
 开发者也可以在项目根目录执行只读检查：
 
 ```bash
-npm run db:check
+cd ui && npm run db:check
 ```
 
 检查会显示实际数据库绝对路径、文件大小、各表记录数，并检查 SQLite 完整性、迁移元数据、JSON 内容、孤立记录以及模组所有者关系。若要修复可安全自动处理的问题：
 
 ```bash
-npm run db:repair
+cd ui && npm run db:repair
 ```
 
 修复前会先在数据库旁的 `database-doctor-backups` 目录创建一致性备份，然后补回缺失的模组所有者成员关系、修正所有者角色、重建索引并优化数据库。无效 JSON、孤立记录和迁移失败不会被自动删除或覆盖，需把检查输出交给开发者判断。
@@ -220,7 +227,7 @@ npm run db:repair
 只构建独立工具（不会改动主程序 EXE）：
 
 ```bash
-npm run db:doctor:build
+cd ui && npm run db:doctor:build
 ```
 
 也可以让独立工具检查其他数据库：

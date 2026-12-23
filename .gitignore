@@ -7,7 +7,7 @@ yarn-error.log*
 lerna-debug.log*
 
 *.exe
-server/release/
+release/
 android/signing/
 android/build/
 
@@ -146,3 +146,16 @@ dist
 # Vite logs files
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
+
+# Runtime data, generated web bundle and local debug artifacts
+.dbg/
+tmp/
+debug-import-preview-failure.md
+.vercel/
+.idea/
+data/storage.json
+data/
+ui/dist/*
+!ui/dist/.gitkeep
+release/
+
