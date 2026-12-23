@@ -257,9 +257,11 @@ export const resourceService = {
     const compressedFile = await this.compressImage(file);
     // Clipboard files can lack the extension required by the upload endpoint.
     const format = pastePrefix && /^image\/(png|jpe?g|webp)$/.exec(compressedFile.type)?.[1];
+    const uploadFile = format
+      ? new File([compressedFile], `image.${format}`, { type: compressedFile.type, lastModified: compressedFile.lastModified })
+      : compressedFile;
     const uploadBody = {
-      file: compressedFile,
-      name: format ? `image.${format}` : compressedFile.name,
+      file: uploadFile,
       folderPath: normalizeFolderPath(folderPath),
       pastePrefix: pastePrefix || undefined,
     };
