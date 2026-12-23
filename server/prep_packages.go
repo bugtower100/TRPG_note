@@ -1018,7 +1018,7 @@ func importPrepContent(
 	}, nil
 }
 
-func registerPrepPackageRoutes(group *gin.RouterGroup, db *gorm.DB, cfg Config) {
+func registerPrepPackageRoutes(group *apiGroup, db *gorm.DB, cfg Config) {
 	assetBaseDir := filepath.Dir(cfg.DBPath)
 	managerContext := func(c *gin.Context) (string, string, string, bool) {
 		campaignID := strings.TrimSpace(c.Param("campaignId"))

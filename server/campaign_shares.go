@@ -69,7 +69,7 @@ func saveShareIndex(db *gorm.DB, campaignID string, items []SharedEntityRecord) 
 	return err
 }
 
-func registerCampaignShareRoutes(campaignAPI *gin.RouterGroup, db *gorm.DB) {
+func registerCampaignShareRoutes(campaignAPI *apiGroup, db *gorm.DB) {
 	campaignAPI.GET("/:campaignId/shares", func(c *gin.Context) {
 		campaignID := strings.TrimSpace(c.Param("campaignId"))
 		userID, username := requestUser(c)

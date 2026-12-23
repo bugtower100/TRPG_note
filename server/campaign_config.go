@@ -400,7 +400,7 @@ func memberUsername(cfg CampaignConfigDoc, userID string) string {
 	return userID
 }
 
-func registerCampaignConfigRoutes(campaignAPI *gin.RouterGroup, db *gorm.DB) {
+func registerCampaignConfigRoutes(campaignAPI *apiGroup, db *gorm.DB) {
 	campaignAPI.GET("/public", func(c *gin.Context) {
 		result, err := rebuildPublicCampaignIndex(db)
 		if err != nil {

@@ -246,7 +246,7 @@ func scanResourceLibrary(assetDir string) ([]gin.H, []gin.H, error) {
 	return folders, items, nil
 }
 
-func registerResourceRoutes(resourceAPI *gin.RouterGroup, db *gorm.DB, cfg Config, assetDir string) {
+func registerResourceRoutes(resourceAPI *apiGroup, db *gorm.DB, cfg Config, assetDir string) {
 	registerResourceUploadRoutes(resourceAPI, assetDir)
 
 	resourceAPI.GET("/list", func(c *gin.Context) {

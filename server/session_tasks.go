@@ -126,7 +126,7 @@ func loadSessionTaskBoard(db *gorm.DB, campaignID, userID, username string) (Ses
 	return doc, changed, nil
 }
 
-func registerSessionTaskRoutes(campaignAPI *gin.RouterGroup, db *gorm.DB) {
+func registerSessionTaskRoutes(campaignAPI *apiGroup, db *gorm.DB) {
 	campaignAPI.GET("/:campaignId/session-tasks", func(c *gin.Context) {
 		campaignID := strings.TrimSpace(c.Param("campaignId"))
 		userID, username := requestUser(c)

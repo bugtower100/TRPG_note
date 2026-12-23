@@ -84,7 +84,7 @@ func main() {
 	flag.Parse()
 
 	if strings.TrimSpace(*exportOpenAPI) != "" {
-		openAPIBytes, err := buildPhase1OpenAPISpec()
+		openAPIBytes, err := buildOpenAPISpec()
 		if err != nil {
 			log.Fatalf("failed to build OpenAPI spec: %v", err)
 		}
@@ -114,34 +114,21 @@ func main() {
 	}
 
 	router := gin.Default()
-	if err := registerOpenAPISpecRoutes(router); err != nil {
-		log.Fatalf("failed to register OpenAPI spec routes: %v", err)
-	}
+	humaRouter := newHumaRouter(router)
 	webRouter := router.Group("/web")
 	router.GET("/", func(c *gin.Context) {
 		// 跳转到/web
 		c.Redirect(302, "/web")
 	})
 
-	api := router.Group("/api/storage")
-	systemAPI := router.Group("/api/system")
-	resourceAPI := router.Group("/api/resources")
-	campaignAPI := router.Group("/api/campaigns")
-	v2CampaignAPI := router.Group("/api/v2/campaigns")
-	backupAPI := router.Group("/api/backups")
-	prepPackageAPI := router.Group("/api/prep-packages")
-
-	registerBackupRoutes(backupAPI, db, cfg)
-	registerPrepPackageRoutes(prepPackageAPI, db, cfg)
 	automaticBackupManager, err := newAutomaticBackupManager(db, cfg)
 	if err != nil {
 		log.Fatalf("failed to initialize automatic backups: %v", err)
 	}
-	automaticBackupManager.registerRoutes(backupAPI)
+	registerAllRoutes(humaRouter, db, cfg, bundleTokenSigner, automaticBackupManager)
+	registerOpenAPIJSONRoutes(router, humaRouter.api)
+	registerWebRoutes(router, webRouter)
 	automaticBackupManager.start()
-	registerLocationMapRoutes(campaignAPI, db)
-	registerCampaignAttachmentRoutes(campaignAPI, db, filepath.Dir(cfg.DBPath))
-	registerRecycleBinRoutes(campaignAPI, db)
 	go func() {
 		cleanupRecycleBins(db)
 		cleanupAttachmentUploads(filepath.Dir(cfg.DBPath))
@@ -152,8 +139,32 @@ func main() {
 			cleanupAttachmentUploads(filepath.Dir(cfg.DBPath))
 		}
 	}()
-	registerLocationMapDrawingRoutes(campaignAPI, db)
 
+	addr := fmt.Sprintf("%s:%d", listenHost, cfg.Port)
+	startPlatformApp(router, addr, *showConsole, *hideUI)
+}
+
+func registerAllRoutes(h *humaRouter, db *gorm.DB, cfg Config, bundleTokenSigner *bundleWriteTokenSigner, automaticBackupManager *automaticBackupManager) {
+	storageAPI := h.Group("/api/storage")
+	systemAPI := h.Group("/api/system")
+	resourceAPI := h.Group("/api/resources")
+	campaignAPI := h.Group("/api/campaigns")
+	v2CampaignAPI := h.Group("/api/v2/campaigns")
+	backupAPI := h.Group("/api/backups")
+	prepPackageAPI := h.Group("/api/prep-packages")
+	assetDir := filepath.Join(filepath.Dir(cfg.DBPath), "graph_assets")
+
+	registerBackupRoutes(backupAPI, db, cfg)
+	registerPrepPackageRoutes(prepPackageAPI, db, cfg)
+	if automaticBackupManager != nil {
+		registerAutomaticBackupRoutes(backupAPI, automaticBackupManager)
+	} else {
+		registerAutomaticBackupRoutes(backupAPI, nil)
+	}
+	registerLocationMapRoutes(campaignAPI, db)
+	registerCampaignAttachmentRoutes(campaignAPI, db, filepath.Dir(cfg.DBPath))
+	registerRecycleBinRoutes(campaignAPI, db)
+	registerLocationMapDrawingRoutes(campaignAPI, db)
 	registerMigrationRoutes(systemAPI, db, cfg)
 	registerCampaignConfigRoutes(campaignAPI, db)
 	registerCharacterSheetRoutes(campaignAPI, db)
@@ -162,10 +173,6 @@ func main() {
 	registerTeamNoteRoutes(campaignAPI, db)
 	registerSessionTaskRoutes(campaignAPI, db)
 	registerV2CampaignRoutes(v2CampaignAPI, db, cfg, bundleTokenSigner)
-	registerStorageRoutes(api, db)
+	registerStorageRoutes(storageAPI, db)
 	registerResourceRoutes(resourceAPI, db, cfg, assetDir)
-	registerWebRoutes(router, webRouter)
-
-	addr := fmt.Sprintf("%s:%d", listenHost, cfg.Port)
-	startPlatformApp(router, addr, *showConsole, *hideUI)
 }

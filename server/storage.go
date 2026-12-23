@@ -55,7 +55,7 @@ func kvSaveJSON(db *gorm.DB, key string, value any) (*KV, error) {
 	return &item, nil
 }
 
-func registerStorageRoutes(api *gin.RouterGroup, db *gorm.DB) {
+func registerStorageRoutes(api *apiGroup, db *gorm.DB) {
 	api.GET("/health", func(c *gin.Context) {
 		c.JSON(200, gin.H{"status": "ok"})
 	})

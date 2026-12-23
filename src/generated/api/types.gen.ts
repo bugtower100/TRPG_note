@@ -23,6 +23,19 @@ export type CampaignConfigDoc = {
     visibility: string;
 };
 
+export type CampaignConfigUpdateRequest = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    clearJoinPassword?: boolean;
+    description?: string;
+    joinPassword?: string;
+    lastModified?: number;
+    name?: string;
+    visibility?: string;
+};
+
 export type CampaignMember = {
     joinedAt: number;
     lastActiveAt: number;
@@ -142,50 +155,12 @@ export type CharacterSheetUpdateRequest = {
     sheet: CharacterSheetDocument;
 };
 
-export type ErrorDetail = {
-    /**
-     * Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id'
-     */
-    location?: string;
-    /**
-     * Error message text
-     */
-    message?: string;
-    /**
-     * The value at the given location
-     */
-    value?: unknown;
-};
-
-export type ErrorModel = {
+export type LegacyErrorResponse = {
     /**
      * A URL to the JSON Schema for this object.
      */
     readonly $schema?: string;
-    /**
-     * A human-readable explanation specific to this occurrence of the problem.
-     */
-    detail?: string;
-    /**
-     * Optional list of individual error details
-     */
-    errors?: Array<ErrorDetail> | null;
-    /**
-     * A URI reference that identifies the specific occurrence of the problem.
-     */
-    instance?: string;
-    /**
-     * HTTP status code
-     */
-    status?: number;
-    /**
-     * A short, human-readable summary of the problem type. This value should not change between occurrences of the error.
-     */
-    title?: string;
-    /**
-     * A URI reference to human-readable documentation for the error.
-     */
-    type?: string;
+    error: string;
 };
 
 export type LocationMap = {
@@ -262,13 +237,19 @@ export type LocationMapDrawingShapeInput = {
 };
 
 export type LocationMapPoint = {
+    avatarRef?: string;
+    characterId?: string;
     iconId: number;
     id: string;
     introduction: string;
+    kind?: string;
     labelColor: string;
     labelStrokeColor: string;
     locationId?: string;
+    monsterId?: string;
     name: string;
+    size?: number;
+    tokenStyle?: string;
     visibleToPlayers: boolean;
     x: number;
     y: number;
@@ -373,6 +354,10 @@ export type SessionTaskItem = {
 };
 
 export type SharedEntityRecord = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
     activeLease?: TeamNoteLease;
     campaignId: string;
     createdAt: number;
@@ -429,6 +414,10 @@ export type StartMigrationResponse = {
 };
 
 export type TeamNoteDoc = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
     activeLease?: TeamNoteLease;
     campaignId: string;
     content: string;
@@ -577,6 +566,15 @@ export type CampaignConfigDocWritable = {
     visibility: string;
 };
 
+export type CampaignConfigUpdateRequestWritable = {
+    clearJoinPassword?: boolean;
+    description?: string;
+    joinPassword?: string;
+    lastModified?: number;
+    name?: string;
+    visibility?: string;
+};
+
 export type CharacterSheetCreateRequestWritable = {
     linkedEntityId?: string;
     name: string;
@@ -628,31 +626,8 @@ export type CharacterSheetUpdateRequestWritable = {
     sheet: CharacterSheetDocumentWritable;
 };
 
-export type ErrorModelWritable = {
-    /**
-     * A human-readable explanation specific to this occurrence of the problem.
-     */
-    detail?: string;
-    /**
-     * Optional list of individual error details
-     */
-    errors?: Array<ErrorDetail> | null;
-    /**
-     * A URI reference that identifies the specific occurrence of the problem.
-     */
-    instance?: string;
-    /**
-     * HTTP status code
-     */
-    status?: number;
-    /**
-     * A short, human-readable summary of the problem type. This value should not change between occurrences of the error.
-     */
-    title?: string;
-    /**
-     * A URI reference to human-readable documentation for the error.
-     */
-    type?: string;
+export type LegacyErrorResponseWritable = {
+    error: string;
 };
 
 export type LocationMapDocumentWritable = {
@@ -727,11 +702,50 @@ export type SessionTaskBoardDocWritable = {
     version: number;
 };
 
+export type SharedEntityRecordWritable = {
+    activeLease?: TeamNoteLease;
+    campaignId: string;
+    createdAt: number;
+    entityId: string;
+    entityName: string;
+    entityType: string;
+    id: string;
+    permission: string;
+    scope: string;
+    scopeId?: string;
+    sharedByUserId: string;
+    sharedByUsername: string;
+    snapshot: SharedEntitySnapshot;
+    sourceOwnerUserId: string;
+    sourceOwnerUsername: string;
+    targetUserId: string;
+    targetUsername: string;
+    updatedAt: number;
+    version: number;
+};
+
 export type StartMigrationResponseWritable = {
     backupPath?: string;
     message: string;
     started: boolean;
     status: MigrationStatusResponseWritable;
+};
+
+export type TeamNoteDocWritable = {
+    activeLease?: TeamNoteLease;
+    campaignId: string;
+    content: string;
+    createdAt: number;
+    createdBy: string;
+    createdByName: string;
+    id: string;
+    sortLocked: boolean;
+    sortOrder: number;
+    title: string;
+    updatedAt: number;
+    updatedBy: string;
+    updatedByName: string;
+    version: number;
 };
 
 export type V2CampaignBundleResponseWritable = {
@@ -758,18 +772,260 @@ export type V2CreateCampaignResponseWritable = {
     summary: V2CampaignSummary;
 };
 
+export type GetAutomaticBackupStatusData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/backups/automatic';
+};
+
+export type GetAutomaticBackupStatusErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type GetAutomaticBackupStatusError = GetAutomaticBackupStatusErrors[keyof GetAutomaticBackupStatusErrors];
+
+export type GetAutomaticBackupStatusResponses = {
+    /**
+     * OK
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type GetAutomaticBackupStatusResponse = GetAutomaticBackupStatusResponses[keyof GetAutomaticBackupStatusResponses];
+
+export type RunAutomaticBackupNowData = {
+    body?: {
+        [key: string]: unknown;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/backups/automatic/run';
+};
+
+export type RunAutomaticBackupNowErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type RunAutomaticBackupNowError = RunAutomaticBackupNowErrors[keyof RunAutomaticBackupNowErrors];
+
+export type RunAutomaticBackupNowResponses = {
+    /**
+     * OK
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type RunAutomaticBackupNowResponse = RunAutomaticBackupNowResponses[keyof RunAutomaticBackupNowResponses];
+
+export type UpdateAutomaticBackupSettingsData = {
+    body?: {
+        [key: string]: unknown;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/backups/automatic/settings';
+};
+
+export type UpdateAutomaticBackupSettingsErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type UpdateAutomaticBackupSettingsError = UpdateAutomaticBackupSettingsErrors[keyof UpdateAutomaticBackupSettingsErrors];
+
+export type UpdateAutomaticBackupSettingsResponses = {
+    /**
+     * OK
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type UpdateAutomaticBackupSettingsResponse = UpdateAutomaticBackupSettingsResponses[keyof UpdateAutomaticBackupSettingsResponses];
+
+export type ExportCampaignBackupData = {
+    body?: never;
+    path: {
+        campaignId: string;
+    };
+    query?: {
+        documentIds?: string;
+        includeAssets?: string;
+    };
+    url: '/api/backups/campaigns/{campaignId}/export';
+};
+
+export type ExportCampaignBackupErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type ExportCampaignBackupError = ExportCampaignBackupErrors[keyof ExportCampaignBackupErrors];
+
+export type ExportCampaignBackupResponses = {
+    /**
+     * Binary response
+     */
+    200: Blob | File;
+};
+
+export type ExportCampaignBackupResponse = ExportCampaignBackupResponses[keyof ExportCampaignBackupResponses];
+
+export type ListBackupDocumentsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/backups/documents';
+};
+
+export type ListBackupDocumentsErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type ListBackupDocumentsError = ListBackupDocumentsErrors[keyof ListBackupDocumentsErrors];
+
+export type ListBackupDocumentsResponses = {
+    /**
+     * OK
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type ListBackupDocumentsResponse = ListBackupDocumentsResponses[keyof ListBackupDocumentsResponses];
+
+export type ExportAllBackupData = {
+    body?: never;
+    path?: never;
+    query?: {
+        includeAssets?: string;
+    };
+    url: '/api/backups/export-all';
+};
+
+export type ExportAllBackupErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type ExportAllBackupError = ExportAllBackupErrors[keyof ExportAllBackupErrors];
+
+export type ExportAllBackupResponses = {
+    /**
+     * Binary response
+     */
+    200: Blob | File;
+};
+
+export type ExportAllBackupResponse = ExportAllBackupResponses[keyof ExportAllBackupResponses];
+
+export type ExportClientBackupData = {
+    body?: {
+        [key: string]: unknown;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/backups/export-client';
+};
+
+export type ExportClientBackupErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type ExportClientBackupError = ExportClientBackupErrors[keyof ExportClientBackupErrors];
+
+export type ExportClientBackupResponses = {
+    /**
+     * OK
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type ExportClientBackupResponse = ExportClientBackupResponses[keyof ExportClientBackupResponses];
+
+export type ImportBackupData = {
+    body: Blob | File;
+    path?: never;
+    query?: never;
+    url: '/api/backups/import';
+};
+
+export type ImportBackupErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type ImportBackupError = ImportBackupErrors[keyof ImportBackupErrors];
+
+export type ImportBackupResponses = {
+    /**
+     * OK
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type ImportBackupResponse = ImportBackupResponses[keyof ImportBackupResponses];
+
+export type PreviewBackupImportData = {
+    body: Blob | File;
+    path?: never;
+    query?: never;
+    url: '/api/backups/preview';
+};
+
+export type PreviewBackupImportErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type PreviewBackupImportError = PreviewBackupImportErrors[keyof PreviewBackupImportErrors];
+
+export type PreviewBackupImportResponses = {
+    /**
+     * OK
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type PreviewBackupImportResponse = PreviewBackupImportResponses[keyof PreviewBackupImportResponses];
+
 export type ListPublicCampaignsData = {
     body?: never;
-    headers?: {
-        /**
-         * 当前用户 ID
-         */
-        'X-TRPG-User-Id'?: string;
-        /**
-         * 当前用户名
-         */
-        'X-TRPG-Username'?: string;
-    };
     path?: never;
     query?: never;
     url: '/api/campaigns/public';
@@ -777,13 +1033,9 @@ export type ListPublicCampaignsData = {
 
 export type ListPublicCampaignsErrors = {
     /**
-     * Unprocessable Entity
+     * Error
      */
-    422: ErrorModel;
-    /**
-     * Internal Server Error
-     */
-    500: ErrorModel;
+    default: LegacyErrorResponse;
 };
 
 export type ListPublicCampaignsError = ListPublicCampaignsErrors[keyof ListPublicCampaignsErrors];
@@ -797,26 +1049,242 @@ export type ListPublicCampaignsResponses = {
 
 export type ListPublicCampaignsResponse = ListPublicCampaignsResponses[keyof ListPublicCampaignsResponses];
 
-export type ListCharacterSheetsData = {
+export type ListCampaignAttachmentsData = {
     body?: never;
-    headers?: {
-        /**
-         * 当前用户 ID
-         */
-        'X-TRPG-User-Id'?: string;
-        /**
-         * 当前用户名
-         */
-        'X-TRPG-Username'?: string;
-        /**
-         * 公开模组进入密码，只有需要时才传
-         */
-        'X-TRPG-Campaign-Password'?: string;
+    path: {
+        campaignId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/attachments';
+};
+
+export type ListCampaignAttachmentsErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type ListCampaignAttachmentsError = ListCampaignAttachmentsErrors[keyof ListCampaignAttachmentsErrors];
+
+export type ListCampaignAttachmentsResponses = {
+    /**
+     * OK
+     */
+    200: Array<{
+        [key: string]: unknown;
+    }> | null;
+};
+
+export type ListCampaignAttachmentsResponse = ListCampaignAttachmentsResponses[keyof ListCampaignAttachmentsResponses];
+
+export type CreateCampaignAttachmentData = {
+    body?: {
+        [key: string]: unknown;
     };
     path: {
-        /**
-         * 模组 ID
-         */
+        campaignId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/attachments';
+};
+
+export type CreateCampaignAttachmentErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type CreateCampaignAttachmentError = CreateCampaignAttachmentErrors[keyof CreateCampaignAttachmentErrors];
+
+export type CreateCampaignAttachmentResponses = {
+    /**
+     * OK
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type CreateCampaignAttachmentResponse = CreateCampaignAttachmentResponses[keyof CreateCampaignAttachmentResponses];
+
+export type CancelCampaignAttachmentUploadData = {
+    body?: never;
+    path: {
+        campaignId: string;
+        digest: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/attachments/uploads/{digest}';
+};
+
+export type CancelCampaignAttachmentUploadResponses = {
+    /**
+     * OK
+     */
+    200: unknown;
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type CancelCampaignAttachmentUploadResponse = CancelCampaignAttachmentUploadResponses[keyof CancelCampaignAttachmentUploadResponses];
+
+export type SyncCampaignAttachmentUploadData = {
+    body?: {
+        [key: string]: unknown;
+    };
+    path: {
+        campaignId: string;
+        digest: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/attachments/uploads/{digest}';
+};
+
+export type SyncCampaignAttachmentUploadErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type SyncCampaignAttachmentUploadError = SyncCampaignAttachmentUploadErrors[keyof SyncCampaignAttachmentUploadErrors];
+
+export type SyncCampaignAttachmentUploadResponses = {
+    /**
+     * OK
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type SyncCampaignAttachmentUploadResponse = SyncCampaignAttachmentUploadResponses[keyof SyncCampaignAttachmentUploadResponses];
+
+export type AppendCampaignAttachmentChunkData = {
+    body: Blob | File;
+    path: {
+        campaignId: string;
+        digest: string;
+    };
+    query: {
+        offset: string;
+        size: string;
+    };
+    url: '/api/campaigns/{campaignId}/attachments/uploads/{digest}';
+};
+
+export type AppendCampaignAttachmentChunkErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type AppendCampaignAttachmentChunkError = AppendCampaignAttachmentChunkErrors[keyof AppendCampaignAttachmentChunkErrors];
+
+export type AppendCampaignAttachmentChunkResponses = {
+    /**
+     * OK
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type AppendCampaignAttachmentChunkResponse = AppendCampaignAttachmentChunkResponses[keyof AppendCampaignAttachmentChunkResponses];
+
+export type DeleteCampaignAttachmentData = {
+    body?: never;
+    path: {
+        campaignId: string;
+        attachmentId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/attachments/{attachmentId}';
+};
+
+export type DeleteCampaignAttachmentResponses = {
+    /**
+     * OK
+     */
+    200: unknown;
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteCampaignAttachmentResponse = DeleteCampaignAttachmentResponses[keyof DeleteCampaignAttachmentResponses];
+
+export type DownloadCampaignAttachmentData = {
+    body?: never;
+    path: {
+        campaignId: string;
+        attachmentId: string;
+    };
+    query?: {
+        name?: string;
+    };
+    url: '/api/campaigns/{campaignId}/attachments/{attachmentId}';
+};
+
+export type DownloadCampaignAttachmentErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type DownloadCampaignAttachmentError = DownloadCampaignAttachmentErrors[keyof DownloadCampaignAttachmentErrors];
+
+export type DownloadCampaignAttachmentResponses = {
+    /**
+     * Binary response
+     */
+    200: Blob | File;
+};
+
+export type DownloadCampaignAttachmentResponse = DownloadCampaignAttachmentResponses[keyof DownloadCampaignAttachmentResponses];
+
+export type RenameCampaignAttachmentData = {
+    body?: {
+        [key: string]: unknown;
+    };
+    path: {
+        campaignId: string;
+        attachmentId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/attachments/{attachmentId}';
+};
+
+export type RenameCampaignAttachmentErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type RenameCampaignAttachmentError = RenameCampaignAttachmentErrors[keyof RenameCampaignAttachmentErrors];
+
+export type RenameCampaignAttachmentResponses = {
+    /**
+     * OK
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type RenameCampaignAttachmentResponse = RenameCampaignAttachmentResponses[keyof RenameCampaignAttachmentResponses];
+
+export type ListCharacterSheetsData = {
+    body?: never;
+    path: {
         campaignId: string;
     };
     query?: never;
@@ -825,21 +1293,9 @@ export type ListCharacterSheetsData = {
 
 export type ListCharacterSheetsErrors = {
     /**
-     * Bad Request
+     * Error
      */
-    400: ErrorModel;
-    /**
-     * Forbidden
-     */
-    403: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
-    /**
-     * Internal Server Error
-     */
-    500: ErrorModel;
+    default: LegacyErrorResponse;
 };
 
 export type ListCharacterSheetsError = ListCharacterSheetsErrors[keyof ListCharacterSheetsErrors];
@@ -854,25 +1310,8 @@ export type ListCharacterSheetsResponses = {
 export type ListCharacterSheetsResponse = ListCharacterSheetsResponses[keyof ListCharacterSheetsResponses];
 
 export type CreateCharacterSheetData = {
-    body: CharacterSheetCreateRequestWritable;
-    headers?: {
-        /**
-         * 当前用户 ID
-         */
-        'X-TRPG-User-Id'?: string;
-        /**
-         * 当前用户名
-         */
-        'X-TRPG-Username'?: string;
-        /**
-         * 公开模组进入密码，只有需要时才传
-         */
-        'X-TRPG-Campaign-Password'?: string;
-    };
+    body?: CharacterSheetCreateRequestWritable;
     path: {
-        /**
-         * 模组 ID
-         */
         campaignId: string;
     };
     query?: never;
@@ -881,21 +1320,9 @@ export type CreateCharacterSheetData = {
 
 export type CreateCharacterSheetErrors = {
     /**
-     * Bad Request
+     * Error
      */
-    400: ErrorModel;
-    /**
-     * Forbidden
-     */
-    403: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
-    /**
-     * Internal Server Error
-     */
-    500: ErrorModel;
+    default: LegacyErrorResponse;
 };
 
 export type CreateCharacterSheetError = CreateCharacterSheetErrors[keyof CreateCharacterSheetErrors];
@@ -910,25 +1337,8 @@ export type CreateCharacterSheetResponses = {
 export type CreateCharacterSheetResponse = CreateCharacterSheetResponses[keyof CreateCharacterSheetResponses];
 
 export type PreviewCharacterSheetImportData = {
-    body: CharacterSheetImportPreviewRequestWritable;
-    headers?: {
-        /**
-         * 当前用户 ID
-         */
-        'X-TRPG-User-Id'?: string;
-        /**
-         * 当前用户名
-         */
-        'X-TRPG-Username'?: string;
-        /**
-         * 公开模组进入密码，只有需要时才传
-         */
-        'X-TRPG-Campaign-Password'?: string;
-    };
+    body?: CharacterSheetImportPreviewRequestWritable;
     path: {
-        /**
-         * 模组 ID
-         */
         campaignId: string;
     };
     query?: never;
@@ -937,21 +1347,9 @@ export type PreviewCharacterSheetImportData = {
 
 export type PreviewCharacterSheetImportErrors = {
     /**
-     * Bad Request
+     * Error
      */
-    400: ErrorModel;
-    /**
-     * Forbidden
-     */
-    403: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
-    /**
-     * Internal Server Error
-     */
-    500: ErrorModel;
+    default: LegacyErrorResponse;
 };
 
 export type PreviewCharacterSheetImportError = PreviewCharacterSheetImportErrors[keyof PreviewCharacterSheetImportErrors];
@@ -967,60 +1365,19 @@ export type PreviewCharacterSheetImportResponse = PreviewCharacterSheetImportRes
 
 export type DeleteCharacterSheetData = {
     body?: never;
-    headers?: {
-        /**
-         * 当前用户 ID
-         */
-        'X-TRPG-User-Id'?: string;
-        /**
-         * 当前用户名
-         */
-        'X-TRPG-Username'?: string;
-        /**
-         * 公开模组进入密码，只有需要时才传
-         */
-        'X-TRPG-Campaign-Password'?: string;
-    };
     path: {
-        /**
-         * 模组 ID
-         */
         campaignId: string;
-        /**
-         * 角色卡 ID
-         */
         sheetId: string;
     };
     query?: never;
     url: '/api/campaigns/{campaignId}/character-sheets/{sheetId}';
 };
 
-export type DeleteCharacterSheetErrors = {
-    /**
-     * Bad Request
-     */
-    400: ErrorModel;
-    /**
-     * Forbidden
-     */
-    403: ErrorModel;
-    /**
-     * Not Found
-     */
-    404: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
-    /**
-     * Internal Server Error
-     */
-    500: ErrorModel;
-};
-
-export type DeleteCharacterSheetError = DeleteCharacterSheetErrors[keyof DeleteCharacterSheetErrors];
-
 export type DeleteCharacterSheetResponses = {
+    /**
+     * OK
+     */
+    200: unknown;
     /**
      * No Content
      */
@@ -1031,28 +1388,8 @@ export type DeleteCharacterSheetResponse = DeleteCharacterSheetResponses[keyof D
 
 export type GetCharacterSheetData = {
     body?: never;
-    headers?: {
-        /**
-         * 当前用户 ID
-         */
-        'X-TRPG-User-Id'?: string;
-        /**
-         * 当前用户名
-         */
-        'X-TRPG-Username'?: string;
-        /**
-         * 公开模组进入密码，只有需要时才传
-         */
-        'X-TRPG-Campaign-Password'?: string;
-    };
     path: {
-        /**
-         * 模组 ID
-         */
         campaignId: string;
-        /**
-         * 角色卡 ID
-         */
         sheetId: string;
     };
     query?: never;
@@ -1061,25 +1398,9 @@ export type GetCharacterSheetData = {
 
 export type GetCharacterSheetErrors = {
     /**
-     * Bad Request
+     * Error
      */
-    400: ErrorModel;
-    /**
-     * Forbidden
-     */
-    403: ErrorModel;
-    /**
-     * Not Found
-     */
-    404: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
-    /**
-     * Internal Server Error
-     */
-    500: ErrorModel;
+    default: LegacyErrorResponse;
 };
 
 export type GetCharacterSheetError = GetCharacterSheetErrors[keyof GetCharacterSheetErrors];
@@ -1094,29 +1415,9 @@ export type GetCharacterSheetResponses = {
 export type GetCharacterSheetResponse = GetCharacterSheetResponses[keyof GetCharacterSheetResponses];
 
 export type UpdateCharacterSheetData = {
-    body: CharacterSheetUpdateRequestWritable;
-    headers?: {
-        /**
-         * 当前用户 ID
-         */
-        'X-TRPG-User-Id'?: string;
-        /**
-         * 当前用户名
-         */
-        'X-TRPG-Username'?: string;
-        /**
-         * 公开模组进入密码，只有需要时才传
-         */
-        'X-TRPG-Campaign-Password'?: string;
-    };
+    body?: CharacterSheetUpdateRequestWritable;
     path: {
-        /**
-         * 模组 ID
-         */
         campaignId: string;
-        /**
-         * 角色卡 ID
-         */
         sheetId: string;
     };
     query?: never;
@@ -1125,29 +1426,9 @@ export type UpdateCharacterSheetData = {
 
 export type UpdateCharacterSheetErrors = {
     /**
-     * Bad Request
+     * Error
      */
-    400: ErrorModel;
-    /**
-     * Forbidden
-     */
-    403: ErrorModel;
-    /**
-     * Not Found
-     */
-    404: ErrorModel;
-    /**
-     * Conflict
-     */
-    409: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
-    /**
-     * Internal Server Error
-     */
-    500: ErrorModel;
+    default: LegacyErrorResponse;
 };
 
 export type UpdateCharacterSheetError = UpdateCharacterSheetErrors[keyof UpdateCharacterSheetErrors];
@@ -1163,24 +1444,7 @@ export type UpdateCharacterSheetResponse = UpdateCharacterSheetResponses[keyof U
 
 export type GetCampaignConfigData = {
     body?: never;
-    headers?: {
-        /**
-         * 当前用户 ID
-         */
-        'X-TRPG-User-Id'?: string;
-        /**
-         * 当前用户名
-         */
-        'X-TRPG-Username'?: string;
-        /**
-         * 公开模组进入密码，只有需要时才传
-         */
-        'X-TRPG-Campaign-Password'?: string;
-    };
     path: {
-        /**
-         * 模组 ID
-         */
         campaignId: string;
     };
     query?: never;
@@ -1189,21 +1453,9 @@ export type GetCampaignConfigData = {
 
 export type GetCampaignConfigErrors = {
     /**
-     * Bad Request
+     * Error
      */
-    400: ErrorModel;
-    /**
-     * Forbidden
-     */
-    403: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
-    /**
-     * Internal Server Error
-     */
-    500: ErrorModel;
+    default: LegacyErrorResponse;
 };
 
 export type GetCampaignConfigError = GetCampaignConfigErrors[keyof GetCampaignConfigErrors];
@@ -1217,26 +1469,36 @@ export type GetCampaignConfigResponses = {
 
 export type GetCampaignConfigResponse = GetCampaignConfigResponses[keyof GetCampaignConfigResponses];
 
+export type UpdateCampaignConfigData = {
+    body?: CampaignConfigUpdateRequestWritable;
+    path: {
+        campaignId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/config';
+};
+
+export type UpdateCampaignConfigErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type UpdateCampaignConfigError = UpdateCampaignConfigErrors[keyof UpdateCampaignConfigErrors];
+
+export type UpdateCampaignConfigResponses = {
+    /**
+     * OK
+     */
+    200: CampaignConfigDoc;
+};
+
+export type UpdateCampaignConfigResponse = UpdateCampaignConfigResponses[keyof UpdateCampaignConfigResponses];
+
 export type GetLocationMapsData = {
     body?: never;
-    headers?: {
-        /**
-         * 当前用户 ID
-         */
-        'X-TRPG-User-Id'?: string;
-        /**
-         * 当前用户名
-         */
-        'X-TRPG-Username'?: string;
-        /**
-         * 公开模组进入密码，仅在需要时传递
-         */
-        'X-TRPG-Campaign-Password'?: string;
-    };
     path: {
-        /**
-         * 模组 ID
-         */
         campaignId: string;
     };
     query?: never;
@@ -1245,21 +1507,9 @@ export type GetLocationMapsData = {
 
 export type GetLocationMapsErrors = {
     /**
-     * Bad Request
+     * Error
      */
-    400: ErrorModel;
-    /**
-     * Forbidden
-     */
-    403: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
-    /**
-     * Internal Server Error
-     */
-    500: ErrorModel;
+    default: LegacyErrorResponse;
 };
 
 export type GetLocationMapsError = GetLocationMapsErrors[keyof GetLocationMapsErrors];
@@ -1274,25 +1524,8 @@ export type GetLocationMapsResponses = {
 export type GetLocationMapsResponse = GetLocationMapsResponses[keyof GetLocationMapsResponses];
 
 export type UpdateLocationMapsData = {
-    body: LocationMapUpdateRequestWritable;
-    headers?: {
-        /**
-         * 当前用户 ID
-         */
-        'X-TRPG-User-Id'?: string;
-        /**
-         * 当前用户名
-         */
-        'X-TRPG-Username'?: string;
-        /**
-         * 公开模组进入密码，仅在需要时传递
-         */
-        'X-TRPG-Campaign-Password'?: string;
-    };
+    body?: LocationMapUpdateRequestWritable;
     path: {
-        /**
-         * 模组 ID
-         */
         campaignId: string;
     };
     query?: never;
@@ -1301,25 +1534,9 @@ export type UpdateLocationMapsData = {
 
 export type UpdateLocationMapsErrors = {
     /**
-     * Bad Request
+     * Error
      */
-    400: ErrorModel;
-    /**
-     * Forbidden
-     */
-    403: ErrorModel;
-    /**
-     * Conflict
-     */
-    409: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
-    /**
-     * Internal Server Error
-     */
-    500: ErrorModel;
+    default: LegacyErrorResponse;
 };
 
 export type UpdateLocationMapsError = UpdateLocationMapsErrors[keyof UpdateLocationMapsErrors];
@@ -1335,28 +1552,8 @@ export type UpdateLocationMapsResponse = UpdateLocationMapsResponses[keyof Updat
 
 export type GetLocationMapDrawingData = {
     body?: never;
-    headers?: {
-        /**
-         * 当前用户 ID
-         */
-        'X-TRPG-User-Id'?: string;
-        /**
-         * 当前用户名
-         */
-        'X-TRPG-Username'?: string;
-        /**
-         * 公开模组进入密码，仅在需要时传递
-         */
-        'X-TRPG-Campaign-Password'?: string;
-    };
     path: {
-        /**
-         * 模组 ID
-         */
         campaignId: string;
-        /**
-         * 地图 ID
-         */
         mapId: string;
     };
     query?: never;
@@ -1365,25 +1562,9 @@ export type GetLocationMapDrawingData = {
 
 export type GetLocationMapDrawingErrors = {
     /**
-     * Bad Request
+     * Error
      */
-    400: ErrorModel;
-    /**
-     * Forbidden
-     */
-    403: ErrorModel;
-    /**
-     * Not Found
-     */
-    404: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
-    /**
-     * Internal Server Error
-     */
-    500: ErrorModel;
+    default: LegacyErrorResponse;
 };
 
 export type GetLocationMapDrawingError = GetLocationMapDrawingErrors[keyof GetLocationMapDrawingErrors];
@@ -1398,29 +1579,9 @@ export type GetLocationMapDrawingResponses = {
 export type GetLocationMapDrawingResponse = GetLocationMapDrawingResponses[keyof GetLocationMapDrawingResponses];
 
 export type ApplyLocationMapDrawingOperationData = {
-    body: LocationMapDrawingOperationWritable;
-    headers?: {
-        /**
-         * 当前用户 ID
-         */
-        'X-TRPG-User-Id'?: string;
-        /**
-         * 当前用户名
-         */
-        'X-TRPG-Username'?: string;
-        /**
-         * 公开模组进入密码，仅在需要时传递
-         */
-        'X-TRPG-Campaign-Password'?: string;
-    };
+    body?: LocationMapDrawingOperationWritable;
     path: {
-        /**
-         * 模组 ID
-         */
         campaignId: string;
-        /**
-         * 地图 ID
-         */
         mapId: string;
     };
     query?: never;
@@ -1429,29 +1590,9 @@ export type ApplyLocationMapDrawingOperationData = {
 
 export type ApplyLocationMapDrawingOperationErrors = {
     /**
-     * Bad Request
+     * Error
      */
-    400: ErrorModel;
-    /**
-     * Forbidden
-     */
-    403: ErrorModel;
-    /**
-     * Not Found
-     */
-    404: ErrorModel;
-    /**
-     * Conflict
-     */
-    409: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
-    /**
-     * Internal Server Error
-     */
-    500: ErrorModel;
+    default: LegacyErrorResponse;
 };
 
 export type ApplyLocationMapDrawingOperationError = ApplyLocationMapDrawingOperationErrors[keyof ApplyLocationMapDrawingOperationErrors];
@@ -1465,26 +1606,127 @@ export type ApplyLocationMapDrawingOperationResponses = {
 
 export type ApplyLocationMapDrawingOperationResponse = ApplyLocationMapDrawingOperationResponses[keyof ApplyLocationMapDrawingOperationResponses];
 
-export type GetSessionTasksData = {
+export type RemoveCampaignMemberData = {
     body?: never;
-    headers?: {
-        /**
-         * 当前用户 ID
-         */
-        'X-TRPG-User-Id'?: string;
-        /**
-         * 当前用户名
-         */
-        'X-TRPG-Username'?: string;
-        /**
-         * 公开模组进入密码，只有需要时才传
-         */
-        'X-TRPG-Campaign-Password'?: string;
+    path: {
+        campaignId: string;
+        memberUserId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/members/{memberUserId}';
+};
+
+export type RemoveCampaignMemberErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type RemoveCampaignMemberError = RemoveCampaignMemberErrors[keyof RemoveCampaignMemberErrors];
+
+export type RemoveCampaignMemberResponses = {
+    /**
+     * OK
+     */
+    200: CampaignConfigDoc;
+};
+
+export type RemoveCampaignMemberResponse = RemoveCampaignMemberResponses[keyof RemoveCampaignMemberResponses];
+
+export type UpdateCampaignMemberRoleData = {
+    body?: {
+        [key: string]: unknown;
     };
     path: {
-        /**
-         * 模组 ID
-         */
+        campaignId: string;
+        memberUserId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/members/{memberUserId}/role';
+};
+
+export type UpdateCampaignMemberRoleErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type UpdateCampaignMemberRoleError = UpdateCampaignMemberRoleErrors[keyof UpdateCampaignMemberRoleErrors];
+
+export type UpdateCampaignMemberRoleResponses = {
+    /**
+     * OK
+     */
+    200: CampaignConfigDoc;
+};
+
+export type UpdateCampaignMemberRoleResponse = UpdateCampaignMemberRoleResponses[keyof UpdateCampaignMemberRoleResponses];
+
+export type GetRecycleBinData = {
+    body?: never;
+    path: {
+        campaignId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/recycle-bin';
+};
+
+export type GetRecycleBinErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type GetRecycleBinError = GetRecycleBinErrors[keyof GetRecycleBinErrors];
+
+export type GetRecycleBinResponses = {
+    /**
+     * OK
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type GetRecycleBinResponse = GetRecycleBinResponses[keyof GetRecycleBinResponses];
+
+export type RestoreRecycleBinItemData = {
+    body?: {
+        [key: string]: unknown;
+    };
+    path: {
+        campaignId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/recycle-bin';
+};
+
+export type RestoreRecycleBinItemErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type RestoreRecycleBinItemError = RestoreRecycleBinItemErrors[keyof RestoreRecycleBinItemErrors];
+
+export type RestoreRecycleBinItemResponses = {
+    /**
+     * OK
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type RestoreRecycleBinItemResponse = RestoreRecycleBinItemResponses[keyof RestoreRecycleBinItemResponses];
+
+export type GetSessionTasksData = {
+    body?: never;
+    path: {
         campaignId: string;
     };
     query?: never;
@@ -1493,21 +1735,9 @@ export type GetSessionTasksData = {
 
 export type GetSessionTasksErrors = {
     /**
-     * Bad Request
+     * Error
      */
-    400: ErrorModel;
-    /**
-     * Forbidden
-     */
-    403: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
-    /**
-     * Internal Server Error
-     */
-    500: ErrorModel;
+    default: LegacyErrorResponse;
 };
 
 export type GetSessionTasksError = GetSessionTasksErrors[keyof GetSessionTasksErrors];
@@ -1521,32 +1751,130 @@ export type GetSessionTasksResponses = {
 
 export type GetSessionTasksResponse = GetSessionTasksResponses[keyof GetSessionTasksResponses];
 
-export type ListCampaignSharesData = {
-    body?: never;
-    headers?: {
-        /**
-         * 当前用户 ID
-         */
-        'X-TRPG-User-Id'?: string;
-        /**
-         * 当前用户名
-         */
-        'X-TRPG-Username'?: string;
-        /**
-         * 公开模组进入密码，只有需要时才传
-         */
-        'X-TRPG-Campaign-Password'?: string;
+export type UpdateSessionTasksData = {
+    body?: {
+        [key: string]: unknown;
     };
     path: {
-        /**
-         * 模组 ID
-         */
+        campaignId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/session-tasks';
+};
+
+export type UpdateSessionTasksErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type UpdateSessionTasksError = UpdateSessionTasksErrors[keyof UpdateSessionTasksErrors];
+
+export type UpdateSessionTasksResponses = {
+    /**
+     * OK
+     */
+    200: SessionTaskBoardDoc;
+};
+
+export type UpdateSessionTasksResponse = UpdateSessionTasksResponses[keyof UpdateSessionTasksResponses];
+
+export type EndSessionTaskLeaseData = {
+    body?: {
+        [key: string]: unknown;
+    };
+    path: {
+        campaignId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/session-tasks/lease/end';
+};
+
+export type EndSessionTaskLeaseErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type EndSessionTaskLeaseError = EndSessionTaskLeaseErrors[keyof EndSessionTaskLeaseErrors];
+
+export type EndSessionTaskLeaseResponses = {
+    /**
+     * OK
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type EndSessionTaskLeaseResponse = EndSessionTaskLeaseResponses[keyof EndSessionTaskLeaseResponses];
+
+export type RefreshSessionTaskLeaseData = {
+    body?: {
+        [key: string]: unknown;
+    };
+    path: {
+        campaignId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/session-tasks/lease/refresh';
+};
+
+export type RefreshSessionTaskLeaseErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type RefreshSessionTaskLeaseError = RefreshSessionTaskLeaseErrors[keyof RefreshSessionTaskLeaseErrors];
+
+export type RefreshSessionTaskLeaseResponses = {
+    /**
+     * OK
+     */
+    200: SessionTaskBoardDoc;
+};
+
+export type RefreshSessionTaskLeaseResponse = RefreshSessionTaskLeaseResponses[keyof RefreshSessionTaskLeaseResponses];
+
+export type StartSessionTaskLeaseData = {
+    body?: {
+        [key: string]: unknown;
+    };
+    path: {
+        campaignId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/session-tasks/lease/start';
+};
+
+export type StartSessionTaskLeaseErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type StartSessionTaskLeaseError = StartSessionTaskLeaseErrors[keyof StartSessionTaskLeaseErrors];
+
+export type StartSessionTaskLeaseResponses = {
+    /**
+     * OK
+     */
+    200: SessionTaskBoardDoc;
+};
+
+export type StartSessionTaskLeaseResponse = StartSessionTaskLeaseResponses[keyof StartSessionTaskLeaseResponses];
+
+export type ListCampaignSharesData = {
+    body?: never;
+    path: {
         campaignId: string;
     };
     query?: {
-        /**
-         * 读取视图，received 为收到的分享，managed 为 GM 管理视图
-         */
         view?: string;
     };
     url: '/api/campaigns/{campaignId}/shares';
@@ -1554,21 +1882,9 @@ export type ListCampaignSharesData = {
 
 export type ListCampaignSharesErrors = {
     /**
-     * Bad Request
+     * Error
      */
-    400: ErrorModel;
-    /**
-     * Forbidden
-     */
-    403: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
-    /**
-     * Internal Server Error
-     */
-    500: ErrorModel;
+    default: LegacyErrorResponse;
 };
 
 export type ListCampaignSharesError = ListCampaignSharesErrors[keyof ListCampaignSharesErrors];
@@ -1582,26 +1898,183 @@ export type ListCampaignSharesResponses = {
 
 export type ListCampaignSharesResponse = ListCampaignSharesResponses[keyof ListCampaignSharesResponses];
 
-export type ListTeamNotesData = {
-    body?: never;
-    headers?: {
-        /**
-         * 当前用户 ID
-         */
-        'X-TRPG-User-Id'?: string;
-        /**
-         * 当前用户名
-         */
-        'X-TRPG-Username'?: string;
-        /**
-         * 公开模组进入密码，只有需要时才传
-         */
-        'X-TRPG-Campaign-Password'?: string;
+export type CreateCampaignShareData = {
+    body?: {
+        [key: string]: unknown;
     };
     path: {
-        /**
-         * 模组 ID
-         */
+        campaignId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/shares';
+};
+
+export type CreateCampaignShareErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type CreateCampaignShareError = CreateCampaignShareErrors[keyof CreateCampaignShareErrors];
+
+export type CreateCampaignShareResponses = {
+    /**
+     * OK
+     */
+    200: SharedEntityRecord;
+};
+
+export type CreateCampaignShareResponse = CreateCampaignShareResponses[keyof CreateCampaignShareResponses];
+
+export type DeleteCampaignShareData = {
+    body?: never;
+    path: {
+        campaignId: string;
+        shareId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/shares/{shareId}';
+};
+
+export type DeleteCampaignShareResponses = {
+    /**
+     * OK
+     */
+    200: unknown;
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteCampaignShareResponse = DeleteCampaignShareResponses[keyof DeleteCampaignShareResponses];
+
+export type UpdateCampaignShareContentData = {
+    body?: {
+        [key: string]: unknown;
+    };
+    path: {
+        campaignId: string;
+        shareId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/shares/{shareId}/content';
+};
+
+export type UpdateCampaignShareContentErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type UpdateCampaignShareContentError = UpdateCampaignShareContentErrors[keyof UpdateCampaignShareContentErrors];
+
+export type UpdateCampaignShareContentResponses = {
+    /**
+     * OK
+     */
+    200: SharedEntityRecord;
+};
+
+export type UpdateCampaignShareContentResponse = UpdateCampaignShareContentResponses[keyof UpdateCampaignShareContentResponses];
+
+export type EndCampaignShareLeaseData = {
+    body?: {
+        [key: string]: unknown;
+    };
+    path: {
+        campaignId: string;
+        shareId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/shares/{shareId}/lease/end';
+};
+
+export type EndCampaignShareLeaseErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type EndCampaignShareLeaseError = EndCampaignShareLeaseErrors[keyof EndCampaignShareLeaseErrors];
+
+export type EndCampaignShareLeaseResponses = {
+    /**
+     * OK
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type EndCampaignShareLeaseResponse = EndCampaignShareLeaseResponses[keyof EndCampaignShareLeaseResponses];
+
+export type RefreshCampaignShareLeaseData = {
+    body?: {
+        [key: string]: unknown;
+    };
+    path: {
+        campaignId: string;
+        shareId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/shares/{shareId}/lease/refresh';
+};
+
+export type RefreshCampaignShareLeaseErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type RefreshCampaignShareLeaseError = RefreshCampaignShareLeaseErrors[keyof RefreshCampaignShareLeaseErrors];
+
+export type RefreshCampaignShareLeaseResponses = {
+    /**
+     * OK
+     */
+    200: SharedEntityRecord;
+};
+
+export type RefreshCampaignShareLeaseResponse = RefreshCampaignShareLeaseResponses[keyof RefreshCampaignShareLeaseResponses];
+
+export type StartCampaignShareLeaseData = {
+    body?: {
+        [key: string]: unknown;
+    };
+    path: {
+        campaignId: string;
+        shareId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/shares/{shareId}/lease/start';
+};
+
+export type StartCampaignShareLeaseErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type StartCampaignShareLeaseError = StartCampaignShareLeaseErrors[keyof StartCampaignShareLeaseErrors];
+
+export type StartCampaignShareLeaseResponses = {
+    /**
+     * OK
+     */
+    200: SharedEntityRecord;
+};
+
+export type StartCampaignShareLeaseResponse = StartCampaignShareLeaseResponses[keyof StartCampaignShareLeaseResponses];
+
+export type ListTeamNotesData = {
+    body?: never;
+    path: {
         campaignId: string;
     };
     query?: never;
@@ -1610,21 +2083,9 @@ export type ListTeamNotesData = {
 
 export type ListTeamNotesErrors = {
     /**
-     * Bad Request
+     * Error
      */
-    400: ErrorModel;
-    /**
-     * Forbidden
-     */
-    403: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
-    /**
-     * Internal Server Error
-     */
-    500: ErrorModel;
+    default: LegacyErrorResponse;
 };
 
 export type ListTeamNotesError = ListTeamNotesErrors[keyof ListTeamNotesErrors];
@@ -1638,26 +2099,244 @@ export type ListTeamNotesResponses = {
 
 export type ListTeamNotesResponse = ListTeamNotesResponses[keyof ListTeamNotesResponses];
 
-export type ListCampaignVersionsData = {
-    body?: never;
-    headers?: {
-        /**
-         * 当前用户 ID
-         */
-        'X-TRPG-User-Id'?: string;
-        /**
-         * 当前用户名
-         */
-        'X-TRPG-Username'?: string;
-        /**
-         * 公开模组进入密码，只有需要时才传
-         */
-        'X-TRPG-Campaign-Password'?: string;
+export type CreateTeamNoteData = {
+    body?: {
+        [key: string]: unknown;
     };
     path: {
-        /**
-         * 模组 ID
-         */
+        campaignId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/team-notes';
+};
+
+export type CreateTeamNoteErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type CreateTeamNoteError = CreateTeamNoteErrors[keyof CreateTeamNoteErrors];
+
+export type CreateTeamNoteResponses = {
+    /**
+     * OK
+     */
+    200: TeamNoteDoc;
+};
+
+export type CreateTeamNoteResponse = CreateTeamNoteResponses[keyof CreateTeamNoteResponses];
+
+export type ReorderTeamNotesData = {
+    body?: {
+        [key: string]: unknown;
+    };
+    path: {
+        campaignId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/team-notes/order';
+};
+
+export type ReorderTeamNotesErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type ReorderTeamNotesError = ReorderTeamNotesErrors[keyof ReorderTeamNotesErrors];
+
+export type ReorderTeamNotesResponses = {
+    /**
+     * OK
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type ReorderTeamNotesResponse = ReorderTeamNotesResponses[keyof ReorderTeamNotesResponses];
+
+export type DeleteTeamNoteData = {
+    body?: never;
+    path: {
+        campaignId: string;
+        noteId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/team-notes/{noteId}';
+};
+
+export type DeleteTeamNoteResponses = {
+    /**
+     * OK
+     */
+    200: unknown;
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteTeamNoteResponse = DeleteTeamNoteResponses[keyof DeleteTeamNoteResponses];
+
+export type UpdateTeamNoteData = {
+    body?: {
+        [key: string]: unknown;
+    };
+    path: {
+        campaignId: string;
+        noteId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/team-notes/{noteId}';
+};
+
+export type UpdateTeamNoteErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type UpdateTeamNoteError = UpdateTeamNoteErrors[keyof UpdateTeamNoteErrors];
+
+export type UpdateTeamNoteResponses = {
+    /**
+     * OK
+     */
+    200: TeamNoteDoc;
+};
+
+export type UpdateTeamNoteResponse = UpdateTeamNoteResponses[keyof UpdateTeamNoteResponses];
+
+export type EndTeamNoteLeaseData = {
+    body?: {
+        [key: string]: unknown;
+    };
+    path: {
+        campaignId: string;
+        noteId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/team-notes/{noteId}/lease/end';
+};
+
+export type EndTeamNoteLeaseErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type EndTeamNoteLeaseError = EndTeamNoteLeaseErrors[keyof EndTeamNoteLeaseErrors];
+
+export type EndTeamNoteLeaseResponses = {
+    /**
+     * OK
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type EndTeamNoteLeaseResponse = EndTeamNoteLeaseResponses[keyof EndTeamNoteLeaseResponses];
+
+export type RefreshTeamNoteLeaseData = {
+    body?: {
+        [key: string]: unknown;
+    };
+    path: {
+        campaignId: string;
+        noteId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/team-notes/{noteId}/lease/refresh';
+};
+
+export type RefreshTeamNoteLeaseErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type RefreshTeamNoteLeaseError = RefreshTeamNoteLeaseErrors[keyof RefreshTeamNoteLeaseErrors];
+
+export type RefreshTeamNoteLeaseResponses = {
+    /**
+     * OK
+     */
+    200: TeamNoteDoc;
+};
+
+export type RefreshTeamNoteLeaseResponse = RefreshTeamNoteLeaseResponses[keyof RefreshTeamNoteLeaseResponses];
+
+export type StartTeamNoteLeaseData = {
+    body?: {
+        [key: string]: unknown;
+    };
+    path: {
+        campaignId: string;
+        noteId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/team-notes/{noteId}/lease/start';
+};
+
+export type StartTeamNoteLeaseErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type StartTeamNoteLeaseError = StartTeamNoteLeaseErrors[keyof StartTeamNoteLeaseErrors];
+
+export type StartTeamNoteLeaseResponses = {
+    /**
+     * OK
+     */
+    200: TeamNoteDoc;
+};
+
+export type StartTeamNoteLeaseResponse = StartTeamNoteLeaseResponses[keyof StartTeamNoteLeaseResponses];
+
+export type SetTeamNoteOrderLockData = {
+    body?: {
+        [key: string]: unknown;
+    };
+    path: {
+        campaignId: string;
+        noteId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/team-notes/{noteId}/order-lock';
+};
+
+export type SetTeamNoteOrderLockErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type SetTeamNoteOrderLockError = SetTeamNoteOrderLockErrors[keyof SetTeamNoteOrderLockErrors];
+
+export type SetTeamNoteOrderLockResponses = {
+    /**
+     * OK
+     */
+    200: TeamNoteDoc;
+};
+
+export type SetTeamNoteOrderLockResponse = SetTeamNoteOrderLockResponses[keyof SetTeamNoteOrderLockResponses];
+
+export type ListCampaignVersionsData = {
+    body?: never;
+    path: {
         campaignId: string;
     };
     query?: never;
@@ -1666,21 +2345,9 @@ export type ListCampaignVersionsData = {
 
 export type ListCampaignVersionsErrors = {
     /**
-     * Bad Request
+     * Error
      */
-    400: ErrorModel;
-    /**
-     * Forbidden
-     */
-    403: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
-    /**
-     * Internal Server Error
-     */
-    500: ErrorModel;
+    default: LegacyErrorResponse;
 };
 
 export type ListCampaignVersionsError = ListCampaignVersionsErrors[keyof ListCampaignVersionsErrors];
@@ -1694,8 +2361,377 @@ export type ListCampaignVersionsResponses = {
 
 export type ListCampaignVersionsResponse = ListCampaignVersionsResponses[keyof ListCampaignVersionsResponses];
 
-export type StartMigrationData = {
+export type RestoreCampaignVersionCopyData = {
+    body?: {
+        [key: string]: unknown;
+    };
+    path: {
+        campaignId: string;
+        versionId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/versions/{versionId}/restore-copy';
+};
+
+export type RestoreCampaignVersionCopyErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type RestoreCampaignVersionCopyError = RestoreCampaignVersionCopyErrors[keyof RestoreCampaignVersionCopyErrors];
+
+export type RestoreCampaignVersionCopyResponses = {
+    /**
+     * OK
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type RestoreCampaignVersionCopyResponse = RestoreCampaignVersionCopyResponses[keyof RestoreCampaignVersionCopyResponses];
+
+export type GetPrepPackageCatalogData = {
     body?: never;
+    path: {
+        campaignId: string;
+    };
+    query?: never;
+    url: '/api/prep-packages/campaigns/{campaignId}/catalog';
+};
+
+export type GetPrepPackageCatalogErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type GetPrepPackageCatalogError = GetPrepPackageCatalogErrors[keyof GetPrepPackageCatalogErrors];
+
+export type GetPrepPackageCatalogResponses = {
+    /**
+     * OK
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type GetPrepPackageCatalogResponse = GetPrepPackageCatalogResponses[keyof GetPrepPackageCatalogResponses];
+
+export type ExportPrepPackageData = {
+    body?: {
+        [key: string]: unknown;
+    };
+    path: {
+        campaignId: string;
+    };
+    query?: never;
+    url: '/api/prep-packages/campaigns/{campaignId}/export';
+};
+
+export type ExportPrepPackageErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type ExportPrepPackageError = ExportPrepPackageErrors[keyof ExportPrepPackageErrors];
+
+export type ExportPrepPackageResponses = {
+    /**
+     * Binary response
+     */
+    200: Blob | File;
+};
+
+export type ExportPrepPackageResponse = ExportPrepPackageResponses[keyof ExportPrepPackageResponses];
+
+export type DeleteResourcesBatchData = {
+    body?: {
+        [key: string]: unknown;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/resources/delete-batch';
+};
+
+export type DeleteResourcesBatchErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type DeleteResourcesBatchError = DeleteResourcesBatchErrors[keyof DeleteResourcesBatchErrors];
+
+export type DeleteResourcesBatchResponses = {
+    /**
+     * OK
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type DeleteResourcesBatchResponse = DeleteResourcesBatchResponses[keyof DeleteResourcesBatchResponses];
+
+export type DeleteResourcesFileFilepathData = {
+    body?: never;
+    path: {
+        filepath: string;
+    };
+    query?: never;
+    url: '/api/resources/file/{filepath}';
+};
+
+export type DeleteResourcesFileFilepathErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type DeleteResourcesFileFilepathError = DeleteResourcesFileFilepathErrors[keyof DeleteResourcesFileFilepathErrors];
+
+export type DeleteResourcesFileFilepathResponses = {
+    /**
+     * OK
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type DeleteResourcesFileFilepathResponse = DeleteResourcesFileFilepathResponses[keyof DeleteResourcesFileFilepathResponses];
+
+export type GetResourceFileData = {
+    body?: never;
+    path: {
+        filepath: string;
+    };
+    query?: never;
+    url: '/api/resources/file/{filepath}';
+};
+
+export type GetResourceFileErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type GetResourceFileError = GetResourceFileErrors[keyof GetResourceFileErrors];
+
+export type GetResourceFileResponses = {
+    /**
+     * Binary response
+     */
+    200: Blob | File;
+};
+
+export type GetResourceFileResponse = GetResourceFileResponses[keyof GetResourceFileResponses];
+
+export type CreateResourceFolderData = {
+    body?: {
+        [key: string]: unknown;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/resources/folders';
+};
+
+export type CreateResourceFolderErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type CreateResourceFolderError = CreateResourceFolderErrors[keyof CreateResourceFolderErrors];
+
+export type CreateResourceFolderResponses = {
+    /**
+     * OK
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type CreateResourceFolderResponse = CreateResourceFolderResponses[keyof CreateResourceFolderResponses];
+
+export type RenameResourceFolderData = {
+    body?: {
+        [key: string]: unknown;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/resources/folders/rename';
+};
+
+export type RenameResourceFolderErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type RenameResourceFolderError = RenameResourceFolderErrors[keyof RenameResourceFolderErrors];
+
+export type RenameResourceFolderResponses = {
+    /**
+     * OK
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type RenameResourceFolderResponse = RenameResourceFolderResponses[keyof RenameResourceFolderResponses];
+
+export type DeleteResourceFolderData = {
+    body?: never;
+    path: {
+        filepath: string;
+    };
+    query?: never;
+    url: '/api/resources/folders/{filepath}';
+};
+
+export type DeleteResourceFolderResponses = {
+    /**
+     * OK
+     */
+    200: unknown;
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteResourceFolderResponse = DeleteResourceFolderResponses[keyof DeleteResourceFolderResponses];
+
+export type ListResourcesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/resources/list';
+};
+
+export type ListResourcesErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type ListResourcesError = ListResourcesErrors[keyof ListResourcesErrors];
+
+export type ListResourcesResponses = {
+    /**
+     * OK
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type ListResourcesResponse = ListResourcesResponses[keyof ListResourcesResponses];
+
+export type MoveResourceData = {
+    body?: {
+        [key: string]: unknown;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/resources/move';
+};
+
+export type MoveResourceErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type MoveResourceError = MoveResourceErrors[keyof MoveResourceErrors];
+
+export type MoveResourceResponses = {
+    /**
+     * OK
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type MoveResourceResponse = MoveResourceResponses[keyof MoveResourceResponses];
+
+export type RenameResourceData = {
+    body?: {
+        [key: string]: unknown;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/resources/rename';
+};
+
+export type RenameResourceErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type RenameResourceError = RenameResourceErrors[keyof RenameResourceErrors];
+
+export type RenameResourceResponses = {
+    /**
+     * OK
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type RenameResourceResponse = RenameResourceResponses[keyof RenameResourceResponses];
+
+export type UploadResourceData = {
+    body: Blob | File;
+    path?: never;
+    query?: never;
+    url: '/api/resources/upload';
+};
+
+export type UploadResourceErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type UploadResourceError = UploadResourceErrors[keyof UploadResourceErrors];
+
+export type UploadResourceResponses = {
+    /**
+     * OK
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type UploadResourceResponse = UploadResourceResponses[keyof UploadResourceResponses];
+
+export type StartMigrationData = {
+    body?: {
+        [key: string]: unknown;
+    };
     path?: never;
     query?: never;
     url: '/api/system/migration/start';
@@ -1703,13 +2739,9 @@ export type StartMigrationData = {
 
 export type StartMigrationErrors = {
     /**
-     * Conflict
+     * Error
      */
-    409: ErrorModel;
-    /**
-     * Internal Server Error
-     */
-    500: ErrorModel;
+    default: LegacyErrorResponse;
 };
 
 export type StartMigrationError = StartMigrationErrors[keyof StartMigrationErrors];
@@ -1732,9 +2764,9 @@ export type GetMigrationStatusData = {
 
 export type GetMigrationStatusErrors = {
     /**
-     * Internal Server Error
+     * Error
      */
-    500: ErrorModel;
+    default: LegacyErrorResponse;
 };
 
 export type GetMigrationStatusError = GetMigrationStatusErrors[keyof GetMigrationStatusErrors];
@@ -1750,16 +2782,6 @@ export type GetMigrationStatusResponse = GetMigrationStatusResponses[keyof GetMi
 
 export type ListV2CampaignsData = {
     body?: never;
-    headers?: {
-        /**
-         * 当前用户 ID
-         */
-        'X-TRPG-User-Id'?: string;
-        /**
-         * 当前用户名
-         */
-        'X-TRPG-Username'?: string;
-    };
     path?: never;
     query?: never;
     url: '/api/v2/campaigns';
@@ -1767,17 +2789,9 @@ export type ListV2CampaignsData = {
 
 export type ListV2CampaignsErrors = {
     /**
-     * Bad Request
+     * Error
      */
-    400: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
-    /**
-     * Internal Server Error
-     */
-    500: ErrorModel;
+    default: LegacyErrorResponse;
 };
 
 export type ListV2CampaignsError = ListV2CampaignsErrors[keyof ListV2CampaignsErrors];
@@ -1792,17 +2806,7 @@ export type ListV2CampaignsResponses = {
 export type ListV2CampaignsResponse = ListV2CampaignsResponses[keyof ListV2CampaignsResponses];
 
 export type CreateV2CampaignData = {
-    body: V2CreateCampaignRequestWritable;
-    headers?: {
-        /**
-         * 当前用户 ID
-         */
-        'X-TRPG-User-Id'?: string;
-        /**
-         * 当前用户名
-         */
-        'X-TRPG-Username'?: string;
-    };
+    body?: V2CreateCampaignRequestWritable;
     path?: never;
     query?: never;
     url: '/api/v2/campaigns';
@@ -1810,17 +2814,9 @@ export type CreateV2CampaignData = {
 
 export type CreateV2CampaignErrors = {
     /**
-     * Bad Request
+     * Error
      */
-    400: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
-    /**
-     * Internal Server Error
-     */
-    500: ErrorModel;
+    default: LegacyErrorResponse;
 };
 
 export type CreateV2CampaignError = CreateV2CampaignErrors[keyof CreateV2CampaignErrors];
@@ -1836,48 +2832,18 @@ export type CreateV2CampaignResponse = CreateV2CampaignResponses[keyof CreateV2C
 
 export type DeleteV2CampaignData = {
     body?: never;
-    headers?: {
-        /**
-         * 当前用户 ID
-         */
-        'X-TRPG-User-Id'?: string;
-        /**
-         * 当前用户名
-         */
-        'X-TRPG-Username'?: string;
-    };
     path: {
-        /**
-         * 模组 ID
-         */
         campaignId: string;
     };
     query?: never;
     url: '/api/v2/campaigns/{campaignId}';
 };
 
-export type DeleteV2CampaignErrors = {
-    /**
-     * Bad Request
-     */
-    400: ErrorModel;
-    /**
-     * Forbidden
-     */
-    403: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
-    /**
-     * Internal Server Error
-     */
-    500: ErrorModel;
-};
-
-export type DeleteV2CampaignError = DeleteV2CampaignErrors[keyof DeleteV2CampaignErrors];
-
 export type DeleteV2CampaignResponses = {
+    /**
+     * OK
+     */
+    200: unknown;
     /**
      * No Content
      */
@@ -1888,24 +2854,7 @@ export type DeleteV2CampaignResponse = DeleteV2CampaignResponses[keyof DeleteV2C
 
 export type GetV2CampaignBundleData = {
     body?: never;
-    headers?: {
-        /**
-         * 当前用户 ID
-         */
-        'X-TRPG-User-Id'?: string;
-        /**
-         * 当前用户名
-         */
-        'X-TRPG-Username'?: string;
-        /**
-         * 公开模组进入密码，只有需要时才传
-         */
-        'X-TRPG-Campaign-Password'?: string;
-    };
     path: {
-        /**
-         * 模组 ID
-         */
         campaignId: string;
     };
     query?: never;
@@ -1914,21 +2863,9 @@ export type GetV2CampaignBundleData = {
 
 export type GetV2CampaignBundleErrors = {
     /**
-     * Bad Request
+     * Error
      */
-    400: ErrorModel;
-    /**
-     * Forbidden
-     */
-    403: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
-    /**
-     * Internal Server Error
-     */
-    500: ErrorModel;
+    default: LegacyErrorResponse;
 };
 
 export type GetV2CampaignBundleError = GetV2CampaignBundleErrors[keyof GetV2CampaignBundleErrors];
@@ -1943,25 +2880,8 @@ export type GetV2CampaignBundleResponses = {
 export type GetV2CampaignBundleResponse = GetV2CampaignBundleResponses[keyof GetV2CampaignBundleResponses];
 
 export type UpdateV2CampaignBundleData = {
-    body: V2CampaignBundleUpdateRequestWritable;
-    headers?: {
-        /**
-         * 当前用户 ID
-         */
-        'X-TRPG-User-Id'?: string;
-        /**
-         * 当前用户名
-         */
-        'X-TRPG-Username'?: string;
-        /**
-         * 公开模组进入密码，只有需要时才传
-         */
-        'X-TRPG-Campaign-Password'?: string;
-    };
+    body?: V2CampaignBundleUpdateRequestWritable;
     path: {
-        /**
-         * 模组 ID
-         */
         campaignId: string;
     };
     query?: never;
@@ -1970,25 +2890,9 @@ export type UpdateV2CampaignBundleData = {
 
 export type UpdateV2CampaignBundleErrors = {
     /**
-     * Bad Request
+     * Error
      */
-    400: ErrorModel;
-    /**
-     * Forbidden
-     */
-    403: ErrorModel;
-    /**
-     * Conflict
-     */
-    409: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
-    /**
-     * Internal Server Error
-     */
-    500: ErrorModel;
+    default: LegacyErrorResponse;
 };
 
 export type UpdateV2CampaignBundleError = UpdateV2CampaignBundleErrors[keyof UpdateV2CampaignBundleErrors];
@@ -2004,24 +2908,7 @@ export type UpdateV2CampaignBundleResponse = UpdateV2CampaignBundleResponses[key
 
 export type GetMindMapHistoryData = {
     body?: never;
-    headers?: {
-        /**
-         * 当前用户 ID
-         */
-        'X-TRPG-User-Id'?: string;
-        /**
-         * 当前用户名
-         */
-        'X-TRPG-Username'?: string;
-        /**
-         * 公开模组进入密码，只有需要时才传
-         */
-        'X-TRPG-Campaign-Password'?: string;
-    };
     path: {
-        /**
-         * 模组 ID
-         */
         campaignId: string;
     };
     query?: never;
@@ -2030,21 +2917,9 @@ export type GetMindMapHistoryData = {
 
 export type GetMindMapHistoryErrors = {
     /**
-     * Bad Request
+     * Error
      */
-    400: ErrorModel;
-    /**
-     * Forbidden
-     */
-    403: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
-    /**
-     * Internal Server Error
-     */
-    500: ErrorModel;
+    default: LegacyErrorResponse;
 };
 
 export type GetMindMapHistoryError = GetMindMapHistoryErrors[keyof GetMindMapHistoryErrors];
@@ -2059,25 +2934,8 @@ export type GetMindMapHistoryResponses = {
 export type GetMindMapHistoryResponse = GetMindMapHistoryResponses[keyof GetMindMapHistoryResponses];
 
 export type UpdateMindMapHistoryData = {
-    body: MindMapHistoryUpdateRequestWritable;
-    headers?: {
-        /**
-         * 当前用户 ID
-         */
-        'X-TRPG-User-Id'?: string;
-        /**
-         * 当前用户名
-         */
-        'X-TRPG-Username'?: string;
-        /**
-         * 公开模组进入密码，只有需要时才传
-         */
-        'X-TRPG-Campaign-Password'?: string;
-    };
+    body?: MindMapHistoryUpdateRequestWritable;
     path: {
-        /**
-         * 模组 ID
-         */
         campaignId: string;
     };
     query?: never;
@@ -2086,25 +2944,9 @@ export type UpdateMindMapHistoryData = {
 
 export type UpdateMindMapHistoryErrors = {
     /**
-     * Bad Request
+     * Error
      */
-    400: ErrorModel;
-    /**
-     * Forbidden
-     */
-    403: ErrorModel;
-    /**
-     * Conflict
-     */
-    409: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
-    /**
-     * Internal Server Error
-     */
-    500: ErrorModel;
+    default: LegacyErrorResponse;
 };
 
 export type UpdateMindMapHistoryError = UpdateMindMapHistoryErrors[keyof UpdateMindMapHistoryErrors];

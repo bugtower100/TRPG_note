@@ -99,7 +99,7 @@ func attachmentError(c *gin.Context, err error) {
 	}
 }
 
-func registerCampaignAttachmentRoutes(api *gin.RouterGroup, db *gorm.DB, baseDir string) {
+func registerCampaignAttachmentRoutes(api *apiGroup, db *gorm.DB, baseDir string) {
 	group := api.Group("/:campaignId/attachments", func(c *gin.Context) {
 		userID, username := requestUser(c)
 		if userID == "" || username == "" {

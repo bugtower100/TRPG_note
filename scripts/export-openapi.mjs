@@ -4,13 +4,13 @@ import { spawnSync } from 'node:child_process';
 
 const root = process.cwd();
 const serverDir = path.join(root, 'server');
-const outputPath = path.join(root, 'openapi', 'v2-phase1-openapi.json');
+const outputPath = path.join(root, 'openapi', 'openapi.json');
 
 fs.mkdirSync(path.dirname(outputPath), { recursive: true });
 
 const result = spawnSync(
   'go',
-  ['run', '.', '--export-openapi', '..\\openapi\\v2-phase1-openapi.json'],
+  ['run', '.', '--export-openapi', path.join('..', 'openapi', 'openapi.json')],
   {
     cwd: serverDir,
     stdio: 'inherit',

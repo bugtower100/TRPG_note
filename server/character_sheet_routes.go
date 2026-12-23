@@ -8,7 +8,7 @@ import (
 	"gorm.io/gorm"
 )
 
-func registerCharacterSheetRoutes(campaignAPI *gin.RouterGroup, db *gorm.DB) {
+func registerCharacterSheetRoutes(campaignAPI *apiGroup, db *gorm.DB) {
 	campaignAPI.GET("/:campaignId/character-sheets", func(c *gin.Context) {
 		campaignID := strings.TrimSpace(c.Param("campaignId"))
 		userID, username := requestUser(c)

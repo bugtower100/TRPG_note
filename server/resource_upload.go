@@ -48,7 +48,7 @@ func nextPasteName(dir, prefix string) (string, error) {
 	}
 }
 
-func registerResourceUploadRoutes(resourceAPI *gin.RouterGroup, assetDir string) {
+func registerResourceUploadRoutes(resourceAPI *apiGroup, assetDir string) {
 	baseDir := filepath.Dir(assetDir)
 	var mu sync.Mutex
 	// The shared library deduplicates by content. Only the creator of a new

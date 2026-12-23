@@ -17,8 +17,8 @@ import (
 func TestPastedImageRename(t *testing.T) {
 	base := t.TempDir()
 	root := filepath.Join(base, resourceRootRef)
-	router := gin.New()
-	registerResourceUploadRoutes(router.Group("/api/resources"), root)
+	router, group := newTestHumaGroup(t)
+	registerResourceUploadRoutes(group("/api/resources"), root)
 	upload := func(prefix, contents string) map[string]string {
 		t.Helper()
 		var body bytes.Buffer

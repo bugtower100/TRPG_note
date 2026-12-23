@@ -9,7 +9,7 @@ import (
 	"gorm.io/gorm"
 )
 
-func registerV2CampaignRoutes(v2CampaignAPI *gin.RouterGroup, db *gorm.DB, cfg Config, bundleTokenSigner *bundleWriteTokenSigner) {
+func registerV2CampaignRoutes(v2CampaignAPI *apiGroup, db *gorm.DB, cfg Config, bundleTokenSigner *bundleWriteTokenSigner) {
 	v2CampaignAPI.GET("/:campaignId/bundle", func(c *gin.Context) {
 		campaignID := strings.TrimSpace(c.Param("campaignId"))
 		userID, username := requestUser(c)

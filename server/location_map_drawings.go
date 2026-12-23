@@ -264,7 +264,7 @@ func locationMapExists(db *gorm.DB, campaignID, mapID, userID, username string) 
 	return false, nil
 }
 
-func registerLocationMapDrawingRoutes(campaignAPI *gin.RouterGroup, db *gorm.DB) {
+func registerLocationMapDrawingRoutes(campaignAPI *apiGroup, db *gorm.DB) {
 	campaignAPI.GET("/:campaignId/location-maps/:mapId/drawing", func(c *gin.Context) {
 		campaignID, mapID := strings.TrimSpace(c.Param("campaignId")), strings.TrimSpace(c.Param("mapId"))
 		userID, username := requestUser(c)

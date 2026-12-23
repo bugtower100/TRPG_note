@@ -31,7 +31,7 @@ func lockUpload(path string) func() {
 	return mu.Unlock
 }
 
-func registerAttachmentUploadRoutes(group *gin.RouterGroup, db *gorm.DB, baseDir string) {
+func registerAttachmentUploadRoutes(group *apiGroup, db *gorm.DB, baseDir string) {
 	upload := group.Group("/uploads/:digest", func(c *gin.Context) {
 		digest := c.Param("digest")
 		if raw, err := hex.DecodeString(digest); err != nil || len(raw) != sha256.Size || digest != strings.ToLower(digest) {

@@ -5,7 +5,7 @@ import (
 	"gorm.io/gorm"
 )
 
-func registerMigrationRoutes(systemAPI *gin.RouterGroup, db *gorm.DB, cfg Config) {
+func registerMigrationRoutes(systemAPI *apiGroup, db *gorm.DB, cfg Config) {
 	systemAPI.GET("/migration/status", func(c *gin.Context) {
 		status, err := buildMigrationStatus(db)
 		if err != nil {

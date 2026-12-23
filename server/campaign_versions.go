@@ -78,7 +78,7 @@ func toGenericSlice[T any](value []T) []map[string]any {
 	return result
 }
 
-func registerCampaignVersionRoutes(campaignAPI *gin.RouterGroup, db *gorm.DB) {
+func registerCampaignVersionRoutes(campaignAPI *apiGroup, db *gorm.DB) {
 	campaignAPI.GET("/:campaignId/versions", func(c *gin.Context) {
 		campaignID := strings.TrimSpace(c.Param("campaignId"))
 		userID, username := requestUser(c)

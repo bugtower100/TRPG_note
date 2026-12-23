@@ -109,7 +109,7 @@ func cleanupRecycleBins(db *gorm.DB) {
 	}
 }
 
-func registerRecycleBinRoutes(group *gin.RouterGroup, db *gorm.DB) {
+func registerRecycleBinRoutes(group *apiGroup, db *gorm.DB) {
 	manager := func(c *gin.Context) (string, bool) {
 		campaignID := strings.TrimSpace(c.Param("campaignId"))
 		userID, username := requestUser(c)

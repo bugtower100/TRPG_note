@@ -50,7 +50,7 @@ func sortTeamNotes(notes []TeamNoteDoc) {
 	})
 }
 
-func registerTeamNoteRoutes(campaignAPI *gin.RouterGroup, db *gorm.DB) {
+func registerTeamNoteRoutes(campaignAPI *apiGroup, db *gorm.DB) {
 	campaignAPI.GET("/:campaignId/team-notes", func(c *gin.Context) {
 		campaignID := strings.TrimSpace(c.Param("campaignId"))
 		userID, username := requestUser(c)

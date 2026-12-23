@@ -25,8 +25,8 @@ func backupTestServer(t *testing.T) (string, *gorm.DB, *gin.Engine) {
 	db := openDB(cfg)
 	sqlDB, _ := db.DB()
 	t.Cleanup(func() { sqlDB.Close() })
-	router := gin.New()
-	registerBackupRoutes(router.Group("/api/backups"), db, cfg)
+	router, group := newTestHumaGroup(t)
+	registerBackupRoutes(group("/api/backups"), db, cfg)
 	return base, db, router
 }
 

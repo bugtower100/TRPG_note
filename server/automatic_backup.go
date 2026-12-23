@@ -280,7 +280,7 @@ func (manager *automaticBackupManager) start() {
 	}()
 }
 
-func (manager *automaticBackupManager) registerRoutes(group *gin.RouterGroup) {
+func registerAutomaticBackupRoutes(group *apiGroup, manager *automaticBackupManager) {
 	group.GET("/automatic", func(c *gin.Context) {
 		if userID, username := requestUser(c); userID == "" || username == "" {
 			c.JSON(400, gin.H{"error": "missing_identity"})

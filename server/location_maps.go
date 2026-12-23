@@ -235,7 +235,7 @@ func redactLocationMapDocumentForPL(doc LocationMapDocument) LocationMapDocument
 	return doc
 }
 
-func registerLocationMapRoutes(campaignAPI *gin.RouterGroup, db *gorm.DB) {
+func registerLocationMapRoutes(campaignAPI *apiGroup, db *gorm.DB) {
 	campaignAPI.GET("/:campaignId/location-maps", func(c *gin.Context) {
 		campaignID := strings.TrimSpace(c.Param("campaignId"))
 		userID, username := requestUser(c)

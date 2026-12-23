@@ -24,8 +24,8 @@ func attachmentTestServer(t *testing.T) (string, *gorm.DB, *gin.Engine) {
 	db := openDB(Config{DBPath: filepath.Join(base, "test.db")})
 	sqlDB, _ := db.DB()
 	t.Cleanup(func() { sqlDB.Close() })
-	router := gin.New()
-	registerCampaignAttachmentRoutes(router.Group("/api/campaigns"), db, base)
+	router, group := newTestHumaGroup(t)
+	registerCampaignAttachmentRoutes(group("/api/campaigns"), db, base)
 	for _, id := range []string{"one", "two"} {
 		cfg := CampaignConfigDoc{CampaignID: id, OwnerUserID: "gm", Members: []CampaignMember{
 			{UserID: "gm", Role: campaignRoleGM},
@@ -172,8 +172,8 @@ func TestResumableCampaignAttachments(t *testing.T) {
 		t.Fatal("partial upload was published")
 	}
 	// Restart the router with no in-memory state.
-	router = gin.New()
-	registerCampaignAttachmentRoutes(router.Group("/api/campaigns"), db, base)
+	router, group := newTestHumaGroup(t)
+	registerCampaignAttachmentRoutes(group("/api/campaigns"), db, base)
 	check("gm", "POST", "one", start, meta, 200, attachmentChunkSize)
 	check("player", "PUT", "one", chunk(attachmentChunkSize), last, 403, -1)
 	check("gm", "PUT", "one", chunk(attachmentChunkSize), last, 200, int64(len(file)))

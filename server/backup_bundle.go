@@ -1001,7 +1001,7 @@ func upsertStoredCampaignSummary(items []storedCampaignSummary, next storedCampa
 	return append(items, next)
 }
 
-func registerBackupRoutes(group *gin.RouterGroup, db *gorm.DB, cfg Config) {
+func registerBackupRoutes(group *apiGroup, db *gorm.DB, cfg Config) {
 	assetBaseDir := filepath.Dir(cfg.DBPath)
 	var previews packagePreviews
 
