@@ -470,12 +470,15 @@ export const CampaignProvider: React.FC<{ children: ReactNode }> = ({ children }
       try {
         const status = await fetchAuthStatus();
         // Import legacy browser-local profiles once so existing owner/member IDs remain valid.
-        if (status.mode === 'local' && !localStorage.getItem('trpg_legacy_users_imported')) {
+        if (!localStorage.getItem('trpg_legacy_users_imported') && (status.mode === 'local' || status.profiles.length === 0)) {
           try {
             const rawUsers = JSON.parse(localStorage.getItem('trpg_users') || '[]');
             if (Array.isArray(rawUsers) && rawUsers.length > 0) {
               await authService.importLegacy(rawUsers);
               localStorage.setItem('trpg_legacy_users_imported', '1');
+              localStorage.removeItem('trpg_users');
+              localStorage.removeItem('trpg_backend_mode');
+              Object.keys(localStorage).filter((key) => key.startsWith('__trpg_pending__')).forEach((key) => localStorage.removeItem(key));
             }
           } catch { /* Ignore malformed legacy data. */ }
         }
@@ -661,7 +664,6 @@ export const CampaignProvider: React.FC<{ children: ReactNode }> = ({ children }
     const previousUserId = user?.id;
     const previousCampaignIds = campaignList.map((item) => item.id);
     await authService.logout();
-    dataService.setCurrentUser(null);
     setUser(null);
     setIsSessionBootstrapping(false);
     setCurrentCampaignId(null);

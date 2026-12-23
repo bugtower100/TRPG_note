@@ -164,13 +164,7 @@ var humaRouteDocs = map[string]routeDoc{
 	"PUT /api/auth/password":       {OperationID: "updateAuthPassword", Tags: []string{"auth"}, RequestBodyType: AuthPasswordRequest{}, ResponseType: AuthUser{}},
 	"POST /api/auth/import-legacy": {OperationID: "importLegacyUsers", Tags: []string{"auth"}, RequestBodyType: AuthLegacyImportRequest{}, ResponseType: AuthLegacyImportResponse{}},
 
-	// Legacy KV storage (removed in a later migration release)
-	"GET /api/storage/health":   {OperationID: "storageHealth", ResponseType: map[string]any{}, Hidden: true},
-	"GET /api/storage/all":      {OperationID: "getStorageAll", QueryParameters: []*huma.Param{queryParam("prefix", true)}, ResponseType: map[string]any{}, Hidden: true},
-	"GET /api/storage/{key}":    {OperationID: "getStorageItem", ResponseType: map[string]any{}, Hidden: true},
-	"PUT /api/storage/{key}":    {OperationID: "putStorageItem", RequestBodyType: map[string]any{}, ResponseType: map[string]any{}, Hidden: true},
-	"DELETE /api/storage/{key}": {OperationID: "deleteStorageItem", NoContent: true, Hidden: true},
-	"GET /api/storage/meta":     {OperationID: "getStorageMeta", QueryParameters: []*huma.Param{queryParam("prefix", true)}, ResponseType: map[string]any{}, Hidden: true},
+
 }
 
 func (d routeDoc) effectiveRequestBodyType() any {

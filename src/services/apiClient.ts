@@ -16,8 +16,6 @@ export const buildUserHeaders = (
   options: BuildUserHeadersOptions = {}
 ) => {
   const headers: Record<string, string> = {
-    'X-TRPG-User-Id': user?.id || '',
-    'X-TRPG-Username': encodeURIComponent(user?.username || ''),
     ...campaignAccessService.buildHeaders(options.campaignId),
     ...(options.extraHeaders || {}),
   };

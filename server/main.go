@@ -162,7 +162,6 @@ func main() {
 }
 
 func registerAllRoutes(h *humaRouter, db *gorm.DB, cfg Config, bundleTokenSigner *bundleWriteTokenSigner, automaticBackupManager *automaticBackupManager) {
-	storageAPI := h.Group("/api/storage")
 	systemAPI := h.Group("/api/system")
 	resourceAPI := h.Group("/api/resources")
 	campaignAPI := h.Group("/api/campaigns")
@@ -193,6 +192,5 @@ func registerAllRoutes(h *humaRouter, db *gorm.DB, cfg Config, bundleTokenSigner
 	registerTeamNoteRoutes(campaignAPI, db)
 	registerSessionTaskRoutes(campaignAPI, db)
 	registerV2CampaignRoutes(v2CampaignAPI, db, cfg, bundleTokenSigner)
-	registerStorageRoutes(storageAPI, db)
 	registerResourceRoutes(resourceAPI, db, cfg, assetDir)
 }

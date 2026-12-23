@@ -15,8 +15,6 @@ test('PDF 分段读取沿用模组身份和访问口令，口令不会出现在�
   t.mock.method(window.localStorage, 'getItem', key => key === 'trpg_campaign_access_campaign' ? 'preview-only' : null);
   const { url, httpHeaders } = api.pdfSource('pdf01');
   assert.equal(url, '/api/campaigns/campaign/attachments/pdf01');
-  assert.equal(httpHeaders['X-TRPG-User-Id'], 'gm');
-  assert.equal(httpHeaders['X-TRPG-Username'], encodeURIComponent('主持人'));
   assert.equal(httpHeaders['X-TRPG-Campaign-Password'], 'preview-only');
 });
 
@@ -35,7 +33,6 @@ test('resume asks for confirmed bytes after an acknowledgement is lost', async t
   const sent = [];
   const events = [];
   t.mock.method(globalThis, 'fetch', async (url, options) => {
-    assert.equal(options.headers['X-TRPG-User-Id'], 'gm');
     if (options.method === 'POST') {
       assert.ok(url.endsWith('/uploads/' + digest));
       assert.deepEqual(JSON.parse(options.body), { name: file.name, size: file.size });

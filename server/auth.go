@@ -488,7 +488,11 @@ func registerAuthRoutes(group *apiGroup, db *gorm.DB, cfg Config) {
 	})
 
 	group.POST("/import-legacy", func(c *gin.Context) {
-		if cfg.AuthMode != authModeLocal {
+		var userCount int64
+		if db != nil {
+			db.Model(&V2User{}).Count(&userCount)
+		}
+		if cfg.AuthMode != authModeLocal && userCount > 0 {
 			c.JSON(403, gin.H{"error": "local_mode_only"})
 			return
 		}

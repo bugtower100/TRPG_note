@@ -102,10 +102,6 @@ const LandingPage: React.FC = () => {
     }
   };
 
-  useEffect(() => {
-    localStorage.removeItem('trpg_backend_mode');
-  }, []);
-
   const testLatency = useCallback(async () => {
     const t0 = Date.now();
     try {
