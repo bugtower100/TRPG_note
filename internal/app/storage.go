@@ -2,18 +2,9 @@ package app
 
 import (
 	"encoding/json"
-	"time"
 
 	"gorm.io/gorm"
 )
-
-type KV struct {
-	Key       string `gorm:"primaryKey;size:255"`
-	Value     string `gorm:"type:text"`
-	Version   int    `gorm:"not null;default:1"`
-	CreatedAt time.Time
-	UpdatedAt time.Time
-}
 
 func kvLoadJSON[T any](db *gorm.DB, key string, out *T) (bool, *KV, error) {
 	var item KV

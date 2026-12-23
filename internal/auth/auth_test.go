@@ -1,4 +1,4 @@
-package app
+package auth
 
 import (
 	"bytes"
@@ -9,21 +9,49 @@ import (
 	"strings"
 	"testing"
 
+	"btr/internal/store"
+
 	"github.com/gin-gonic/gin"
+	"github.com/glebarez/sqlite"
+	"gorm.io/gorm"
 )
 
-func authTestServer(t *testing.T, mode string) (*gin.Engine, Config) {
+type testGroup struct {
+	router *gin.Engine
+	prefix string
+}
+
+func (g testGroup) handle(method, rel string, h gin.HandlerFunc) {
+	g.router.Handle(method, g.prefix+rel, h)
+}
+func (g testGroup) GET(rel string, h gin.HandlerFunc)    { g.handle("GET", rel, h) }
+func (g testGroup) POST(rel string, h gin.HandlerFunc)   { g.handle("POST", rel, h) }
+func (g testGroup) PUT(rel string, h gin.HandlerFunc)    { g.handle("PUT", rel, h) }
+func (g testGroup) DELETE(rel string, h gin.HandlerFunc) { g.handle("DELETE", rel, h) }
+
+func openAuthTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	cfg := Config{DBPath: filepath.Join(t.TempDir(), "auth.db"), AuthMode: NormalizeAuthMode(mode)}
-	db := OpenDB(cfg)
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "auth.db")), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	sqlDB, _ := db.DB()
 	t.Cleanup(func() { sqlDB.Close() })
+	if err := db.AutoMigrate(&store.V2User{}, &store.Session{}); err != nil {
+		t.Fatal(err)
+	}
+	return db
+}
+
+func authTestServer(t *testing.T, mode string) (*gin.Engine, string) {
+	t.Helper()
+	mode = NormalizeAuthMode(mode)
+	db := openAuthTestDB(t)
 	router := gin.New()
-	InstallSecurityMiddleware(router, db, cfg)
-	h := NewHumaRouter(router)
-	registerAuthRoutes(h.Group("/api/auth"), db, cfg)
-	registerCampaignConfigRoutes(h.Group("/api/campaigns"), db)
-	return router, cfg
+	InstallSecurityMiddleware(router, db, mode)
+	RegisterAuthRoutes(testGroup{router: router, prefix: "/api/auth"}, db, mode)
+	router.GET("/api/campaigns/public", func(c *gin.Context) { c.JSON(200, []any{}) })
+	return router, mode
 }
 
 func authRequest(t *testing.T, router *gin.Engine, method, path, body string, cookie *http.Cookie, headers map[string]string) *httptest.ResponseRecorder {
@@ -62,7 +90,7 @@ func TestLocalModePasswordlessProfilesAndSession(t *testing.T) {
 		t.Fatalf("unexpected user: %s", rec.Body.String())
 	}
 	cookies := rec.Result().Cookies()
-	if len(cookies) == 0 || cookies[0].Name != sessionCookie || !cookies[0].HttpOnly {
+	if len(cookies) == 0 || cookies[0].Name != SessionCookie || !cookies[0].HttpOnly {
 		t.Fatalf("missing session cookie: %v", cookies)
 	}
 	if !strings.Contains(rec.Header().Get("Content-Security-Policy"), "default-src 'self'") {

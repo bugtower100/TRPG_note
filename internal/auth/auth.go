@@ -1,4 +1,4 @@
-package app
+package auth
 
 import (
 	"crypto/hmac"
@@ -14,24 +14,19 @@ import (
 	"github.com/gin-gonic/gin"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
+
+	"btr/internal/store"
 )
+
+type V2User = store.V2User
+type Session = store.Session
 
 const (
 	AuthModeLocal  = "local"
 	AuthModeShared = "shared"
-	sessionCookie  = "trpg_session"
+	SessionCookie  = "trpg_session"
 	sessionTTL     = 30 * 24 * time.Hour
 )
-
-type Session struct {
-	TokenHash  string `gorm:"primaryKey;size:64"`
-	UserID     string `gorm:"index;size:191;not null"`
-	ExpiresAt  int64  `gorm:"index;not null"`
-	CreatedAt  int64  `gorm:"not null"`
-	LastSeenAt int64  `gorm:"not null"`
-}
-
-func (Session) TableName() string { return "sessions" }
 
 type AuthUser struct {
 	ID                 string `json:"id"`
@@ -135,7 +130,7 @@ func verifyUserPasswordHash(user *V2User, password string) (bool, bool) {
 	return hmac.Equal([]byte(stored), []byte(password)), false
 }
 
-func authUserFromModel(user V2User) AuthUser {
+func UserFromModel(user V2User) AuthUser {
 	return AuthUser{
 		ID: user.ID, Username: user.Username, Role: "GM",
 		LastActive: time.Now().UnixMilli(), PasswordConfigured: strings.TrimSpace(user.PasswordHash) != "",
@@ -145,7 +140,7 @@ func authUserFromModel(user V2User) AuthUser {
 func setSessionCookie(c *gin.Context, token string, maxAge int) {
 	secure := c.Request.TLS != nil || strings.EqualFold(c.GetHeader("X-Forwarded-Proto"), "https")
 	cookie := &http.Cookie{
-		Name: sessionCookie, Value: token, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode,
+		Name: SessionCookie, Value: token, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode,
 		Secure: secure, MaxAge: maxAge,
 	}
 	http.SetCookie(c.Writer, cookie)
@@ -173,7 +168,7 @@ func sessionUserFromRequest(db *gorm.DB, c *gin.Context) (V2User, bool) {
 	if db == nil {
 		return V2User{}, false
 	}
-	cookie, err := c.Cookie(sessionCookie)
+	cookie, err := c.Cookie(SessionCookie)
 	if err != nil || strings.TrimSpace(cookie) == "" {
 		return V2User{}, false
 	}
@@ -206,12 +201,12 @@ func currentAuthUser(db *gorm.DB, c *gin.Context) (V2User, bool) {
 	return user, true
 }
 
-type authRateLimiter struct {
+type rateLimiter struct {
 	mu      sync.Mutex
 	entries map[string][]time.Time
 }
 
-func (l *authRateLimiter) allow(key string) bool {
+func (l *rateLimiter) allow(key string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.entries == nil {
@@ -257,8 +252,9 @@ func isSameOriginRequest(c *gin.Context) bool {
 	return origin == expectedHTTP || origin == expectedHTTPS
 }
 
-func InstallSecurityMiddleware(router *gin.Engine, db *gorm.DB, cfg Config) {
-	limiter := &authRateLimiter{}
+func InstallSecurityMiddleware(router *gin.Engine, db *gorm.DB, authMode string) {
+	cfg := struct{ AuthMode string }{AuthMode: authMode}
+	limiter := &rateLimiter{}
 	router.Use(func(c *gin.Context) {
 		c.Header("X-Content-Type-Options", "nosniff")
 		c.Header("X-Frame-Options", "DENY")
@@ -298,7 +294,14 @@ func InstallSecurityMiddleware(router *gin.Engine, db *gorm.DB, cfg Config) {
 	})
 }
 
-func registerAuthRoutes(group *apiGroup, db *gorm.DB, cfg Config) {
+type RouteGroup interface {
+	GET(rel string, h gin.HandlerFunc)
+	POST(rel string, h gin.HandlerFunc)
+	PUT(rel string, h gin.HandlerFunc)
+}
+
+func RegisterAuthRoutes(group RouteGroup, db *gorm.DB, authMode string) {
+	cfg := struct{ AuthMode string }{AuthMode: authMode}
 	group.GET("/status", func(c *gin.Context) {
 		response := AuthStatusResponse{Mode: cfg.AuthMode}
 		if cfg.AuthMode == AuthModeLocal && db != nil {
@@ -311,7 +314,7 @@ func registerAuthRoutes(group *apiGroup, db *gorm.DB, cfg Config) {
 			}
 		}
 		if user, ok := sessionUserFromRequest(db, c); ok {
-			authUser := authUserFromModel(user)
+			authUser := UserFromModel(user)
 			response.User = &authUser
 		}
 		c.JSON(200, response)
@@ -323,7 +326,7 @@ func registerAuthRoutes(group *apiGroup, db *gorm.DB, cfg Config) {
 			c.JSON(401, gin.H{"error": "unauthorized"})
 			return
 		}
-		c.JSON(200, authUserFromModel(user))
+		c.JSON(200, UserFromModel(user))
 	})
 
 	group.POST("/login", func(c *gin.Context) {
@@ -364,7 +367,7 @@ func registerAuthRoutes(group *apiGroup, db *gorm.DB, cfg Config) {
 				return
 			}
 			setSessionCookie(c, token, int(sessionTTL/time.Second))
-			c.JSON(200, authUserFromModel(user))
+			c.JSON(200, UserFromModel(user))
 			return
 		}
 		var user V2User
@@ -389,7 +392,7 @@ func registerAuthRoutes(group *apiGroup, db *gorm.DB, cfg Config) {
 			return
 		}
 		setSessionCookie(c, token, int(sessionTTL/time.Second))
-		c.JSON(200, authUserFromModel(user))
+		c.JSON(200, UserFromModel(user))
 	})
 
 	group.POST("/register", func(c *gin.Context) {
@@ -438,11 +441,11 @@ func registerAuthRoutes(group *apiGroup, db *gorm.DB, cfg Config) {
 			return
 		}
 		setSessionCookie(c, token, int(sessionTTL/time.Second))
-		c.JSON(200, authUserFromModel(user))
+		c.JSON(200, UserFromModel(user))
 	})
 
 	group.POST("/logout", func(c *gin.Context) {
-		if cookie, err := c.Cookie(sessionCookie); err == nil && cookie != "" {
+		if cookie, err := c.Cookie(SessionCookie); err == nil && cookie != "" {
 			sum := sha256.Sum256([]byte(cookie))
 			db.Delete(&Session{}, "token_hash = ?", hex.EncodeToString(sum[:]))
 		}
@@ -484,7 +487,7 @@ func registerAuthRoutes(group *apiGroup, db *gorm.DB, cfg Config) {
 			c.JSON(500, gin.H{"error": "database_error"})
 			return
 		}
-		c.JSON(200, authUserFromModel(user))
+		c.JSON(200, UserFromModel(user))
 	})
 
 	group.POST("/import-legacy", func(c *gin.Context) {

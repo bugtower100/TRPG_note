@@ -1,4 +1,4 @@
-package app
+package resource
 
 import (
 	"crypto/hmac"
@@ -16,7 +16,7 @@ import (
 )
 
 func imageResourceInfo(ref string) gin.H {
-	return gin.H{"ref": ref, "url": buildResourceURL(ref), "displayName": parseDisplayNameFromStored(filepath.Base(ref))}
+	return gin.H{"ref": ref, "url": BuildResourceURL(ref), "displayName": parseDisplayNameFromStored(filepath.Base(ref))}
 }
 
 func imageNames(dir string) (map[string]bool, error) {
@@ -48,7 +48,7 @@ func nextPasteName(dir, prefix string) (string, error) {
 	}
 }
 
-func registerResourceUploadRoutes(resourceAPI *apiGroup, assetDir string) {
+func RegisterResourceUploadRoutes(resourceAPI RouteGroup, assetDir string) {
 	baseDir := filepath.Dir(assetDir)
 	var mu sync.Mutex
 	// The shared library deduplicates by content. Only the creator of a new
@@ -78,7 +78,7 @@ func registerResourceUploadRoutes(resourceAPI *apiGroup, assetDir string) {
 		hash := fmt.Sprintf("%x", sha256.Sum256(content))
 		mu.Lock()
 		defer mu.Unlock()
-		if ref, ok := findExistingResourceRefByHash(assetDir, hash); ok {
+		if ref, ok := FindExistingResourceRefByHash(assetDir, hash); ok {
 			c.JSON(200, imageResourceInfo(ref))
 			return
 		}
@@ -87,7 +87,7 @@ func registerResourceUploadRoutes(resourceAPI *apiGroup, assetDir string) {
 			c.JSON(400, gin.H{"error": "invalid_folder_path"})
 			return
 		}
-		dir := resourceRefToFullPath(baseDir, folder)
+		dir := ResourceRefToFullPath(baseDir, folder)
 		if err := os.MkdirAll(dir, 0755); err != nil {
 			c.JSON(500, gin.H{"error": "create_folder_failed"})
 			return
@@ -103,7 +103,7 @@ func registerResourceUploadRoutes(resourceAPI *apiGroup, assetDir string) {
 		}
 		filename := hash + "__" + name + strings.ToLower(filepath.Ext(header.Filename))
 		ref := folder + "/" + filename
-		if err := os.WriteFile(resourceRefToFullPath(baseDir, ref), content, 0644); err != nil {
+		if err := os.WriteFile(ResourceRefToFullPath(baseDir, ref), content, 0644); err != nil {
 			c.JSON(500, gin.H{"error": "write_file_failed"})
 			return
 		}
@@ -131,10 +131,10 @@ func registerResourceUploadRoutes(resourceAPI *apiGroup, assetDir string) {
 			return
 		}
 		hash, _, _ := strings.Cut(filepath.Base(req.Ref), "__")
-		ref := resourceParentPath(req.Ref) + "/" + hash + "__" + sanitizeFilenameBase(name+ext) + ext
+		ref := ResourceParentPath(req.Ref) + "/" + hash + "__" + sanitizeFilenameBase(name+ext) + ext
 		mu.Lock()
 		defer mu.Unlock()
-		src := resourceRefToFullPath(baseDir, req.Ref)
+		src := ResourceRefToFullPath(baseDir, req.Ref)
 		if info, err := os.Lstat(src); err != nil || !info.Mode().IsRegular() {
 			c.JSON(404, gin.H{"error": "image_not_found"})
 			return
@@ -150,7 +150,7 @@ func registerResourceUploadRoutes(resourceAPI *apiGroup, assetDir string) {
 				c.JSON(409, gin.H{"error": "image_name_exists"})
 				return
 			}
-			if err := os.Rename(src, resourceRefToFullPath(baseDir, ref)); err != nil {
+			if err := os.Rename(src, ResourceRefToFullPath(baseDir, ref)); err != nil {
 				c.JSON(500, gin.H{"error": "rename_failed"})
 				return
 			}

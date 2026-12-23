@@ -3,6 +3,9 @@ package app
 import (
 	"path/filepath"
 
+	"btr/internal/auth"
+	"btr/internal/resource"
+
 	"gorm.io/gorm"
 )
 
@@ -16,7 +19,7 @@ func RegisterAllRoutes(h *HumaRouter, db *gorm.DB, cfg Config, bundleTokenSigner
 	authAPI := h.Group("/api/auth")
 	assetDir := filepath.Join(filepath.Dir(cfg.DBPath), "graph_assets")
 
-	registerAuthRoutes(authAPI, db, cfg)
+	auth.RegisterAuthRoutes(authAPI, db, cfg.AuthMode)
 
 	registerBackupRoutes(backupAPI, db, cfg)
 	registerPrepPackageRoutes(prepPackageAPI, db, cfg)
@@ -37,5 +40,5 @@ func RegisterAllRoutes(h *HumaRouter, db *gorm.DB, cfg Config, bundleTokenSigner
 	registerTeamNoteRoutes(campaignAPI, db)
 	registerSessionTaskRoutes(campaignAPI, db)
 	registerV2CampaignRoutes(v2CampaignAPI, db, cfg, bundleTokenSigner)
-	registerResourceRoutes(resourceAPI, db, cfg, assetDir)
+	resource.RegisterResourceRoutes(resourceAPI, db, filepath.Dir(cfg.DBPath), assetDir)
 }

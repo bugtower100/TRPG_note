@@ -2,6 +2,7 @@ package app
 
 import (
 	"archive/zip"
+	"btr/internal/resource"
 	"bytes"
 	"crypto/sha256"
 	"encoding/json"
@@ -433,11 +434,11 @@ func writeTextZipEntry(zw *zip.Writer, name string, content string) error {
 }
 
 func writeAssetZipEntry(zw *zip.Writer, assetBaseDir string, ref string) (bool, error) {
-	resolved, found := resolveResourceRef(assetBaseDir, ref)
+	resolved, found := resource.ResolveResourceRef(assetBaseDir, ref)
 	if !found {
 		return false, nil
 	}
-	fullPath := resourceRefToFullPath(assetBaseDir, resolved)
+	fullPath := resource.ResourceRefToFullPath(assetBaseDir, resolved)
 	file, err := os.Open(fullPath)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -710,7 +711,7 @@ func rewriteResourceRefsInString(text string, refMap map[string]string) string {
 		if !exists {
 			return match
 		}
-		return buildResourceURL(nextRef)
+		return resource.BuildResourceURL(nextRef)
 	})
 }
 
@@ -775,7 +776,7 @@ func safeStoredAssetName(ref string, hash string) string {
 func ensureImportedAsset(assetBaseDir string, oldRef string, content []byte) (string, error) {
 	sum := sha256.Sum256(content)
 	hash := fmt.Sprintf("%x", sum[:])
-	if existingRef, ok := findExistingResourceRefByHash(filepath.Join(assetBaseDir, resourceRootRef), hash); ok {
+	if existingRef, ok := resource.FindExistingResourceRefByHash(filepath.Join(assetBaseDir, resource.ResourceRootRef), hash); ok {
 		return existingRef, nil
 	}
 
@@ -783,7 +784,7 @@ func ensureImportedAsset(assetBaseDir string, oldRef string, content []byte) (st
 	if !ok {
 		return "", fmt.Errorf("invalid_resource_ref")
 	}
-	desiredFullPath := resourceRefToFullPath(assetBaseDir, normalizedRef)
+	desiredFullPath := resource.ResourceRefToFullPath(assetBaseDir, normalizedRef)
 	if err := os.MkdirAll(filepath.Dir(desiredFullPath), 0o755); err != nil {
 		return "", err
 	}
@@ -792,10 +793,10 @@ func ensureImportedAsset(assetBaseDir string, oldRef string, content []byte) (st
 		if fmt.Sprintf("%x", currentHash[:]) == hash {
 			return normalizedRef, nil
 		}
-		parentRef := resourceParentPath(normalizedRef)
+		parentRef := resource.ResourceParentPath(normalizedRef)
 		fileName := safeStoredAssetName(normalizedRef, hash)
 		normalizedRef = pathpkg.Join(parentRef, fileName)
-		desiredFullPath = resourceRefToFullPath(assetBaseDir, normalizedRef)
+		desiredFullPath = resource.ResourceRefToFullPath(assetBaseDir, normalizedRef)
 		if err := os.MkdirAll(filepath.Dir(desiredFullPath), 0o755); err != nil {
 			return "", err
 		}

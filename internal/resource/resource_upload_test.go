@@ -1,4 +1,4 @@
-package app
+package resource
 
 import (
 	"archive/zip"
@@ -16,9 +16,9 @@ import (
 
 func TestPastedImageRename(t *testing.T) {
 	base := t.TempDir()
-	root := filepath.Join(base, resourceRootRef)
-	router, group := newTestHumaGroup(t)
-	registerResourceUploadRoutes(group("/api/resources"), root)
+	root := filepath.Join(base, ResourceRootRef)
+	router := gin.New()
+	RegisterResourceUploadRoutes(testGroup{router: router, prefix: "/api/resources"}, root)
 	upload := func(prefix, contents string) map[string]string {
 		t.Helper()
 		var body bytes.Buffer
@@ -67,11 +67,11 @@ func TestPastedImageRename(t *testing.T) {
 	}
 	rename(first, second["displayName"], token, 409)
 	saved := rename(first, "门厅 暗格", token, 200)
-	if saved["displayName"] != "门厅 暗格" || !strings.HasSuffix(saved["ref"], "__门厅_暗格.webp") || saved["url"] != buildResourceURL(saved["ref"]) {
+	if saved["displayName"] != "门厅 暗格" || !strings.HasSuffix(saved["ref"], "__门厅_暗格.webp") || saved["url"] != BuildResourceURL(saved["ref"]) {
 		t.Fatal(saved)
 	}
 	rename(first, "旧操作", token, 404)
-	if old, ok := resolveResourceRef(base, first["ref"]); !ok || old != saved["ref"] {
+	if old, ok := ResolveResourceRef(base, first["ref"]); !ok || old != saved["ref"] {
 		t.Fatal("old image reference is broken")
 	}
 	duplicate := upload("其他条目", "picture A")
@@ -89,15 +89,44 @@ func TestPastedImageRename(t *testing.T) {
 	for _, item := range []map[string]string{first, saved} {
 		var archive bytes.Buffer
 		zw := zip.NewWriter(&archive)
-		ok, err := writeAssetZipEntry(zw, base, item["ref"])
+		ok, err := writeTestAssetZipEntry(zw, base, item["ref"])
 		if !ok || err != nil || zw.Close() != nil {
 			t.Fatalf("backup lost image %s: %v", item["ref"], err)
 		}
 	}
 	for _, item := range []map[string]string{saved, second} {
-		content, err := os.ReadFile(resourceRefToFullPath(base, item["ref"]))
+		content, err := os.ReadFile(ResourceRefToFullPath(base, item["ref"]))
 		if err != nil || !bytes.HasPrefix(content, []byte("picture ")) {
 			t.Fatal("invalid file")
 		}
 	}
+}
+
+type testGroup struct {
+	router *gin.Engine
+	prefix string
+}
+
+func (g testGroup) handle(method, rel string, h gin.HandlerFunc) {
+	g.router.Handle(method, g.prefix+rel, h)
+}
+func (g testGroup) GET(rel string, h gin.HandlerFunc)    { g.handle("GET", rel, h) }
+func (g testGroup) POST(rel string, h gin.HandlerFunc)   { g.handle("POST", rel, h) }
+func (g testGroup) DELETE(rel string, h gin.HandlerFunc) { g.handle("DELETE", rel, h) }
+
+func writeTestAssetZipEntry(zw *zip.Writer, base, ref string) (bool, error) {
+	resolved, found := ResolveResourceRef(base, ref)
+	if !found {
+		return false, nil
+	}
+	content, err := os.ReadFile(ResourceRefToFullPath(base, resolved))
+	if err != nil {
+		return false, err
+	}
+	w, err := zw.Create("assets/" + ref)
+	if err != nil {
+		return false, err
+	}
+	_, err = w.Write(content)
+	return err == nil, err
 }

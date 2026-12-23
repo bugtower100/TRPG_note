@@ -1,6 +1,24 @@
-package app
+package store
 
 import "time"
+
+type KV struct {
+	Key       string `gorm:"primaryKey;size:255"`
+	Value     string `gorm:"type:text"`
+	Version   int    `gorm:"not null;default:1"`
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type Session struct {
+	TokenHash  string `gorm:"primaryKey;size:64"`
+	UserID     string `gorm:"index;size:191;not null"`
+	ExpiresAt  int64  `gorm:"index;not null"`
+	CreatedAt  int64  `gorm:"not null"`
+	LastSeenAt int64  `gorm:"not null"`
+}
+
+func (Session) TableName() string { return "sessions" }
 
 type V2User struct {
 	ID           string `gorm:"primaryKey;size:191"`

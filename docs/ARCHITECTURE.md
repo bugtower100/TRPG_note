@@ -28,7 +28,11 @@
 
 ```text
 go.mod / main.go             # Go module 在仓库根目录
-internal/                    # 业务包与数据库检查实现
+internal/store/              # 数据模型
+internal/auth/               # 会话、鉴权中间件与登录路由
+internal/resource/           # 资源库、上传与引用解析
+internal/app/                # 领域 handler、迁移、备份、Huma 契约与路由装配
+internal/dbdoctor/           # 数据库检查实现
 cmd/database-doctor/         # 独立数据库检查工具
 ui/                          # React + Vite 前端（自包含 package.json）
 android/                     # Android WebView 壳与 APK 打包脚本

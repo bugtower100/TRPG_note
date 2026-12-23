@@ -2,6 +2,7 @@ package app
 
 import (
 	"archive/zip"
+	"btr/internal/resource"
 	"bytes"
 	"encoding/json"
 	"fmt"
@@ -1008,7 +1009,7 @@ func importPrepContent(
 	referenced, _ := collectPrepResourceRefs(content)
 	missing := 0
 	for _, ref := range referenced {
-		if _, err := os.Stat(resourceRefToFullPath(assetBaseDir, ref)); err != nil {
+		if _, err := os.Stat(resource.ResourceRefToFullPath(assetBaseDir, ref)); err != nil {
 			missing++
 		}
 	}

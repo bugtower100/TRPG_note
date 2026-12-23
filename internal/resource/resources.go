@@ -1,4 +1,4 @@
-package app
+package resource
 
 import (
 	"fmt"
@@ -15,11 +15,11 @@ import (
 	"gorm.io/gorm"
 )
 
-const resourceRootRef = "graph_assets"
+const ResourceRootRef = "graph_assets"
 
 func normalizeResourceRef(ref string) (string, bool) {
 	p, ok := normalizeResourceFolderPath(ref)
-	if !ok || p == resourceRootRef {
+	if !ok || p == ResourceRootRef {
 		return "", false
 	}
 	return p, true
@@ -29,29 +29,29 @@ func normalizeResourceFolderPath(raw string) (string, bool) {
 	p := strings.TrimSpace(strings.ReplaceAll(raw, "\\", "/"))
 	p = strings.TrimPrefix(p, "/")
 	if p == "" || p == "." {
-		return resourceRootRef, true
+		return ResourceRootRef, true
 	}
 	cleaned := pathpkg.Clean("/" + p)
 	cleaned = strings.TrimPrefix(cleaned, "/")
 	if cleaned == "." || cleaned == "" {
-		return resourceRootRef, true
+		return ResourceRootRef, true
 	}
 	if cleaned == ".." || strings.HasPrefix(cleaned, "../") {
 		return "", false
 	}
-	if cleaned == resourceRootRef {
-		return resourceRootRef, true
+	if cleaned == ResourceRootRef {
+		return ResourceRootRef, true
 	}
-	if !strings.HasPrefix(cleaned, resourceRootRef+"/") {
-		cleaned = resourceRootRef + "/" + cleaned
+	if !strings.HasPrefix(cleaned, ResourceRootRef+"/") {
+		cleaned = ResourceRootRef + "/" + cleaned
 	}
-	if cleaned == resourceRootRef || strings.HasPrefix(cleaned, resourceRootRef+"/") {
+	if cleaned == ResourceRootRef || strings.HasPrefix(cleaned, ResourceRootRef+"/") {
 		return cleaned, true
 	}
 	return "", false
 }
 
-func resourceRefToFullPath(baseDir, ref string) string {
+func ResourceRefToFullPath(baseDir, ref string) string {
 	return filepath.Join(baseDir, filepath.FromSlash(ref))
 }
 
@@ -64,15 +64,15 @@ func isSupportedResourceExt(name string) bool {
 	}
 }
 
-func resourceParentPath(ref string) string {
+func ResourceParentPath(ref string) string {
 	dir := pathpkg.Dir(ref)
 	if dir == "." || dir == "/" {
-		return resourceRootRef
+		return ResourceRootRef
 	}
 	return dir
 }
 
-func buildResourceURL(ref string) string {
+func BuildResourceURL(ref string) string {
 	parts := strings.Split(ref, "/")
 	for i := range parts {
 		parts[i] = url.PathEscape(parts[i])
@@ -126,7 +126,7 @@ func parseDisplayNameFromStored(filename string) string {
 	return stem
 }
 
-func findExistingResourceRefByHash(assetDir string, hash string) (string, bool) {
+func FindExistingResourceRefByHash(assetDir string, hash string) (string, bool) {
 	prefix := hash + "__"
 	var found string
 	_ = filepath.WalkDir(assetDir, func(current string, d fs.DirEntry, err error) error {
@@ -200,7 +200,7 @@ func scanResourceLibrary(assetDir string) ([]gin.H, []gin.H, error) {
 			folders = append(folders, gin.H{
 				"path":       refPath,
 				"name":       pathpkg.Base(refPath),
-				"parentPath": resourceParentPath(refPath),
+				"parentPath": ResourceParentPath(refPath),
 				"updatedAt":  info.ModTime().UnixMilli(),
 			})
 			return nil
@@ -214,11 +214,11 @@ func scanResourceLibrary(assetDir string) ([]gin.H, []gin.H, error) {
 		}
 		items = append(items, gin.H{
 			"ref":         refPath,
-			"url":         buildResourceURL(refPath),
+			"url":         BuildResourceURL(refPath),
 			"displayName": parseDisplayNameFromStored(d.Name()),
 			"size":        info.Size(),
 			"updatedAt":   info.ModTime().UnixMilli(),
-			"parentPath":  resourceParentPath(refPath),
+			"parentPath":  ResourceParentPath(refPath),
 		})
 		return nil
 	})
@@ -246,8 +246,14 @@ func scanResourceLibrary(assetDir string) ([]gin.H, []gin.H, error) {
 	return folders, items, nil
 }
 
-func registerResourceRoutes(resourceAPI *apiGroup, db *gorm.DB, cfg Config, assetDir string) {
-	registerResourceUploadRoutes(resourceAPI, assetDir)
+type RouteGroup interface {
+	GET(rel string, h gin.HandlerFunc)
+	POST(rel string, h gin.HandlerFunc)
+	DELETE(rel string, h gin.HandlerFunc)
+}
+
+func RegisterResourceRoutes(resourceAPI RouteGroup, db *gorm.DB, baseDir string, assetDir string) {
+	RegisterResourceUploadRoutes(resourceAPI, assetDir)
 
 	resourceAPI.GET("/list", func(c *gin.Context) {
 		folders, items, err := scanResourceLibrary(assetDir)
@@ -267,11 +273,11 @@ func registerResourceRoutes(resourceAPI *apiGroup, db *gorm.DB, cfg Config, asse
 			return
 		}
 		folderPath, ok := normalizeResourceFolderPath(body.Path)
-		if !ok || folderPath == resourceRootRef {
+		if !ok || folderPath == ResourceRootRef {
 			c.JSON(400, gin.H{"error": "invalid_folder_path"})
 			return
 		}
-		full := resourceRefToFullPath(filepath.Dir(cfg.DBPath), folderPath)
+		full := ResourceRefToFullPath(baseDir, folderPath)
 		if err := os.MkdirAll(full, 0o755); err != nil {
 			c.JSON(500, gin.H{"error": "create_folder_failed"})
 			return
@@ -289,7 +295,7 @@ func registerResourceRoutes(resourceAPI *apiGroup, db *gorm.DB, cfg Config, asse
 			return
 		}
 		sourcePath, ok := normalizeResourceFolderPath(body.Path)
-		if !ok || sourcePath == resourceRootRef {
+		if !ok || sourcePath == ResourceRootRef {
 			c.JSON(400, gin.H{"error": "invalid_folder_path"})
 			return
 		}
@@ -298,15 +304,15 @@ func registerResourceRoutes(resourceAPI *apiGroup, db *gorm.DB, cfg Config, asse
 			c.JSON(400, gin.H{"error": "invalid_folder_name"})
 			return
 		}
-		targetPath := pathpkg.Join(resourceParentPath(sourcePath), newName)
+		targetPath := pathpkg.Join(ResourceParentPath(sourcePath), newName)
 		if normalized, valid := normalizeResourceFolderPath(targetPath); !valid || normalized == sourcePath {
 			c.JSON(400, gin.H{"error": "invalid_folder_name"})
 			return
 		} else {
 			targetPath = normalized
 		}
-		sourceFull := resourceRefToFullPath(filepath.Dir(cfg.DBPath), sourcePath)
-		targetFull := resourceRefToFullPath(filepath.Dir(cfg.DBPath), targetPath)
+		sourceFull := ResourceRefToFullPath(baseDir, sourcePath)
+		targetFull := ResourceRefToFullPath(baseDir, targetPath)
 		if _, err := os.Stat(sourceFull); err != nil {
 			c.JSON(404, gin.H{"error": "folder_not_found"})
 			return
@@ -325,12 +331,12 @@ func registerResourceRoutes(resourceAPI *apiGroup, db *gorm.DB, cfg Config, asse
 	resourceAPI.DELETE("/folders/*filepath", func(c *gin.Context) {
 		raw := strings.TrimPrefix(c.Param("filepath"), "/")
 		folderPath, ok := normalizeResourceFolderPath(raw)
-		if !ok || folderPath == resourceRootRef {
+		if !ok || folderPath == ResourceRootRef {
 			c.JSON(400, gin.H{"error": "invalid_folder_path"})
 			return
 		}
-		full := resourceRefToFullPath(filepath.Dir(cfg.DBPath), folderPath)
-		used, err := referencedResourcePaths(db, filepath.Dir(cfg.DBPath))
+		full := ResourceRefToFullPath(baseDir, folderPath)
+		used, err := referencedResourcePaths(db, baseDir)
 		if err != nil {
 			c.JSON(500, gin.H{"error": "无法检查资源引用，未执行删除"})
 			return
@@ -341,7 +347,7 @@ func registerResourceRoutes(resourceAPI *apiGroup, db *gorm.DB, cfg Config, asse
 				return
 			}
 		}
-		if !strings.HasPrefix(filepath.Clean(full), filepath.Clean(filepath.Dir(cfg.DBPath))) {
+		if !strings.HasPrefix(filepath.Clean(full), filepath.Clean(baseDir)) {
 			c.JSON(403, gin.H{"error": "forbidden"})
 			return
 		}
@@ -366,7 +372,7 @@ func registerResourceRoutes(resourceAPI *apiGroup, db *gorm.DB, cfg Config, asse
 			c.JSON(400, gin.H{"error": "invalid_target_folder"})
 			return
 		}
-		targetDir := resourceRefToFullPath(filepath.Dir(cfg.DBPath), targetFolder)
+		targetDir := ResourceRefToFullPath(baseDir, targetFolder)
 		if err := os.MkdirAll(targetDir, 0o755); err != nil {
 			c.JSON(500, gin.H{"error": "create_folder_failed"})
 			return
@@ -374,13 +380,13 @@ func registerResourceRoutes(resourceAPI *apiGroup, db *gorm.DB, cfg Config, asse
 		failed := make([]string, 0)
 		moved := make([]gin.H, 0, len(body.Refs))
 		for _, raw := range body.Refs {
-			ref, ok := resolveResourceRef(filepath.Dir(cfg.DBPath), raw)
+			ref, ok := ResolveResourceRef(baseDir, raw)
 			if !ok {
 				failed = append(failed, raw)
 				continue
 			}
-			sourceFull := resourceRefToFullPath(filepath.Dir(cfg.DBPath), ref)
-			if resourceParentPath(ref) == targetFolder {
+			sourceFull := ResourceRefToFullPath(baseDir, ref)
+			if ResourceParentPath(ref) == targetFolder {
 				moved = append(moved, gin.H{"from": raw, "to": ref})
 				continue
 			}
@@ -396,7 +402,7 @@ func registerResourceRoutes(resourceAPI *apiGroup, db *gorm.DB, cfg Config, asse
 				failed = append(failed, raw)
 				continue
 			}
-			rel, err := filepath.Rel(filepath.Dir(cfg.DBPath), targetFull)
+			rel, err := filepath.Rel(baseDir, targetFull)
 			if err != nil {
 				failed = append(failed, raw)
 				continue
@@ -417,10 +423,10 @@ func registerResourceRoutes(resourceAPI *apiGroup, db *gorm.DB, cfg Config, asse
 			c.JSON(400, gin.H{"error": "invalid_ref"})
 			return
 		}
-		if resolved, found := resolveResourceRef(filepath.Dir(cfg.DBPath), ref); found {
+		if resolved, found := ResolveResourceRef(baseDir, ref); found {
 			ref = resolved
 		}
-		used, err := referencedResourcePaths(db, filepath.Dir(cfg.DBPath))
+		used, err := referencedResourcePaths(db, baseDir)
 		if err != nil {
 			c.JSON(500, gin.H{"error": "无法检查资源引用，未执行删除"})
 			return
@@ -429,8 +435,8 @@ func registerResourceRoutes(resourceAPI *apiGroup, db *gorm.DB, cfg Config, asse
 			c.JSON(409, gin.H{"error": "图片仍被资料引用，请先移除引用"})
 			return
 		}
-		full := filepath.Join(filepath.Dir(cfg.DBPath), ref)
-		if !strings.HasPrefix(filepath.Clean(full), filepath.Clean(filepath.Dir(cfg.DBPath))) {
+		full := filepath.Join(baseDir, ref)
+		if !strings.HasPrefix(filepath.Clean(full), filepath.Clean(baseDir)) {
 			c.JSON(403, gin.H{"error": "forbidden"})
 			return
 		}
@@ -453,7 +459,7 @@ func registerResourceRoutes(resourceAPI *apiGroup, db *gorm.DB, cfg Config, asse
 			c.JSON(400, gin.H{"error": "invalid_payload"})
 			return
 		}
-		used, err := referencedResourcePaths(db, filepath.Dir(cfg.DBPath))
+		used, err := referencedResourcePaths(db, baseDir)
 		if err != nil {
 			c.JSON(500, gin.H{"error": "无法检查资源引用，未执行删除"})
 			return
@@ -466,15 +472,15 @@ func registerResourceRoutes(resourceAPI *apiGroup, db *gorm.DB, cfg Config, asse
 				failed = append(failed, raw)
 				continue
 			}
-			if resolved, found := resolveResourceRef(filepath.Dir(cfg.DBPath), ref); found {
+			if resolved, found := ResolveResourceRef(baseDir, ref); found {
 				ref = resolved
 			}
 			if used[ref] {
 				blocked = append(blocked, raw)
 				continue
 			}
-			full := filepath.Join(filepath.Dir(cfg.DBPath), ref)
-			if !strings.HasPrefix(filepath.Clean(full), filepath.Clean(filepath.Dir(cfg.DBPath))) {
+			full := filepath.Join(baseDir, ref)
+			if !strings.HasPrefix(filepath.Clean(full), filepath.Clean(baseDir)) {
 				failed = append(failed, raw)
 				continue
 			}
@@ -496,13 +502,13 @@ func registerResourceRoutes(resourceAPI *apiGroup, db *gorm.DB, cfg Config, asse
 			c.Status(404)
 			return
 		}
-		resolved, found := resolveResourceRef(filepath.Dir(cfg.DBPath), p)
+		resolved, found := ResolveResourceRef(baseDir, p)
 		if !found {
 			c.Status(404)
 			return
 		}
-		full := resourceRefToFullPath(filepath.Dir(cfg.DBPath), resolved)
-		if !strings.HasPrefix(filepath.Clean(full), filepath.Clean(filepath.Dir(cfg.DBPath))) {
+		full := ResourceRefToFullPath(baseDir, resolved)
+		if !strings.HasPrefix(filepath.Clean(full), filepath.Clean(baseDir)) {
 			c.Status(403)
 			return
 		}
