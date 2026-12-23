@@ -41,7 +41,7 @@ func queryParam(name string, required bool) *huma.Param {
 
 var humaRouteDocs = map[string]routeDoc{
 	// System
-	"GET /api/system/health":            {OperationID: "getHealth", Tags: []string{"system"}, ResponseType: map[string]any{}},
+	"GET /api/system/health":           {OperationID: "getHealth", Tags: []string{"system"}, ResponseType: map[string]any{}},
 	"GET /api/system/migration/status": {OperationID: "getMigrationStatus", Tags: []string{"system"}, ResponseType: MigrationStatusResponse{}},
 	"POST /api/system/migration/start": {OperationID: "startMigration", Tags: []string{"system"}, ResponseType: StartMigrationResponse{}},
 
@@ -154,6 +154,15 @@ var humaRouteDocs = map[string]routeDoc{
 	"POST /api/resources/upload":               {OperationID: "uploadResource", RawRequestBody: true, RequestBodyContentType: "multipart/form-data", ResponseType: map[string]any{}, MaxBodyBytes: 64 << 20},
 	"POST /api/resources/rename":               {OperationID: "renameResource", RequestBodyType: map[string]any{}, ResponseType: map[string]any{}},
 	"GET /api/resources/file/{filepath}":       {OperationID: "getResourceFile", BinaryResponse: true},
+
+	// Auth
+	"GET /api/auth/status":         {OperationID: "getAuthStatus", Tags: []string{"auth"}, ResponseType: AuthStatusResponse{}},
+	"GET /api/auth/me":             {OperationID: "getAuthMe", Tags: []string{"auth"}, ResponseType: AuthUser{}},
+	"POST /api/auth/login":         {OperationID: "login", Tags: []string{"auth"}, RequestBodyType: AuthLoginRequest{}, ResponseType: AuthUser{}},
+	"POST /api/auth/register":      {OperationID: "register", Tags: []string{"auth"}, RequestBodyType: AuthRegisterRequest{}, ResponseType: AuthUser{}},
+	"POST /api/auth/logout":        {OperationID: "logout", Tags: []string{"auth"}, ResponseType: map[string]any{}},
+	"PUT /api/auth/password":       {OperationID: "updateAuthPassword", Tags: []string{"auth"}, RequestBodyType: AuthPasswordRequest{}, ResponseType: AuthUser{}},
+	"POST /api/auth/import-legacy": {OperationID: "importLegacyUsers", Tags: []string{"auth"}, RequestBodyType: AuthLegacyImportRequest{}, ResponseType: AuthLegacyImportResponse{}},
 
 	// Legacy KV storage (removed in a later migration release)
 	"GET /api/storage/health":   {OperationID: "storageHealth", ResponseType: map[string]any{}, Hidden: true},

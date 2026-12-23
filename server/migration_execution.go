@@ -208,6 +208,7 @@ func runSchemaMigrations(db *gorm.DB, fromVersion, targetVersion int) error {
 func migrateSchema1To2(db *gorm.DB) error {
 	if err := db.AutoMigrate(
 		&V2User{},
+		&Session{},
 		&V2Campaign{},
 		&V2CampaignMember{},
 		&V2CampaignDocument{},

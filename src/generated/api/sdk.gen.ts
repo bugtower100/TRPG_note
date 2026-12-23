@@ -2,7 +2,7 @@
 
 import { type Client, formDataBodySerializer, type Options as Options2, type TDataShape } from './client';
 import { client } from './client.gen';
-import type { AppendCampaignAttachmentChunkData, AppendCampaignAttachmentChunkErrors, AppendCampaignAttachmentChunkResponses, ApplyLocationMapDrawingOperationData, ApplyLocationMapDrawingOperationErrors, ApplyLocationMapDrawingOperationResponses, CancelCampaignAttachmentUploadData, CancelCampaignAttachmentUploadResponses, CreateCampaignAttachmentData, CreateCampaignAttachmentErrors, CreateCampaignAttachmentResponses, CreateCampaignShareData, CreateCampaignShareErrors, CreateCampaignShareResponses, CreateCharacterSheetData, CreateCharacterSheetErrors, CreateCharacterSheetResponses, CreateResourceFolderData, CreateResourceFolderErrors, CreateResourceFolderResponses, CreateTeamNoteData, CreateTeamNoteErrors, CreateTeamNoteResponses, CreateV2CampaignData, CreateV2CampaignErrors, CreateV2CampaignResponses, DeleteCampaignAttachmentData, DeleteCampaignAttachmentResponses, DeleteCampaignShareData, DeleteCampaignShareResponses, DeleteCharacterSheetData, DeleteCharacterSheetResponses, DeleteResourceFolderData, DeleteResourceFolderResponses, DeleteResourcesBatchData, DeleteResourcesBatchErrors, DeleteResourcesBatchResponses, DeleteResourcesFileFilepathData, DeleteResourcesFileFilepathErrors, DeleteResourcesFileFilepathResponses, DeleteTeamNoteData, DeleteTeamNoteResponses, DeleteV2CampaignData, DeleteV2CampaignResponses, DownloadCampaignAttachmentData, DownloadCampaignAttachmentErrors, DownloadCampaignAttachmentResponses, EndCampaignShareLeaseData, EndCampaignShareLeaseErrors, EndCampaignShareLeaseResponses, EndSessionTaskLeaseData, EndSessionTaskLeaseErrors, EndSessionTaskLeaseResponses, EndTeamNoteLeaseData, EndTeamNoteLeaseErrors, EndTeamNoteLeaseResponses, ExportAllBackupData, ExportAllBackupErrors, ExportAllBackupResponses, ExportCampaignBackupData, ExportCampaignBackupErrors, ExportCampaignBackupResponses, ExportClientBackupData, ExportClientBackupErrors, ExportClientBackupResponses, ExportPrepPackageData, ExportPrepPackageErrors, ExportPrepPackageResponses, GetAutomaticBackupStatusData, GetAutomaticBackupStatusErrors, GetAutomaticBackupStatusResponses, GetCampaignConfigData, GetCampaignConfigErrors, GetCampaignConfigResponses, GetCharacterSheetData, GetCharacterSheetErrors, GetCharacterSheetResponses, GetHealthData, GetHealthErrors, GetHealthResponses, GetLocationMapDrawingData, GetLocationMapDrawingErrors, GetLocationMapDrawingResponses, GetLocationMapsData, GetLocationMapsErrors, GetLocationMapsResponses, GetMigrationStatusData, GetMigrationStatusErrors, GetMigrationStatusResponses, GetMindMapHistoryData, GetMindMapHistoryErrors, GetMindMapHistoryResponses, GetPrepPackageCatalogData, GetPrepPackageCatalogErrors, GetPrepPackageCatalogResponses, GetRecycleBinData, GetRecycleBinErrors, GetRecycleBinResponses, GetResourceFileData, GetResourceFileErrors, GetResourceFileResponses, GetSessionTasksData, GetSessionTasksErrors, GetSessionTasksResponses, GetV2CampaignBundleData, GetV2CampaignBundleErrors, GetV2CampaignBundleResponses, ImportBackupData, ImportBackupErrors, ImportBackupResponses, ListBackupDocumentsData, ListBackupDocumentsErrors, ListBackupDocumentsResponses, ListCampaignAttachmentsData, ListCampaignAttachmentsErrors, ListCampaignAttachmentsResponses, ListCampaignSharesData, ListCampaignSharesErrors, ListCampaignSharesResponses, ListCampaignVersionsData, ListCampaignVersionsErrors, ListCampaignVersionsResponses, ListCharacterSheetsData, ListCharacterSheetsErrors, ListCharacterSheetsResponses, ListPublicCampaignsData, ListPublicCampaignsErrors, ListPublicCampaignsResponses, ListResourcesData, ListResourcesErrors, ListResourcesResponses, ListTeamNotesData, ListTeamNotesErrors, ListTeamNotesResponses, ListV2CampaignsData, ListV2CampaignsErrors, ListV2CampaignsResponses, MoveResourceData, MoveResourceErrors, MoveResourceResponses, PreviewBackupImportData, PreviewBackupImportErrors, PreviewBackupImportResponses, PreviewCharacterSheetImportData, PreviewCharacterSheetImportErrors, PreviewCharacterSheetImportResponses, RefreshCampaignShareLeaseData, RefreshCampaignShareLeaseErrors, RefreshCampaignShareLeaseResponses, RefreshSessionTaskLeaseData, RefreshSessionTaskLeaseErrors, RefreshSessionTaskLeaseResponses, RefreshTeamNoteLeaseData, RefreshTeamNoteLeaseErrors, RefreshTeamNoteLeaseResponses, RemoveCampaignMemberData, RemoveCampaignMemberErrors, RemoveCampaignMemberResponses, RenameCampaignAttachmentData, RenameCampaignAttachmentErrors, RenameCampaignAttachmentResponses, RenameResourceData, RenameResourceErrors, RenameResourceFolderData, RenameResourceFolderErrors, RenameResourceFolderResponses, RenameResourceResponses, ReorderTeamNotesData, ReorderTeamNotesErrors, ReorderTeamNotesResponses, RestoreCampaignVersionCopyData, RestoreCampaignVersionCopyErrors, RestoreCampaignVersionCopyResponses, RestoreRecycleBinItemData, RestoreRecycleBinItemErrors, RestoreRecycleBinItemResponses, RunAutomaticBackupNowData, RunAutomaticBackupNowErrors, RunAutomaticBackupNowResponses, SetTeamNoteOrderLockData, SetTeamNoteOrderLockErrors, SetTeamNoteOrderLockResponses, StartCampaignShareLeaseData, StartCampaignShareLeaseErrors, StartCampaignShareLeaseResponses, StartMigrationData, StartMigrationErrors, StartMigrationResponses, StartSessionTaskLeaseData, StartSessionTaskLeaseErrors, StartSessionTaskLeaseResponses, StartTeamNoteLeaseData, StartTeamNoteLeaseErrors, StartTeamNoteLeaseResponses, SyncCampaignAttachmentUploadData, SyncCampaignAttachmentUploadErrors, SyncCampaignAttachmentUploadResponses, UpdateAutomaticBackupSettingsData, UpdateAutomaticBackupSettingsErrors, UpdateAutomaticBackupSettingsResponses, UpdateCampaignConfigData, UpdateCampaignConfigErrors, UpdateCampaignConfigResponses, UpdateCampaignMemberRoleData, UpdateCampaignMemberRoleErrors, UpdateCampaignMemberRoleResponses, UpdateCampaignShareContentData, UpdateCampaignShareContentErrors, UpdateCampaignShareContentResponses, UpdateCharacterSheetData, UpdateCharacterSheetErrors, UpdateCharacterSheetResponses, UpdateLocationMapsData, UpdateLocationMapsErrors, UpdateLocationMapsResponses, UpdateMindMapHistoryData, UpdateMindMapHistoryErrors, UpdateMindMapHistoryResponses, UpdateSessionTasksData, UpdateSessionTasksErrors, UpdateSessionTasksResponses, UpdateTeamNoteData, UpdateTeamNoteErrors, UpdateTeamNoteResponses, UpdateV2CampaignBundleData, UpdateV2CampaignBundleErrors, UpdateV2CampaignBundleResponses, UploadResourceData, UploadResourceErrors, UploadResourceResponses } from './types.gen';
+import type { AppendCampaignAttachmentChunkData, AppendCampaignAttachmentChunkErrors, AppendCampaignAttachmentChunkResponses, ApplyLocationMapDrawingOperationData, ApplyLocationMapDrawingOperationErrors, ApplyLocationMapDrawingOperationResponses, CancelCampaignAttachmentUploadData, CancelCampaignAttachmentUploadResponses, CreateCampaignAttachmentData, CreateCampaignAttachmentErrors, CreateCampaignAttachmentResponses, CreateCampaignShareData, CreateCampaignShareErrors, CreateCampaignShareResponses, CreateCharacterSheetData, CreateCharacterSheetErrors, CreateCharacterSheetResponses, CreateResourceFolderData, CreateResourceFolderErrors, CreateResourceFolderResponses, CreateTeamNoteData, CreateTeamNoteErrors, CreateTeamNoteResponses, CreateV2CampaignData, CreateV2CampaignErrors, CreateV2CampaignResponses, DeleteCampaignAttachmentData, DeleteCampaignAttachmentResponses, DeleteCampaignShareData, DeleteCampaignShareResponses, DeleteCharacterSheetData, DeleteCharacterSheetResponses, DeleteResourceFolderData, DeleteResourceFolderResponses, DeleteResourcesBatchData, DeleteResourcesBatchErrors, DeleteResourcesBatchResponses, DeleteResourcesFileFilepathData, DeleteResourcesFileFilepathErrors, DeleteResourcesFileFilepathResponses, DeleteTeamNoteData, DeleteTeamNoteResponses, DeleteV2CampaignData, DeleteV2CampaignResponses, DownloadCampaignAttachmentData, DownloadCampaignAttachmentErrors, DownloadCampaignAttachmentResponses, EndCampaignShareLeaseData, EndCampaignShareLeaseErrors, EndCampaignShareLeaseResponses, EndSessionTaskLeaseData, EndSessionTaskLeaseErrors, EndSessionTaskLeaseResponses, EndTeamNoteLeaseData, EndTeamNoteLeaseErrors, EndTeamNoteLeaseResponses, ExportAllBackupData, ExportAllBackupErrors, ExportAllBackupResponses, ExportCampaignBackupData, ExportCampaignBackupErrors, ExportCampaignBackupResponses, ExportClientBackupData, ExportClientBackupErrors, ExportClientBackupResponses, ExportPrepPackageData, ExportPrepPackageErrors, ExportPrepPackageResponses, GetAuthMeData, GetAuthMeErrors, GetAuthMeResponses, GetAuthStatusData, GetAuthStatusErrors, GetAuthStatusResponses, GetAutomaticBackupStatusData, GetAutomaticBackupStatusErrors, GetAutomaticBackupStatusResponses, GetCampaignConfigData, GetCampaignConfigErrors, GetCampaignConfigResponses, GetCharacterSheetData, GetCharacterSheetErrors, GetCharacterSheetResponses, GetHealthData, GetHealthErrors, GetHealthResponses, GetLocationMapDrawingData, GetLocationMapDrawingErrors, GetLocationMapDrawingResponses, GetLocationMapsData, GetLocationMapsErrors, GetLocationMapsResponses, GetMigrationStatusData, GetMigrationStatusErrors, GetMigrationStatusResponses, GetMindMapHistoryData, GetMindMapHistoryErrors, GetMindMapHistoryResponses, GetPrepPackageCatalogData, GetPrepPackageCatalogErrors, GetPrepPackageCatalogResponses, GetRecycleBinData, GetRecycleBinErrors, GetRecycleBinResponses, GetResourceFileData, GetResourceFileErrors, GetResourceFileResponses, GetSessionTasksData, GetSessionTasksErrors, GetSessionTasksResponses, GetV2CampaignBundleData, GetV2CampaignBundleErrors, GetV2CampaignBundleResponses, ImportBackupData, ImportBackupErrors, ImportBackupResponses, ImportLegacyUsersData, ImportLegacyUsersErrors, ImportLegacyUsersResponses, ListBackupDocumentsData, ListBackupDocumentsErrors, ListBackupDocumentsResponses, ListCampaignAttachmentsData, ListCampaignAttachmentsErrors, ListCampaignAttachmentsResponses, ListCampaignSharesData, ListCampaignSharesErrors, ListCampaignSharesResponses, ListCampaignVersionsData, ListCampaignVersionsErrors, ListCampaignVersionsResponses, ListCharacterSheetsData, ListCharacterSheetsErrors, ListCharacterSheetsResponses, ListPublicCampaignsData, ListPublicCampaignsErrors, ListPublicCampaignsResponses, ListResourcesData, ListResourcesErrors, ListResourcesResponses, ListTeamNotesData, ListTeamNotesErrors, ListTeamNotesResponses, ListV2CampaignsData, ListV2CampaignsErrors, ListV2CampaignsResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses, MoveResourceData, MoveResourceErrors, MoveResourceResponses, PreviewBackupImportData, PreviewBackupImportErrors, PreviewBackupImportResponses, PreviewCharacterSheetImportData, PreviewCharacterSheetImportErrors, PreviewCharacterSheetImportResponses, RefreshCampaignShareLeaseData, RefreshCampaignShareLeaseErrors, RefreshCampaignShareLeaseResponses, RefreshSessionTaskLeaseData, RefreshSessionTaskLeaseErrors, RefreshSessionTaskLeaseResponses, RefreshTeamNoteLeaseData, RefreshTeamNoteLeaseErrors, RefreshTeamNoteLeaseResponses, RegisterData, RegisterErrors, RegisterResponses, RemoveCampaignMemberData, RemoveCampaignMemberErrors, RemoveCampaignMemberResponses, RenameCampaignAttachmentData, RenameCampaignAttachmentErrors, RenameCampaignAttachmentResponses, RenameResourceData, RenameResourceErrors, RenameResourceFolderData, RenameResourceFolderErrors, RenameResourceFolderResponses, RenameResourceResponses, ReorderTeamNotesData, ReorderTeamNotesErrors, ReorderTeamNotesResponses, RestoreCampaignVersionCopyData, RestoreCampaignVersionCopyErrors, RestoreCampaignVersionCopyResponses, RestoreRecycleBinItemData, RestoreRecycleBinItemErrors, RestoreRecycleBinItemResponses, RunAutomaticBackupNowData, RunAutomaticBackupNowErrors, RunAutomaticBackupNowResponses, SetTeamNoteOrderLockData, SetTeamNoteOrderLockErrors, SetTeamNoteOrderLockResponses, StartCampaignShareLeaseData, StartCampaignShareLeaseErrors, StartCampaignShareLeaseResponses, StartMigrationData, StartMigrationErrors, StartMigrationResponses, StartSessionTaskLeaseData, StartSessionTaskLeaseErrors, StartSessionTaskLeaseResponses, StartTeamNoteLeaseData, StartTeamNoteLeaseErrors, StartTeamNoteLeaseResponses, SyncCampaignAttachmentUploadData, SyncCampaignAttachmentUploadErrors, SyncCampaignAttachmentUploadResponses, UpdateAuthPasswordData, UpdateAuthPasswordErrors, UpdateAuthPasswordResponses, UpdateAutomaticBackupSettingsData, UpdateAutomaticBackupSettingsErrors, UpdateAutomaticBackupSettingsResponses, UpdateCampaignConfigData, UpdateCampaignConfigErrors, UpdateCampaignConfigResponses, UpdateCampaignMemberRoleData, UpdateCampaignMemberRoleErrors, UpdateCampaignMemberRoleResponses, UpdateCampaignShareContentData, UpdateCampaignShareContentErrors, UpdateCampaignShareContentResponses, UpdateCharacterSheetData, UpdateCharacterSheetErrors, UpdateCharacterSheetResponses, UpdateLocationMapsData, UpdateLocationMapsErrors, UpdateLocationMapsResponses, UpdateMindMapHistoryData, UpdateMindMapHistoryErrors, UpdateMindMapHistoryResponses, UpdateSessionTasksData, UpdateSessionTasksErrors, UpdateSessionTasksResponses, UpdateTeamNoteData, UpdateTeamNoteErrors, UpdateTeamNoteResponses, UpdateV2CampaignBundleData, UpdateV2CampaignBundleErrors, UpdateV2CampaignBundleResponses, UploadResourceData, UploadResourceErrors, UploadResourceResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -17,6 +17,76 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
      */
     meta?: Record<string, unknown>;
 };
+
+/**
+ * importLegacyUsers
+ */
+export const importLegacyUsers = <ThrowOnError extends boolean = false>(options?: Options<ImportLegacyUsersData, ThrowOnError>) => (options?.client ?? client).post<ImportLegacyUsersResponses, ImportLegacyUsersErrors, ThrowOnError>({
+    url: '/api/auth/import-legacy',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options?.headers
+    }
+});
+
+/**
+ * login
+ */
+export const login = <ThrowOnError extends boolean = false>(options?: Options<LoginData, ThrowOnError>) => (options?.client ?? client).post<LoginResponses, LoginErrors, ThrowOnError>({
+    url: '/api/auth/login',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options?.headers
+    }
+});
+
+/**
+ * logout
+ */
+export const logout = <ThrowOnError extends boolean = false>(options?: Options<LogoutData, ThrowOnError>) => (options?.client ?? client).post<LogoutResponses, LogoutErrors, ThrowOnError>({
+    url: '/api/auth/logout',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options?.headers
+    }
+});
+
+/**
+ * getAuthMe
+ */
+export const getAuthMe = <ThrowOnError extends boolean = false>(options?: Options<GetAuthMeData, ThrowOnError>) => (options?.client ?? client).get<GetAuthMeResponses, GetAuthMeErrors, ThrowOnError>({ url: '/api/auth/me', ...options });
+
+/**
+ * updateAuthPassword
+ */
+export const updateAuthPassword = <ThrowOnError extends boolean = false>(options?: Options<UpdateAuthPasswordData, ThrowOnError>) => (options?.client ?? client).put<UpdateAuthPasswordResponses, UpdateAuthPasswordErrors, ThrowOnError>({
+    url: '/api/auth/password',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options?.headers
+    }
+});
+
+/**
+ * register
+ */
+export const register = <ThrowOnError extends boolean = false>(options?: Options<RegisterData, ThrowOnError>) => (options?.client ?? client).post<RegisterResponses, RegisterErrors, ThrowOnError>({
+    url: '/api/auth/register',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options?.headers
+    }
+});
+
+/**
+ * getAuthStatus
+ */
+export const getAuthStatus = <ThrowOnError extends boolean = false>(options?: Options<GetAuthStatusData, ThrowOnError>) => (options?.client ?? client).get<GetAuthStatusResponses, GetAuthStatusErrors, ThrowOnError>({ url: '/api/auth/status', ...options });
 
 /**
  * getAutomaticBackupStatus

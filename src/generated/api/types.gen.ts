@@ -4,6 +4,76 @@ export type ClientOptions = {
     baseUrl: `${string}://${string}` | (string & {});
 };
 
+export type AuthLegacyImportRequest = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    users: Array<LegacyUserImport> | null;
+};
+
+export type AuthLegacyImportResponse = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    imported: number;
+};
+
+export type AuthLoginRequest = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    password: string;
+    username: string;
+};
+
+export type AuthPasswordRequest = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    password: string;
+};
+
+export type AuthProfile = {
+    hasPassword: boolean;
+    id: string;
+    username: string;
+};
+
+export type AuthRegisterRequest = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    password: string;
+    username: string;
+};
+
+export type AuthStatusResponse = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    mode: string;
+    profiles: Array<AuthProfile> | null;
+    user?: AuthUser;
+};
+
+export type AuthUser = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    id: string;
+    lastActive: number;
+    passwordConfigured: boolean;
+    role: string;
+    username: string;
+};
+
 export type CampaignConfigDoc = {
     /**
      * A URL to the JSON Schema for this object.
@@ -161,6 +231,12 @@ export type LegacyErrorResponse = {
      */
     readonly $schema?: string;
     error: string;
+};
+
+export type LegacyUserImport = {
+    id: string;
+    passwordHash?: string;
+    username: string;
 };
 
 export type LocationMap = {
@@ -551,6 +627,42 @@ export type VersionRecord = {
     summary: string;
 };
 
+export type AuthLegacyImportRequestWritable = {
+    users: Array<LegacyUserImport> | null;
+};
+
+export type AuthLegacyImportResponseWritable = {
+    imported: number;
+};
+
+export type AuthLoginRequestWritable = {
+    password: string;
+    username: string;
+};
+
+export type AuthPasswordRequestWritable = {
+    password: string;
+};
+
+export type AuthRegisterRequestWritable = {
+    password: string;
+    username: string;
+};
+
+export type AuthStatusResponseWritable = {
+    mode: string;
+    profiles: Array<AuthProfile> | null;
+    user?: AuthUserWritable;
+};
+
+export type AuthUserWritable = {
+    id: string;
+    lastActive: number;
+    passwordConfigured: boolean;
+    role: string;
+    username: string;
+};
+
 export type CampaignConfigDocWritable = {
     campaignId: string;
     createdAt: number;
@@ -771,6 +883,185 @@ export type V2CreateCampaignResponseWritable = {
     bundle: V2CampaignBundleResponseWritable;
     summary: V2CampaignSummary;
 };
+
+export type ImportLegacyUsersData = {
+    body?: AuthLegacyImportRequestWritable;
+    path?: never;
+    query?: never;
+    url: '/api/auth/import-legacy';
+};
+
+export type ImportLegacyUsersErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type ImportLegacyUsersError = ImportLegacyUsersErrors[keyof ImportLegacyUsersErrors];
+
+export type ImportLegacyUsersResponses = {
+    /**
+     * OK
+     */
+    200: AuthLegacyImportResponse;
+};
+
+export type ImportLegacyUsersResponse = ImportLegacyUsersResponses[keyof ImportLegacyUsersResponses];
+
+export type LoginData = {
+    body?: AuthLoginRequestWritable;
+    path?: never;
+    query?: never;
+    url: '/api/auth/login';
+};
+
+export type LoginErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type LoginError = LoginErrors[keyof LoginErrors];
+
+export type LoginResponses = {
+    /**
+     * OK
+     */
+    200: AuthUser;
+};
+
+export type LoginResponse = LoginResponses[keyof LoginResponses];
+
+export type LogoutData = {
+    body?: {
+        [key: string]: unknown;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/auth/logout';
+};
+
+export type LogoutErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type LogoutError = LogoutErrors[keyof LogoutErrors];
+
+export type LogoutResponses = {
+    /**
+     * OK
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type LogoutResponse = LogoutResponses[keyof LogoutResponses];
+
+export type GetAuthMeData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/auth/me';
+};
+
+export type GetAuthMeErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type GetAuthMeError = GetAuthMeErrors[keyof GetAuthMeErrors];
+
+export type GetAuthMeResponses = {
+    /**
+     * OK
+     */
+    200: AuthUser;
+};
+
+export type GetAuthMeResponse = GetAuthMeResponses[keyof GetAuthMeResponses];
+
+export type UpdateAuthPasswordData = {
+    body?: AuthPasswordRequestWritable;
+    path?: never;
+    query?: never;
+    url: '/api/auth/password';
+};
+
+export type UpdateAuthPasswordErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type UpdateAuthPasswordError = UpdateAuthPasswordErrors[keyof UpdateAuthPasswordErrors];
+
+export type UpdateAuthPasswordResponses = {
+    /**
+     * OK
+     */
+    200: AuthUser;
+};
+
+export type UpdateAuthPasswordResponse = UpdateAuthPasswordResponses[keyof UpdateAuthPasswordResponses];
+
+export type RegisterData = {
+    body?: AuthRegisterRequestWritable;
+    path?: never;
+    query?: never;
+    url: '/api/auth/register';
+};
+
+export type RegisterErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type RegisterError = RegisterErrors[keyof RegisterErrors];
+
+export type RegisterResponses = {
+    /**
+     * OK
+     */
+    200: AuthUser;
+};
+
+export type RegisterResponse = RegisterResponses[keyof RegisterResponses];
+
+export type GetAuthStatusData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/auth/status';
+};
+
+export type GetAuthStatusErrors = {
+    /**
+     * Error
+     */
+    default: LegacyErrorResponse;
+};
+
+export type GetAuthStatusError = GetAuthStatusErrors[keyof GetAuthStatusErrors];
+
+export type GetAuthStatusResponses = {
+    /**
+     * OK
+     */
+    200: AuthStatusResponse;
+};
+
+export type GetAuthStatusResponse = GetAuthStatusResponses[keyof GetAuthStatusResponses];
 
 export type GetAutomaticBackupStatusData = {
     body?: never;

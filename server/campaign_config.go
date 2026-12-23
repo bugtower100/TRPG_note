@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )
 
@@ -71,6 +73,9 @@ func publicCampaignIndexKey() string {
 }
 
 func requestUser(c *gin.Context) (string, string) {
+	if userID := strings.TrimSpace(c.GetString("authUserID")); userID != "" {
+		return userID, strings.TrimSpace(c.GetString("authUsername"))
+	}
 	userID := strings.TrimSpace(c.GetHeader("X-TRPG-User-Id"))
 	username := strings.TrimSpace(c.GetHeader("X-TRPG-Username"))
 	if username != "" {
@@ -86,8 +91,22 @@ func requestCampaignPassword(c *gin.Context) string {
 }
 
 func hashCampaignSecret(secret string) string {
-	sum := sha256.Sum256([]byte(strings.TrimSpace(secret)))
+	normalized := strings.TrimSpace(secret)
+	if hashed, err := bcrypt.GenerateFromPassword([]byte(normalized), bcrypt.DefaultCost); err == nil {
+		return "bcrypt:" + string(hashed)
+	}
+	sum := sha256.Sum256([]byte(normalized))
 	return fmt.Sprintf("%x", sum[:])
+}
+
+func verifyCampaignSecret(secret, stored string) bool {
+	stored = strings.TrimSpace(stored)
+	normalized := strings.TrimSpace(secret)
+	if strings.HasPrefix(stored, "bcrypt:") {
+		return bcrypt.CompareHashAndPassword([]byte(strings.TrimPrefix(stored, "bcrypt:")), []byte(normalized)) == nil
+	}
+	sum := sha256.Sum256([]byte(normalized))
+	return hmac.Equal([]byte(fmt.Sprintf("%x", sum[:])), []byte(stored))
 }
 
 func loadPublicCampaignIndex(db *gorm.DB) ([]PublicCampaignSummary, error) {
@@ -328,7 +347,7 @@ func ensureCampaignConfig(db *gorm.DB, campaignID, userID, username, campaignPas
 		return CampaignConfigDoc{}, errCampaignForbidden
 	}
 	if cfg.Visibility == "public" && cfg.JoinPasswordConfigured && !isPrivilegedMember {
-		if hashCampaignSecret(campaignPassword) != cfg.JoinPasswordHash {
+		if !verifyCampaignSecret(campaignPassword, cfg.JoinPasswordHash) {
 			return CampaignConfigDoc{}, errJoinPasswordRequired
 		}
 	}

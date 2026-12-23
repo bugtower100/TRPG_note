@@ -2,7 +2,6 @@ import { isAndroidOffline } from '../utils/offlineMode';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useCampaignSession, useCampaignTheme } from '../context/CampaignContext';
 import { Download, Upload, Plus, ChevronDown, HardDrive, LogOut } from 'lucide-react';
-import { dataService } from '../services/dataService';
 import { GuideHelpButton, useGuide } from '../components/common/InteractiveGuide';
 import ReleaseUpdateButton from '../components/common/ReleaseUpdateButton';
 import { CampaignConfig } from '../types';
@@ -22,7 +21,7 @@ import { BUILTIN_THEME_OPTIONS } from '../features/themes/themeService';
 const LandingPage: React.FC = () => {
   const { openUpdates } = useGuide();
   const { 
-    user, login, logout, 
+    user, authMode, localProfiles, login, register, logout, updateLoginPassword,
     campaignList, switchCampaign, createNewCampaign, 
     deleteCampaign,
     isCampaignLoading,
@@ -45,10 +44,7 @@ const LandingPage: React.FC = () => {
   const [loginError, setLoginError] = useState('');
   const [latency, setLatency] = useState<number | null>(null);
   const [onlinePreview, setOnlinePreview] = useState<boolean | null>(null);
-  const users = useMemo(() => {
-    const list = dataService.getUsers();
-    return [...list].sort((a, b) => (b.lastActive || 0) - (a.lastActive || 0));
-  }, []);
+  const users = useMemo(() => localProfiles.map((profile) => ({ id: profile.id, username: profile.username })), [localProfiles]);
   const [historyOpen, setHistoryOpen] = useState(false);
   const historyRef = useRef<HTMLDivElement>(null);
   const passwordMenuRef = useRef<HTMLDivElement>(null);
@@ -80,12 +76,25 @@ const LandingPage: React.FC = () => {
     handleUpdateCampaignDescription,
   } = useLandingCampaigns({ user, campaignList, reloadCampaignList });
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (username.trim()) {
-      const result = login(username.trim(), password);
+      const result = await login(username.trim(), password);
       if (!result.success) {
         setLoginError(result.message || '登录失败');
+        return;
+      }
+      setPassword('');
+      setLoginError('');
+    }
+  };
+
+  const handleRegister = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (username.trim()) {
+      const result = await register(username.trim(), password);
+      if (!result.success) {
+        setLoginError(result.message || '注册失败');
         return;
       }
       setPassword('');
@@ -186,21 +195,21 @@ const LandingPage: React.FC = () => {
     await handleExportCampaignBackup(target.campaignId, includeAssets, documentIds);
   };
 
-  const handleSaveLoginPassword = () => {
+  const handleSaveLoginPassword = async () => {
     if (!user) return;
     if (loginPassword !== confirmLoginPassword) {
       setPasswordStatus('两次输入的密码不一致。');
       return;
     }
-    const updated = dataService.updateUserPassword(user.id, loginPassword);
-    if (!updated) {
-      setPasswordStatus('密码保存失败，请重新登录后再试。');
+    const result = await updateLoginPassword(loginPassword);
+    if (!result.success) {
+      setPasswordStatus(result.message || '密码保存失败，请重新登录后再试。');
       return;
     }
-    setPasswordConfigured(Boolean(updated.passwordConfigured));
+    setPasswordConfigured(loginPassword.trim().length > 0);
     setLoginPassword('');
     setConfirmLoginPassword('');
-    setPasswordStatus(updated.passwordConfigured ? '登录密码已更新。' : '已清除登录密码，后续可直接空密码登录。');
+    setPasswordStatus(loginPassword.trim().length > 0 ? '登录密码已更新。' : '已清除登录密码，后续可直接空密码登录。');
     setPasswordMenuOpen(false);
   };
 
@@ -247,7 +256,9 @@ const LandingPage: React.FC = () => {
         }}
         onFocusUsername={() => setHistoryOpen(true)}
         onRefreshLatency={() => void testLatency()}
-        onSubmit={handleLogin}
+        authMode={authMode}
+        onSubmit={(event) => { void handleLogin(event); }}
+        onRegister={(event) => { void handleRegister(event); }}
       />
     );
   }
@@ -309,7 +320,7 @@ const LandingPage: React.FC = () => {
             </details>
             {!isAndroidOffline && <button
               type="button"
-              onClick={logout}
+              onClick={() => { void logout(); }}
               className="inline-flex items-center gap-1.5 rounded-md border border-theme px-3 py-2 text-sm font-medium theme-text-secondary hover:bg-primary-light hover:text-primary"
             >
               <LogOut size={16} aria-hidden="true" />
@@ -344,7 +355,7 @@ const LandingPage: React.FC = () => {
                         <div className="mb-2">
                             <div className="text-sm font-semibold">登录密码</div>
                             <div className="text-[11px] theme-text-secondary">
-                                {passwordConfigured ? '已设置，可修改或清除' : '未设置，留空即可登录'}
+                                {passwordConfigured ? '已设置，可修改或清除' : (authMode === 'local' ? '未设置，留空即可登录' : '共享模式需要设置密码')}
                             </div>
                         </div>
                         <div className="space-y-2">
@@ -366,7 +377,7 @@ const LandingPage: React.FC = () => {
                                 <div className="text-[11px] theme-text-secondary">无需创建模组也可设置</div>
                                 <button
                                     type="button"
-                                    onClick={handleSaveLoginPassword}
+                                    onClick={() => { void handleSaveLoginPassword(); }}
                                     className="px-3 py-1.5 text-sm bg-primary text-white rounded hover:bg-primary-dark"
                                 >
                                     保存

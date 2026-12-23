@@ -19,13 +19,17 @@ import (
 var listenHost = "0.0.0.0"
 
 type Config struct {
-	Port   int    `mapstructure:"port"`
-	DBPath string `mapstructure:"db_path"`
+	Port     int    `mapstructure:"port"`
+	DBPath   string `mapstructure:"db_path"`
+	Host     string `mapstructure:"host"`
+	AuthMode string `mapstructure:"auth_mode"`
 }
 
 func loadConfig() Config {
 	viper.SetDefault("port", 8080)
 	viper.SetDefault("db_path", "data/storage.db")
+	viper.SetDefault("host", "")
+	viper.SetDefault("auth_mode", authModeLocal)
 	viper.SetEnvPrefix("BTR")
 	viper.AutomaticEnv()
 	viper.SetConfigName("config")
@@ -103,6 +107,18 @@ func main() {
 	}
 
 	cfg := loadConfig()
+	cfg.AuthMode = normalizeAuthMode(cfg.AuthMode)
+	if cfg.Host == "" {
+		if cfg.AuthMode == authModeShared {
+			cfg.Host = "0.0.0.0"
+		} else {
+			cfg.Host = "127.0.0.1"
+		}
+	}
+	if listenHost != "" && listenHost != "0.0.0.0" {
+		cfg.Host = listenHost
+	}
+	listenHost = cfg.Host
 	db := openDB(cfg)
 	bundleTokenSigner, err := newBundleWriteTokenSigner()
 	if err != nil {
@@ -114,6 +130,7 @@ func main() {
 	}
 
 	router := gin.Default()
+	installSecurityMiddleware(router, db, cfg)
 	humaRouter := newHumaRouter(router)
 	webRouter := router.Group("/web")
 	router.GET("/", func(c *gin.Context) {
@@ -152,7 +169,10 @@ func registerAllRoutes(h *humaRouter, db *gorm.DB, cfg Config, bundleTokenSigner
 	v2CampaignAPI := h.Group("/api/v2/campaigns")
 	backupAPI := h.Group("/api/backups")
 	prepPackageAPI := h.Group("/api/prep-packages")
+	authAPI := h.Group("/api/auth")
 	assetDir := filepath.Join(filepath.Dir(cfg.DBPath), "graph_assets")
+
+	registerAuthRoutes(authAPI, db, cfg)
 
 	registerBackupRoutes(backupAPI, db, cfg)
 	registerPrepPackageRoutes(prepPackageAPI, db, cfg)

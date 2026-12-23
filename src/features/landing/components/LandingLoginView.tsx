@@ -24,7 +24,9 @@ interface LandingLoginViewProps {
   onSelectHistoryUser: (username: string) => void;
   onFocusUsername: () => void;
   onRefreshLatency: () => void;
+  authMode: 'local' | 'shared';
   onSubmit: (event: React.FormEvent) => void;
+  onRegister: (event: React.FormEvent) => void;
 }
 
 const LandingLoginView: React.FC<LandingLoginViewProps> = ({
@@ -43,7 +45,9 @@ const LandingLoginView: React.FC<LandingLoginViewProps> = ({
   onSelectHistoryUser,
   onFocusUsername,
   onRefreshLatency,
+  authMode,
   onSubmit,
+  onRegister,
 }) => {
   const { openUpdates } = useGuide();
   return (
@@ -64,7 +68,7 @@ const LandingLoginView: React.FC<LandingLoginViewProps> = ({
             <span className="login-eyebrow">欢迎回到冒险之中</span>
             <h1>TRPG 模组笔记</h1>
             <button type="button" className="login-version hover:underline" onClick={openUpdates}>{appVersion} · 本次更新与手册</button>
-            <p className="login-subtitle">登录后继续整理模组与跑团记录</p>
+            <p className="login-subtitle">{authMode === 'local' ? '本机模式：选择或输入档案即可进入，无需密码' : '共享模式：登录或注册账号后继续整理模组'}</p>
             <img
               src="/login-illustration.gif"
               alt=""
@@ -123,7 +127,7 @@ const LandingLoginView: React.FC<LandingLoginViewProps> = ({
               value={password}
               onChange={(event) => onPasswordChange(event.target.value)}
               autoComplete="current-password"
-              placeholder="未设置密码时可留空"
+              placeholder={authMode === 'local' ? '已设置密码时填写，未设置可留空' : '请输入密码'}
             />
           </div>
           <div className="login-connection">
@@ -147,8 +151,13 @@ const LandingLoginView: React.FC<LandingLoginViewProps> = ({
           )}
 
           <button type="submit" className="login-submit">
-            进入系统
+            {authMode === 'local' ? '进入系统' : '登录'}
           </button>
+          {authMode === 'shared' && (
+            <button type="button" className="login-submit mt-2" onClick={onRegister}>
+              注册新账号
+            </button>
+          )}
         </form>
         </div>
       </div>

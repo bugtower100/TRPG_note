@@ -18,6 +18,8 @@ USER appuser
 
 ENV BTR_PORT=8080
 ENV BTR_DB_PATH=/app/data/storage.db
+ENV BTR_AUTH_MODE=shared
+ENV BTR_HOST=0.0.0.0
 
 EXPOSE 8080
 VOLUME ["/app/data"]

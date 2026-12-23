@@ -1,6 +1,7 @@
 import type { Dispatch, SetStateAction } from 'react';
 import { CampaignData, CampaignSummary, CampaignTheme, UserProfile } from '../../types';
 import { CustomThemeConfig } from '../../features/themes/themeService';
+import type { AuthMode, AuthProfile } from '../../services/authService';
 
 export interface Tab {
   id: string;
@@ -24,8 +25,13 @@ export interface CampaignSessionContextValue {
   saveCampaign: () => Promise<void>;
   saveToFileSystem: () => Promise<void>;
   user: UserProfile | null;
-  login: (username: string, password?: string) => { success: boolean; message?: string };
-  logout: () => void;
+  authMode: AuthMode;
+  localProfiles: AuthProfile[];
+  login: (username: string, password?: string) => Promise<{ success: boolean; message?: string }>;
+  register: (username: string, password: string) => Promise<{ success: boolean; message?: string }>;
+  logout: () => Promise<void>;
+  updateLoginPassword: (password: string) => Promise<{ success: boolean; message?: string }>;
+  refreshAuthStatus: () => Promise<void>;
   currentCampaignId: string | null;
   campaignList: CampaignSummary[];
   isSessionBootstrapping: boolean;

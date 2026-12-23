@@ -119,6 +119,7 @@ func ensureReadyV2SchemaTables(db *gorm.DB) error {
 	}
 	return db.AutoMigrate(
 		&V2User{},
+		&Session{},
 		&V2Campaign{},
 		&V2CampaignMember{},
 		&V2CampaignDocument{},

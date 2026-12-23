@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { v4 as uuidv4 } from 'uuid';
 import { CampaignData, CampaignSummary, CampaignTheme } from '../types';
 import { dataService, DEFAULT_CAMPAIGN_DATA } from '../services/dataService';
+import { authService, type AuthMode, type AuthProfile } from '../services/authService';
 import {
   applyThemeToDocument,
   loadStoredCustomThemes,
@@ -46,6 +47,8 @@ const useRequiredContext = <T,>(context: React.Context<T | undefined>, name: str
 export const CampaignProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const queryClient = useQueryClient();
   const [user, setUser] = useState<CampaignSessionContextValue['user']>(null);
+  const [authMode, setAuthMode] = useState<AuthMode>('local');
+  const [localProfiles, setLocalProfiles] = useState<AuthProfile[]>([]);
   const [currentCampaignId, setCurrentCampaignId] = useState<string | null>(null);
   const [campaignDataState, setCampaignDataState] = useState<CampaignData>(DEFAULT_CAMPAIGN_DATA);
   const [campaignList, setCampaignList] = useState<CampaignSessionContextValue['campaignList']>([]);
@@ -422,51 +425,88 @@ export const CampaignProvider: React.FC<{ children: ReactNode }> = ({ children }
     };
   }, [flushPendingSave]);
 
-  useEffect(() => {
-    mountedRef.current = true;
-    const currentUser = isAndroidOffline
-      ? { id: 'android-local', username: '本机', role: 'GM' as const, lastActive: Date.now() }
-      : dataService.getCurrentUser();
-    if (isAndroidOffline) dataService.setCurrentUser(currentUser);
-    if (currentUser) {
-      setUser(currentUser);
-    }
+  const fetchAuthStatus = useCallback(async () => {
+    const status = await authService.status();
+    setAuthMode(status.mode);
+    setLocalProfiles(status.profiles);
+    return status;
+  }, []);
+  const refreshAuthStatus = useCallback(async () => {
+    await fetchAuthStatus();
+  }, [fetchAuthStatus]);
 
-    void (async () => {
-      if (!currentUser) {
-        if (mountedRef.current) {
-          setIsSessionBootstrapping(false);
-        }
+  const loadUserWorkspace = useCallback(async (nextUser: CampaignSessionContextValue['user']) => {
+    if (!nextUser) {
+      setIsSessionBootstrapping(false);
+      return;
+    }
+    try {
+      const items = await refreshCampaignList(nextUser);
+      const lastCampaignId = localStorage.getItem('trpg_last_campaign_id');
+      if (!lastCampaignId || !items.some((item) => item.id === lastCampaignId)) {
         return;
       }
+      setIsCampaignLoading(true);
+      const result = await queryClient.fetchQuery(getCampaignBundleQueryOptions(lastCampaignId, nextUser));
+      if (!mountedRef.current) {
+        return;
+      }
+      applyLoadedCampaign(lastCampaignId, result.bundle, result.version, nextUser.id, result.writeToken || '');
+    } catch (error) {
+      if (mountedRef.current) {
+        setSessionError(error instanceof Error ? error.message : '初始化模组列表失败。');
+      }
+    } finally {
+      if (mountedRef.current) {
+        setIsCampaignLoading(false);
+        setIsSessionBootstrapping(false);
+      }
+    }
+  }, [applyLoadedCampaign, queryClient, refreshCampaignList]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    void (async () => {
       try {
-        const items = await refreshCampaignList(currentUser);
-        const lastCampaignId = localStorage.getItem('trpg_last_campaign_id');
-        if (!lastCampaignId || !items.some((item) => item.id === lastCampaignId)) {
-          return;
+        const status = await fetchAuthStatus();
+        // Import legacy browser-local profiles once so existing owner/member IDs remain valid.
+        if (status.mode === 'local' && !localStorage.getItem('trpg_legacy_users_imported')) {
+          try {
+            const rawUsers = JSON.parse(localStorage.getItem('trpg_users') || '[]');
+            if (Array.isArray(rawUsers) && rawUsers.length > 0) {
+              await authService.importLegacy(rawUsers);
+              localStorage.setItem('trpg_legacy_users_imported', '1');
+            }
+          } catch { /* Ignore malformed legacy data. */ }
         }
-        setIsCampaignLoading(true);
-        const result = await queryClient.fetchQuery(getCampaignBundleQueryOptions(lastCampaignId, currentUser));
-        if (!mountedRef.current) {
-          return;
+        let currentUser = await authService.me();
+        if (!currentUser && isAndroidOffline) {
+          currentUser = await authService.login('本机', '').catch(() => null);
         }
-        applyLoadedCampaign(lastCampaignId, result.bundle, result.version, currentUser.id, result.writeToken || '');
+        if (!currentUser && status.mode === 'local' && !isAndroidOffline) {
+          try {
+            const legacyCurrent = JSON.parse(localStorage.getItem('trpg_current_user') || 'null');
+            if (legacyCurrent?.username) {
+              currentUser = await authService.login(legacyCurrent.username, '').catch(() => null);
+            }
+          } catch { /* Ignore malformed legacy session. */ }
+        }
+        if (currentUser) {
+          setUser(currentUser);
+          localStorage.removeItem('trpg_current_user');
+        }
+        await loadUserWorkspace(currentUser);
       } catch (error) {
         if (mountedRef.current) {
-          setSessionError(error instanceof Error ? error.message : '初始化模组列表失败。');
-        }
-      } finally {
-        if (mountedRef.current) {
-          setIsCampaignLoading(false);
+          setSessionError(error instanceof Error ? error.message : '初始化登录状态失败。');
           setIsSessionBootstrapping(false);
         }
       }
     })();
-
     return () => {
       mountedRef.current = false;
     };
-  }, [applyLoadedCampaign, queryClient, refreshCampaignList]);
+  }, [isAndroidOffline, loadUserWorkspace, fetchAuthStatus]);
 
   useEffect(() => {
     const storedCustomThemes = loadStoredCustomThemes();
@@ -577,24 +617,50 @@ export const CampaignProvider: React.FC<{ children: ReactNode }> = ({ children }
     return () => window.removeEventListener('beforeunload', handler);
   }, [hasUnsavedChanges]);
 
-  const login = useCallback((username: string, password: string = '') => {
-    const validation = dataService.verifyUserPassword(username, password);
-    if (!validation.ok) {
-      return { success: false, message: validation.message };
+  const login = useCallback(async (username: string, password: string = '') => {
+    try {
+      const nextUser = await authService.login(username, password);
+      setUser(nextUser);
+      setIsSessionBootstrapping(false);
+      await refreshAuthStatus().catch(() => undefined);
+      void refreshCampaignList(nextUser).catch((error) => {
+        setSessionError(error instanceof Error ? error.message : '获取模组列表失败。');
+      });
+      return { success: true };
+    } catch (error) {
+      return { success: false, message: error instanceof Error ? error.message : '登录失败' };
     }
-    const newUser = dataService.createUser(username);
-    dataService.setCurrentUser(newUser);
-    setUser(newUser);
-    setIsSessionBootstrapping(false);
-    void refreshCampaignList(newUser).catch((error) => {
-      setSessionError(error instanceof Error ? error.message : '获取模组列表失败。');
-    });
-    return { success: true };
-  }, [refreshCampaignList]);
+  }, [refreshAuthStatus, refreshCampaignList]);
 
-  const logout = useCallback(() => {
+  const register = useCallback(async (username: string, password: string) => {
+    try {
+      const nextUser = await authService.register(username, password);
+      setUser(nextUser);
+      setIsSessionBootstrapping(false);
+      await refreshAuthStatus().catch(() => undefined);
+      void refreshCampaignList(nextUser).catch((error) => {
+        setSessionError(error instanceof Error ? error.message : '获取模组列表失败。');
+      });
+      return { success: true };
+    } catch (error) {
+      return { success: false, message: error instanceof Error ? error.message : '注册失败' };
+    }
+  }, [refreshAuthStatus, refreshCampaignList]);
+
+  const updateLoginPassword = useCallback(async (password: string) => {
+    try {
+      const updated = await authService.updatePassword(password);
+      setUser(updated);
+      return { success: true };
+    } catch (error) {
+      return { success: false, message: error instanceof Error ? error.message : '密码保存失败' };
+    }
+  }, []);
+
+  const logout = useCallback(async () => {
     const previousUserId = user?.id;
     const previousCampaignIds = campaignList.map((item) => item.id);
+    await authService.logout();
     dataService.setCurrentUser(null);
     setUser(null);
     setIsSessionBootstrapping(false);
@@ -615,7 +681,8 @@ export const CampaignProvider: React.FC<{ children: ReactNode }> = ({ children }
         queryClient.removeQueries({ queryKey: queryKeys.campaigns.config(campaignId, previousUserId) });
       });
     }
-  }, [campaignList, queryClient, resetUnsavedState, user?.id]);
+    await refreshAuthStatus().catch(() => undefined);
+  }, [campaignList, queryClient, refreshAuthStatus, resetUnsavedState, user?.id]);
 
   const switchCampaign = useCallback(async (id: string) => {
     if (!user) {
@@ -859,8 +926,13 @@ export const CampaignProvider: React.FC<{ children: ReactNode }> = ({ children }
     saveCampaign,
     saveToFileSystem,
     user,
+    authMode,
+    localProfiles,
     login,
+    register,
     logout,
+    updateLoginPassword,
+    refreshAuthStatus,
     currentCampaignId,
     campaignList,
     isSessionBootstrapping,
@@ -884,8 +956,13 @@ export const CampaignProvider: React.FC<{ children: ReactNode }> = ({ children }
     saveCampaign,
     saveToFileSystem,
     user,
+    authMode,
+    localProfiles,
     login,
+    register,
     logout,
+    updateLoginPassword,
+    refreshAuthStatus,
     currentCampaignId,
     campaignList,
     isSessionBootstrapping,
