@@ -1,6 +1,7 @@
+import { queryKeys } from '../query/queryKeys';
 import { useSearchParams } from 'react-router-dom';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   BrainCircuit,
   Focus,
@@ -67,8 +68,9 @@ const MindMapWorkspace = () => {
   const [uploadingImage, setUploadingImage] = useState(false);
   const [imageError, setImageError] = useState('');
   const imageInputRef = useRef<HTMLInputElement | null>(null);
+  const queryClient = useQueryClient();
   const resourceQuery = useQuery({
-    queryKey: ['resources', 'library'] as const,
+    queryKey: queryKeys.resources,
     queryFn: () => resourceService.list(),
     enabled: resourcePickerOpen,
     staleTime: 30_000,
@@ -356,6 +358,7 @@ const MindMapWorkspace = () => {
     setImageError('');
     try {
       const uploaded = await resourceService.upload(file, RESOURCE_ROOT_PATH);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.resources });
       addImageNode(uploaded.ref, file.name.replace(/\.[^.]+$/, ''));
     } catch (error) {
       setImageError(error instanceof Error ? error.message : '图片上传失败');
@@ -363,7 +366,7 @@ const MindMapWorkspace = () => {
       setUploadingImage(false);
       if (imageInputRef.current) imageInputRef.current.value = '';
     }
-  }, [addImageNode, uploadingImage]);
+  }, [addImageNode, queryClient, uploadingImage]);
 
   const connectNodes = useCallback((sourceId: string, targetId: string) => {
     if (!activeMindMap) return;

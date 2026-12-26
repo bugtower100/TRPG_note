@@ -23,8 +23,14 @@ export const campaignAccessService = {
     window.localStorage.removeItem(accessKey(campaignId));
   },
 
+  clearAll(): void {
+    for (const key of Object.keys(window.localStorage)) {
+      if (key.startsWith(ACCESS_KEY_PREFIX)) window.localStorage.removeItem(key);
+    }
+  },
+
   buildHeaders(campaignId?: string): Record<string, string> {
     const password = campaignId ? this.getPassword(campaignId) : '';
-    return password ? { 'X-TRPG-Campaign-Password': password } : {};
+    return password ? { 'X-TRPG-Campaign-Password-Encoded': encodeURIComponent(password) } : {};
   },
 };

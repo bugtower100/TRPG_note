@@ -6,6 +6,7 @@ import { compilePack, recognize } from '../src/features/rule-library/recognition
 import { attributeBlocks, attributeCandidates, extractAttributes, rollAttributes } from '../src/features/rule-library/extractAttributes.ts';
 import { rollDice } from '../src/features/rule-library/dice.ts';
 import { quickSheet } from '../src/features/character-sheets/quickSheet.ts';
+import { templatePayload } from '../src/features/character-sheets/templates.ts';
 import { readCard, exportCard } from '../src/features/character-sheets/cardFile.ts';
 
 const samples = {
@@ -59,6 +60,25 @@ test('只掷正文写明的骰式，不把平均值、DC 和技能检定当作�
   assert.deepEqual(hits.map(hit => hit.dice), ['(8d6)*5', '5d8+10', undefined, undefined, undefined, '1d20']);
   assert.equal(raw.slice(hits[0].start, hits[0].end), '（8d6）*5');
   assert.equal(hits[2].command, undefined);
+});
+
+test('手册示例让搜寻沿用侦查检定，并区分决心默认值和提取值', () => {
+  const pack = structuredClone(builtins.find(item => item.system === 'coc7'));
+  const terms = pack.recognition.terms.trait;
+  terms[terms.indexOf('侦查|侦察')] = '侦查|侦察|搜寻';
+  pack.template.groups.push({
+    title: '意志资源', columns: 2, fields: [{ key: 'resolve', label: '决心', type: 'number' }],
+  });
+  pack.template.defaults['extra.resolve'] = 3;
+  pack.template.bindings['决心'] = 'extra.resolve';
+  pack.attributes.fields.push('决心|RES');
+
+  const rules = compilePack(parseRulePack(pack));
+  assert.equal(recognize('困难搜寻检定', rules)[0].hint, '困难检定 · 侦查');
+  assert.deepEqual(recognize('搜寻房间', rules), []);
+  assert.equal(templatePayload(pack).coc7.extra.resolve, 3);
+  const draft = extractAttributes('力量 55 敏捷 60 决心 5', pack);
+  assert.equal(quickSheet(pack, draft).coc7.extra.resolve, 5);
 });
 
 for (const builtin of builtins) {

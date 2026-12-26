@@ -1,4 +1,5 @@
 import { validateTemplate, type SheetTemplate } from '../character-sheets/templates';
+import { isValidSystemId } from '../character-sheets/utils';
 import { downloadBlob } from '../../utils/fileDownload';
 
 export interface MatchRule {
@@ -45,7 +46,6 @@ export function categoriesFor(pack: RulePack) {
 }
 
 export const placeholders = /\{([a-zA-Z][a-zA-Z0-9_]*)\}/g;
-const identifier = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
 const commandPattern = /^\.(?:r|ra|rc|sc) [^.\p{Cc}\p{Cf}\u2028\u2029]{1,100}$/iu;
 export const allowedCommand = (command: string) => commandPattern.test(command);
 
@@ -55,13 +55,12 @@ function requireField(valid: unknown, path: string): asserts valid {
 
 const isText = (s: unknown, max = 64): s is string =>
   typeof s === 'string' && !!s.trim() && s.length <= max && !/\p{Cc}/u.test(s);
-const isId = (s: unknown) => isText(s) && identifier.test(s) && !(s in Object.prototype);
 const list = (items: unknown, max: number) => Array.isArray(items) && items.length > 0 && items.length <= max;
 
 export function parseRulePack(input: unknown): RulePack {
   const pack = input as RulePack;
   requireField(pack?.format === 'trpg-note-rules' && pack.version === 1, '规则包格式和版本（trpg-note-rules v1）');
-  requireField(isId(pack.id) && isId(pack.system), 'id 和 system，仅支持英文、数字、短横线及下划线');
+  requireField(isValidSystemId(pack.id) && isValidSystemId(pack.system), 'id 和 system，仅支持英文、数字、短横线及下划线');
   requireField(isText(pack.name) && isText(pack.revision, 32), 'name 和 revision');
   if (pack.author !== undefined) requireField(isText(pack.author), 'author');
   if (pack.description !== undefined) requireField(isText(pack.description, 512), 'description');
@@ -108,7 +107,7 @@ export function parseRulePack(input: unknown): RulePack {
   let size = 0;
   data.categories.forEach((category, i) => {
     const path = `recognition.categories[${i}]`;
-    requireField(isId(category?.id) && !ids.has(category.id), path + '.id，分类标识须唯一');
+    requireField(isValidSystemId(category?.id) && !ids.has(category.id), path + '.id，分类标识须唯一');
     ids.add(category.id);
     requireField(isText(category.name) && typeof category.enabled === 'boolean', path + '.name 或 enabled');
     requireField(isText(category.color, 7) && /^#[0-9a-f]{6}$/i.test(category.color), path + '.color，应为六位十六进制颜色');

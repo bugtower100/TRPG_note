@@ -1,66 +1,33 @@
-import { isAndroidOffline } from '../../../utils/offlineMode';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Upload, X } from 'lucide-react';
 import type { CharacterSheetImportPreview } from '../../../generated/api';
-import { formatCharacterSheetSystem, getNumberValue, getRecord, getStringValue } from '../utils';
+import { formatCharacterSheetSystem, getNumberValue, getRecord, getStringValue, isBuiltinSystem, type BuiltinSheetSystem } from '../utils';
 
 interface CharacterSheetImportDialogProps {
-  open: boolean;
   busy: boolean;
   mode?: 'create' | 'overwrite';
   targetName?: string;
-  defaultSystemHint?: 'auto' | 'coc7' | 'dnd5e';
+  targetSystem?: BuiltinSheetSystem;
   onClose: () => void;
   onPreview: (payload: { text: string; systemHint?: string }) => Promise<CharacterSheetImportPreview>;
   onImport: (preview: CharacterSheetImportPreview) => Promise<void>;
 }
 
-const serializeDebugError = (error: unknown) => {
-  if (error instanceof Error) {
-    const typed = error as Error & { cause?: unknown };
-    return {
-      type: error.name || 'Error',
-      message: error.message,
-      stack: error.stack || '',
-      cause: typed.cause ?? null,
-    };
-  }
-  if (typeof error === 'object' && error !== null) {
-    try {
-      return JSON.parse(JSON.stringify(error));
-    } catch {
-      return { value: String(error) };
-    }
-  }
-  return { value: String(error) };
-};
-
 const CharacterSheetImportDialog: React.FC<CharacterSheetImportDialogProps> = ({
-  open,
   busy,
   mode = 'create',
   targetName,
-  defaultSystemHint = 'auto',
+  targetSystem,
   onClose,
   onPreview,
   onImport,
 }) => {
   const [text, setText] = useState('');
-  const [systemHint, setSystemHint] = useState<'auto' | 'coc7' | 'dnd5e'>(defaultSystemHint);
+  const [systemHint, setSystemHint] = useState<'auto' | BuiltinSheetSystem>('auto');
   const [preview, setPreview] = useState<CharacterSheetImportPreview | null>(null);
   const [previewing, setPreviewing] = useState(false);
   const [errorText, setErrorText] = useState('');
-
-  useEffect(() => {
-    if (!open) {
-      setText('');
-      setSystemHint(defaultSystemHint);
-      setPreview(null);
-      setPreviewing(false);
-      setErrorText('');
-    }
-  }, [defaultSystemHint, open]);
 
   const summaryItems = useMemo(() => {
     if (!preview) return [];
@@ -87,73 +54,20 @@ const CharacterSheetImportDialog: React.FC<CharacterSheetImportDialogProps> = ({
     ];
   }, [preview]);
 
-  if (!open) return null;
-
   const handlePreview = async () => {
     setPreviewing(true);
     setErrorText('');
-    // #region debug-point A:preview-request
-    if (!isAndroidOffline) fetch('http://127.0.0.1:7777/event', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        sessionId: 'import-preview-failure',
-        runId: 'pre-fix',
-        hypothesisId: 'A',
-        location: 'CharacterSheetImportDialog.tsx:handlePreview:before',
-        msg: '[DEBUG] import preview request start',
-        data: { mode, systemHint, textLength: text.length, targetName: targetName || '', hasText: text.trim().length > 0 },
-        ts: Date.now(),
-      }),
-    }).catch(() => {});
-    // #endregion
     try {
       const next = await onPreview({
         text,
         systemHint: systemHint === 'auto' ? undefined : systemHint,
       });
-      // #region debug-point A:preview-success
-      if (!isAndroidOffline) fetch('http://127.0.0.1:7777/event', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          sessionId: 'import-preview-failure',
-          runId: 'pre-fix',
-          hypothesisId: 'A',
-          location: 'CharacterSheetImportDialog.tsx:handlePreview:success',
-          msg: '[DEBUG] import preview request success',
-          data: {
-            detectedSystem: next.detectedSystem,
-            system: next.system,
-            confidence: next.confidence,
-            warningsCount: next.warnings?.length || 0,
-            missingFieldsCount: next.missingFields?.length || 0,
-          },
-          ts: Date.now(),
-        }),
-      }).catch(() => {});
-      // #endregion
+      if (!isBuiltinSystem(next.system)) throw new Error('文本导入仅支持 CoC 7版和 DND 5e。');
+      if (targetSystem && next.system !== targetSystem) {
+        throw new Error('识别出的系统与当前角色卡不一致，请检查原始文本。');
+      }
       setPreview(next);
     } catch (error) {
-      // #region debug-point B:preview-error
-      if (!isAndroidOffline) fetch('http://127.0.0.1:7777/event', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          sessionId: 'import-preview-failure',
-          runId: 'pre-fix',
-          hypothesisId: 'B',
-          location: 'CharacterSheetImportDialog.tsx:handlePreview:error',
-          msg: '[DEBUG] import preview request failed',
-          data: {
-            error: serializeDebugError(error),
-            systemHint,
-            textLength: text.length,
-          },
-          ts: Date.now(),
-        }),
-      }).catch(() => {});
-      // #endregion
       setPreview(null);
       setErrorText(error instanceof Error ? error.message : '文本预览失败');
     } finally {
@@ -176,7 +90,7 @@ const CharacterSheetImportDialog: React.FC<CharacterSheetImportDialogProps> = ({
   const confirmLabel = mode === 'overwrite' ? '覆盖当前角色卡' : '直接创建角色卡';
   const helperText = mode === 'overwrite'
     ? `粘贴数值字符串、日志文本或常见角色卡片段，系统会先识别预览，再覆盖当前角色卡的属性与技能，不会改动归属、权限和关联。${targetName ? ` 当前目标：${targetName}` : ''}`
-    : '粘贴数值字符串、日志文本或常见角色卡片段，系统会先识别预览，再创建新角色卡。';
+    : '支持 CoC 7版和 DND 5e。粘贴数值字符串、日志文本或角色卡片段，先预览再创建新角色卡。';
 
   return createPortal(
     <div className="fixed inset-0 z-[1400] bg-black/50 flex items-center justify-center p-4" onClick={onClose}>
@@ -208,12 +122,18 @@ const CharacterSheetImportDialog: React.FC<CharacterSheetImportDialogProps> = ({
                 <span className="theme-text-secondary">系统提示</span>
                 <select
                   value={systemHint}
-                  onChange={(event) => setSystemHint(event.target.value as 'auto' | 'coc7' | 'dnd5e')}
+                  disabled={previewing || busy}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setSystemHint(isBuiltinSystem(value) ? value : 'auto');
+                    setPreview(null);
+                    setErrorText('');
+                  }}
                   className="w-full px-3 py-2 border border-theme rounded bg-transparent"
                 >
                   <option value="auto">自动识别</option>
-                  <option value="coc7">按 CoC 识别</option>
-                  <option value="dnd5e">按 DND 识别</option>
+                  {(!targetSystem || targetSystem === 'coc7') && <option value="coc7">按 CoC 识别</option>}
+                  {(!targetSystem || targetSystem === 'dnd5e') && <option value="dnd5e">按 DND 识别</option>}
                 </select>
               </label>
               <div className="text-xs theme-text-secondary border border-theme rounded-lg px-3 py-3 bg-theme-card/60">
@@ -226,7 +146,12 @@ const CharacterSheetImportDialog: React.FC<CharacterSheetImportDialogProps> = ({
               <span className="theme-text-secondary">原始文本</span>
               <textarea
                 value={text}
-                onChange={(event) => setText(event.target.value)}
+                disabled={previewing || busy}
+                onChange={(event) => {
+                  setText(event.target.value);
+                  setPreview(null);
+                  setErrorText('');
+                }}
                 rows={16}
                 placeholder="把原始角色卡文本粘贴到这里"
                 className="w-full px-3 py-3 border border-theme rounded bg-transparent resize-y font-mono text-sm leading-6"

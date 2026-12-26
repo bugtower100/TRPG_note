@@ -1,5 +1,6 @@
 import { isAndroidOffline } from '../../../utils/offlineMode';
 import React, { useRef, useState } from 'react';
+import { queryKeys } from '../../../query/queryKeys';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, Save, Trash2, Upload, X } from 'lucide-react';
 import type { Character, Location, LocationMapPoint, Monster } from '../../../types';
@@ -48,7 +49,7 @@ const LocationMapPointPanel: React.FC<LocationMapPointPanelProps> = ({
   const [resourceFolder, setResourceFolder] = useState(RESOURCE_ROOT_PATH);
   const [expandedFolders, setExpandedFolders] = useState<string[]>([RESOURCE_ROOT_PATH]);
   const resourceQuery = useQuery({
-    queryKey: ['resources', 'library'],
+    queryKey: queryKeys.resources,
     queryFn: () => resourceService.list(),
     enabled: tokenPickerOpen,
     staleTime: 30_000,
@@ -81,7 +82,7 @@ const LocationMapPointPanel: React.FC<LocationMapPointPanelProps> = ({
     try {
       const uploaded = await resourceService.upload(file, RESOURCE_ROOT_PATH);
       updateDraft({ avatarRef: uploaded.ref, ...(draft.tokenStyle === 'avatar' ? { tokenStyle: 'circle' as const } : {}) });
-      await queryClient.invalidateQueries({ queryKey: ['resources', 'library'] });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.resources });
     } catch (error) {
       setUploadError(error instanceof Error ? error.message : '图片上传失败');
     } finally {

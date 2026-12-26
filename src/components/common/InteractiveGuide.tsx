@@ -3,6 +3,7 @@ import React, { createContext, useCallback, useContext, useMemo, useRef, useStat
 import { ACTIONS, EVENTS, EventData, Joyride, STATUS, Step } from 'react-joyride';
 import { HelpCircle } from 'lucide-react';
 import UpdateGuideDialog, { needsUpdateGuide } from '../../features/help/UpdateGuideDialog';
+import type { TopicId } from '../../features/help/OfficialManual';
 
 export type GuideId =
   | 'landing'
@@ -19,6 +20,7 @@ export type GuideId =
 interface GuideContextValue {
   updatesOpen: boolean;
   openUpdates: () => void;
+  openManual: (topic: TopicId) => void;
   currentGuideId: GuideId | null;
   isGuideRunning: boolean;
   startGuide: (guideId: GuideId, onFinish?: () => void) => void;
@@ -44,7 +46,7 @@ const GUIDE_STEPS: Record<GuideId, Step[]> = {
       target: '[data-tour="landing-updates"]',
       skipBeacon: true,
       placement: 'bottom',
-      content: '点“本次更新与手册”可以重看新功能，选择一项直接打开对应教程。完整手册也在这里。',
+      content: '点“本次更新与手册”查看版本说明，选择一项直接打开对应教程。完整手册也在这里。',
     },
     {
       target: '[data-tour="landing-create-campaign"]',
@@ -242,7 +244,7 @@ const GUIDE_STEPS: Record<GuideId, Step[]> = {
 const GuideContext = createContext<GuideContextValue | null>(null);
 
 export const GuideProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [updatesOpen, setUpdatesOpen] = useState(needsUpdateGuide);
+  const [dialog, setDialog] = useState<'updates' | TopicId | null>(() => needsUpdateGuide() ? 'updates' : null);
   const [currentGuideId, setCurrentGuideId] = useState<GuideId | null>(null);
   const [steps, setSteps] = useState<Step[]>([]);
   const [run, setRun] = useState(false);
@@ -287,17 +289,18 @@ export const GuideProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, [stopGuide]);
 
   const value = useMemo<GuideContextValue>(() => ({
-    updatesOpen,
-    openUpdates: () => setUpdatesOpen(true),
+    updatesOpen: dialog !== null,
+    openUpdates: () => setDialog('updates'),
+    openManual: setDialog,
     currentGuideId,
     isGuideRunning: run,
     startGuide,
-  }), [currentGuideId, run, startGuide, updatesOpen]);
+  }), [currentGuideId, dialog, run, startGuide]);
 
   return (
     <GuideContext.Provider value={value}>
       {children}
-      {updatesOpen && <UpdateGuideDialog onClose={() => setUpdatesOpen(false)} />}
+      {dialog && <UpdateGuideDialog initialTopic={dialog === 'updates' ? null : dialog} onClose={() => setDialog(null)} />}
       <Joyride
         steps={steps}
         run={run}

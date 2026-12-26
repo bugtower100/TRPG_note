@@ -21,6 +21,8 @@ import {
   CampaignThemeContextValue,
   Tab,
 } from './campaign/types';
+import { authError, authService, importLegacyProfiles, userProfile } from '../services/authService';
+import { campaignAccessService } from '../services/campaignAccessService';
 import { campaignV2Service } from '../services/campaignV2Service';
 import { VersionConflictError } from '../services/conflictError';
 import { getCampaignBundleQueryOptions, getCampaignListQueryOptions } from '../query/campaignQueries';
@@ -46,6 +48,7 @@ const useRequiredContext = <T,>(context: React.Context<T | undefined>, name: str
 export const CampaignProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const queryClient = useQueryClient();
   const [user, setUser] = useState<CampaignSessionContextValue['user']>(null);
+  const [authStatus, setAuthStatus] = useState<CampaignSessionContextValue['authStatus']>(null);
   const [currentCampaignId, setCurrentCampaignId] = useState<string | null>(null);
   const [campaignDataState, setCampaignDataState] = useState<CampaignData>(DEFAULT_CAMPAIGN_DATA);
   const [campaignList, setCampaignList] = useState<CampaignSessionContextValue['campaignList']>([]);
@@ -138,7 +141,7 @@ export const CampaignProvider: React.FC<{ children: ReactNode }> = ({ children }
     });
   }, [queryClient]);
 
-  const syncCampaignSummary = useCallback((data: CampaignData, campaignId: string) => {
+  const syncCampaignSummary = useCallback((data: CampaignData, campaignId: string, targetUserId?: string) => {
     setCampaignList((prev) => {
       const nextSummary = {
         id: campaignId,
@@ -147,12 +150,12 @@ export const CampaignProvider: React.FC<{ children: ReactNode }> = ({ children }
         lastModified: data.meta.lastModified || Date.now(),
       };
       const next = mergeCampaignSummary(prev, nextSummary);
-      if (user?.id) {
-        queryClient.setQueryData(queryKeys.campaigns.v2List(user.id), next);
+      if (targetUserId) {
+        queryClient.setQueryData(queryKeys.campaigns.v2List(targetUserId), next);
       }
       return next;
     });
-  }, [mergeCampaignSummary, queryClient, user?.id]);
+  }, [mergeCampaignSummary, queryClient]);
 
   const refreshCampaignList = useCallback(async (nextUser: CampaignSessionContextValue['user']) => {
     if (!nextUser) {
@@ -200,7 +203,8 @@ export const CampaignProvider: React.FC<{ children: ReactNode }> = ({ children }
         ...bundle,
         id: campaignId,
       },
-      campaignId
+      campaignId,
+      targetUserId
     );
   }, [queryClient, resetUnsavedState, syncCampaignSummary]);
 
@@ -316,7 +320,7 @@ export const CampaignProvider: React.FC<{ children: ReactNode }> = ({ children }
           setLastSavedAt(Date.now());
           setLastSaveError(null);
           queryClient.setQueryData(queryKeys.campaigns.bundle(campaignId, targetUser.id), result);
-          syncCampaignSummary(result.bundle, campaignId);
+          syncCampaignSummary(result.bundle, campaignId, targetUser.id);
           setSessionError(null);
 
           if (!pendingSaveRef.current) {
@@ -424,46 +428,45 @@ export const CampaignProvider: React.FC<{ children: ReactNode }> = ({ children }
 
   useEffect(() => {
     mountedRef.current = true;
-    const currentUser = isAndroidOffline
-      ? { id: 'android-local', username: '本机', role: 'GM' as const, lastActive: Date.now() }
-      : dataService.getCurrentUser();
-    if (isAndroidOffline) dataService.setCurrentUser(currentUser);
-    if (currentUser) {
-      setUser(currentUser);
-    }
-
+    let active = true;
     void (async () => {
-      if (!currentUser) {
-        if (mountedRef.current) {
-          setIsSessionBootstrapping(false);
-        }
-        return;
-      }
       try {
+        let status = await authService.status();
+        if (!active) return;
+        // Keep sign-in available even if conflicting browser profiles need manual attention.
+        setAuthStatus(status);
+        if (!isAndroidOffline && status.canImportLegacy && await importLegacyProfiles()) {
+          status = await authService.status();
+          if (!active) return;
+          setAuthStatus(status);
+        }
+        if (!active) return;
+        let currentUser = status.user ? userProfile(status.user) : null;
+        if (isAndroidOffline && currentUser?.id !== 'android-local') {
+          currentUser = await authService.login('本机', '');
+        }
+        if (!active || !currentUser) return;
+        setUser(currentUser);
         const items = await refreshCampaignList(currentUser);
         const lastCampaignId = localStorage.getItem('trpg_last_campaign_id');
-        if (!lastCampaignId || !items.some((item) => item.id === lastCampaignId)) {
-          return;
-        }
+        if (!active || !lastCampaignId || !items.some((item) => item.id === lastCampaignId)) return;
         setIsCampaignLoading(true);
         const result = await queryClient.fetchQuery(getCampaignBundleQueryOptions(lastCampaignId, currentUser));
-        if (!mountedRef.current) {
-          return;
-        }
-        applyLoadedCampaign(lastCampaignId, result.bundle, result.version, currentUser.id, result.writeToken || '');
+        if (active) applyLoadedCampaign(lastCampaignId, result.bundle, result.version, currentUser.id, result.writeToken || '');
       } catch (error) {
-        if (mountedRef.current) {
-          setSessionError(error instanceof Error ? error.message : '初始化模组列表失败。');
+        if (active) {
+          const message = authError(error, '启动失败，请检查连接后重试。');
+          setSessionError(localStorage.getItem('trpg_users') ? '旧档案仍保留在浏览器中。' + message : message);
         }
       } finally {
-        if (mountedRef.current) {
+        if (active) {
           setIsCampaignLoading(false);
           setIsSessionBootstrapping(false);
         }
       }
     })();
-
     return () => {
+      active = false;
       mountedRef.current = false;
     };
   }, [applyLoadedCampaign, queryClient, refreshCampaignList]);
@@ -484,12 +487,13 @@ export const CampaignProvider: React.FC<{ children: ReactNode }> = ({ children }
   );
 
   useEffect(() => {
+    if (isSessionBootstrapping) return;
     if (currentCampaignId) {
       localStorage.setItem('trpg_last_campaign_id', currentCampaignId);
     } else {
       localStorage.removeItem('trpg_last_campaign_id');
     }
-  }, [currentCampaignId]);
+  }, [currentCampaignId, isSessionBootstrapping]);
 
   useEffect(() => {
     localStorage.setItem('trpg_theme', theme);
@@ -577,45 +581,58 @@ export const CampaignProvider: React.FC<{ children: ReactNode }> = ({ children }
     return () => window.removeEventListener('beforeunload', handler);
   }, [hasUnsavedChanges]);
 
-  const login = useCallback((username: string, password: string = '') => {
-    const validation = dataService.verifyUserPassword(username, password);
-    if (!validation.ok) {
-      return { success: false, message: validation.message };
-    }
-    const newUser = dataService.createUser(username);
-    dataService.setCurrentUser(newUser);
-    setUser(newUser);
-    setIsSessionBootstrapping(false);
-    void refreshCampaignList(newUser).catch((error) => {
-      setSessionError(error instanceof Error ? error.message : '获取模组列表失败。');
-    });
-    return { success: true };
-  }, [refreshCampaignList]);
-
-  const logout = useCallback(() => {
-    const previousUserId = user?.id;
-    const previousCampaignIds = campaignList.map((item) => item.id);
-    dataService.setCurrentUser(null);
-    setUser(null);
-    setIsSessionBootstrapping(false);
-    setCurrentCampaignId(null);
-    setCampaignDataState(DEFAULT_CAMPAIGN_DATA);
-    setCampaignList([]);
-    resetUnsavedState();
+  const login = useCallback<CampaignSessionContextValue['login']>(async (username, password, createAccount, adminToken) => {
+    const nextUser = await authService.login(username, password, createAccount, adminToken);
+    queryClient.clear();
+    campaignAccessService.clearAll();
     setSessionError(null);
-    bundleVersionRef.current = 0;
-    bundleWriteTokenRef.current = '';
-    pendingSaveRef.current = null;
-    localStorage.removeItem('trpg_last_campaign_id');
-    if (previousUserId) {
-      queryClient.removeQueries({ queryKey: queryKeys.campaigns.v2List(previousUserId) });
-      queryClient.removeQueries({ queryKey: queryKeys.campaigns.publicList(previousUserId) });
-      previousCampaignIds.forEach((campaignId) => {
-        queryClient.removeQueries({ queryKey: queryKeys.campaigns.bundle(campaignId, previousUserId) });
-        queryClient.removeQueries({ queryKey: queryKeys.campaigns.config(campaignId, previousUserId) });
-      });
+    setUser(nextUser);
+    try {
+      const [status] = await Promise.all([authService.status(), refreshCampaignList(nextUser)]);
+      setAuthStatus(status);
+    } catch (error) {
+      setSessionError(authError(error, '获取模组列表失败，请刷新重试。'));
     }
-  }, [campaignList, queryClient, resetUnsavedState, user?.id]);
+  }, [queryClient, refreshCampaignList]);
+
+  const updateLoginPassword = useCallback(async (password: string) => {
+    if (user) setUser(await authService.updatePassword(user, password));
+  }, [user]);
+
+  const updateAuthMode = useCallback<CampaignSessionContextValue['updateAuthMode']>(async (mode) => {
+    if (user) setAuthStatus(await authService.updateMode(user, mode));
+  }, [user]);
+
+  const logout = useCallback(async () => {
+    if (!user || isCampaignLoading || isCampaignSaving) return;
+    if (!(await flushPendingSave())) return;
+    setIsSessionBootstrapping(true);
+    try {
+      await authService.logout(user);
+      queryClient.clear();
+      campaignAccessService.clearAll();
+      localStorage.removeItem('trpg_last_campaign_id');
+      setUser(null);
+      setAuthStatus(null);
+      setCurrentCampaignId(null);
+      setCampaignDataState(DEFAULT_CAMPAIGN_DATA);
+      setCampaignList([]);
+      setFileHandle(null);
+      setTabs([]);
+      setActiveTabId(null);
+      setLastSavedAt(null);
+      resetUnsavedState();
+      setSessionError(null);
+      bundleVersionRef.current = 0;
+      bundleWriteTokenRef.current = '';
+      pendingSaveRef.current = null;
+      setAuthStatus(await authService.status());
+    } catch (error) {
+      setSessionError(authError(error, '无法确认退出状态，请刷新后重试。'));
+    } finally {
+      setIsSessionBootstrapping(false);
+    }
+  }, [user, isCampaignLoading, isCampaignSaving, flushPendingSave, queryClient, resetUnsavedState]);
 
   const switchCampaign = useCallback(async (id: string) => {
     if (!user) {
@@ -859,8 +876,11 @@ export const CampaignProvider: React.FC<{ children: ReactNode }> = ({ children }
     saveCampaign,
     saveToFileSystem,
     user,
+    authStatus,
     login,
     logout,
+    updateLoginPassword,
+    updateAuthMode,
     currentCampaignId,
     campaignList,
     isSessionBootstrapping,
@@ -884,8 +904,11 @@ export const CampaignProvider: React.FC<{ children: ReactNode }> = ({ children }
     saveCampaign,
     saveToFileSystem,
     user,
+    authStatus,
     login,
     logout,
+    updateLoginPassword,
+    updateAuthMode,
     currentCampaignId,
     campaignList,
     isSessionBootstrapping,

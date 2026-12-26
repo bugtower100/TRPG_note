@@ -1,6 +1,15 @@
-import type { CharacterSheetDocument, CharacterSheetMemberPermission } from '../../generated/api';
+import type { CharacterSheetDocument, CharacterSheetMemberPermission, CharacterSheetPayload } from '../../generated/api';
 
-export type CharacterSheetSystem = 'coc7' | 'dnd5e';
+export type BuiltinSheetSystem = 'coc7' | 'dnd5e';
+export type CharacterSheetSystem = string;
+export const isBuiltinSystem = (system: string): system is BuiltinSheetSystem =>
+  system === 'coc7' || system === 'dnd5e';
+
+export const isValidSystemId = (value: unknown): value is string =>
+  typeof value === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(value) && !(value in Object.prototype);
+
+// A user-supplied system ID is never used as a payload key (it could even be "base").
+export const sheetDataKey = (system: string) => isBuiltinSystem(system) ? system : 'custom';
 export type CharacterSheetVisibility = 'owner_only' | 'party_read' | 'party_edit' | 'assigned_only';
 export type CharacterSheetMemberPermissionValue = 'read' | 'edit';
 
@@ -37,7 +46,8 @@ const defaultBasePayload = {
 
 export const cloneSheet = (sheet: CharacterSheetDocument): CharacterSheetDocument => JSON.parse(JSON.stringify(sheet));
 
-export const createDefaultSystemPayload = (system: CharacterSheetSystem) => {
+export const createDefaultSystemPayload = (system: CharacterSheetSystem): CharacterSheetPayload => {
+  if (!isBuiltinSystem(system)) return { base: { ...defaultBasePayload }, custom: {} };
   if (system === 'dnd5e') {
     return {
       base: {
@@ -142,7 +152,8 @@ export const createDefaultSystemPayload = (system: CharacterSheetSystem) => {
 };
 
 export const sanitizeCharacterSheetPayload = (sheet: CharacterSheetDocument): CharacterSheetDocument => {
-  const defaults = createDefaultSystemPayload(sheet.system === 'dnd5e' ? 'dnd5e' : 'coc7');
+  const defaults = createDefaultSystemPayload(sheet.system);
+  const key = sheetDataKey(sheet.system);
   const avatarAssetPath = sheet.avatarAssetPath || sheet.payload.base.avatarAssetPath || '';
   const base = {
     ...defaults.base,
@@ -150,28 +161,14 @@ export const sanitizeCharacterSheetPayload = (sheet: CharacterSheetDocument): Ch
     avatarAssetPath,
   };
 
-  if (sheet.system === 'dnd5e') {
-    return {
-      ...sheet,
-      avatarAssetPath,
-      payload: {
-        base,
-        dnd5e: {
-          ...(defaults as { dnd5e: Record<string, unknown> }).dnd5e,
-          ...(sheet.payload.dnd5e ?? {}),
-        },
-      },
-    };
-  }
-
   return {
     ...sheet,
     avatarAssetPath,
     payload: {
       base,
-      coc7: {
-        ...(defaults as { coc7: Record<string, unknown> }).coc7,
-        ...(sheet.payload.coc7 ?? {}),
+      [key]: {
+        ...defaults[key],
+        ...sheet.payload[key],
       },
     },
   };
@@ -196,7 +193,8 @@ export const createDefaultDraft = (): CharacterSheetDocument => ({
   payload: createDefaultSystemPayload('coc7'),
 });
 
-export const formatCharacterSheetSystem = (system: string) => (system === 'dnd5e' ? 'DND 5e' : 'CoC 7版');
+export const formatCharacterSheetSystem = (system: string) =>
+  system === 'dnd5e' ? 'DND 5e' : system === 'coc7' ? 'CoC 7版' : system;
 
 export const formatCharacterSheetVisibility = (visibility: string) => {
   switch (visibility) {

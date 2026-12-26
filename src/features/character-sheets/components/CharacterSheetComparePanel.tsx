@@ -1,13 +1,15 @@
 import React from 'react';
 import type { CharacterSheetDocument } from '../../../generated/api';
 import { buildResourceFileUrl } from '../../../services/resourceService';
+import TemplateFields, { SheetTemplateLabel } from './TemplateFields';
 import {
   dndSkillCards,
-  formatCharacterSheetSystem,
   getAbilityModifier,
   getNumberValue,
   getRecord,
   getStringValue,
+  isBuiltinSystem,
+  sheetDataKey,
 } from '../utils';
 
 interface CharacterSheetComparePanelProps {
@@ -41,12 +43,13 @@ const CharacterSheetComparePanel: React.FC<CharacterSheetComparePanelProps> = ({
 
       <div className={`grid gap-4 ${sheets.length >= 3 ? 'xl:grid-cols-3' : 'lg:grid-cols-2'}`}>
         {sheets.map((sheet) => {
-          const systemData = sheet.system === 'dnd5e' ? getRecord(sheet.payload.dnd5e) : getRecord(sheet.payload.coc7);
+          const builtin = isBuiltinSystem(sheet.system);
+          const systemData = getRecord(sheet.payload[sheetDataKey(sheet.system)]);
           const stats = getRecord(systemData.stats);
           const derived = getRecord(systemData.derived);
           const hp = getRecord(derived.hp);
           const avatarPath = sheet.avatarAssetPath || sheet.payload.base.avatarAssetPath || '';
-          const skillEntries = sheet.system === 'dnd5e'
+          const skillEntries = !builtin ? [] : sheet.system === 'dnd5e'
             ? dndSkillCards(systemData)
             : (Array.isArray(systemData.skills) ? systemData.skills : [])
               .map((item) => {
@@ -62,7 +65,7 @@ const CharacterSheetComparePanel: React.FC<CharacterSheetComparePanelProps> = ({
               .sort((left, right) => right.sortValue - left.sortValue)
               .map(({ sortValue: _sortValue, ...item }) => item);
 
-          const statEntries = sheet.system === 'dnd5e'
+          const statEntries = !builtin ? [] : sheet.system === 'dnd5e'
             ? [
               ['STR', getNumberValue(stats.str, 10)],
               ['DEX', getNumberValue(stats.dex, 10)],
@@ -83,7 +86,7 @@ const CharacterSheetComparePanel: React.FC<CharacterSheetComparePanelProps> = ({
             ];
 
           return (
-            <section key={sheet.id} className="rounded-2xl border border-theme p-4 bg-theme-card/80 space-y-4">
+            <section key={sheet.id} className="min-w-0 rounded-2xl border border-theme p-4 bg-theme-card/80 space-y-4">
               <div className="flex items-start gap-3">
                 {avatarPath ? (
                   <img src={buildResourceFileUrl(avatarPath)} alt={sheet.name} className="h-16 w-16 rounded-xl object-cover border border-theme" />
@@ -93,13 +96,13 @@ const CharacterSheetComparePanel: React.FC<CharacterSheetComparePanelProps> = ({
                   </div>
                 )}
                 <div className="min-w-0">
-                  <div className="text-xs theme-text-secondary">{formatCharacterSheetSystem(sheet.system)}</div>
+                  <div className="break-words text-xs theme-text-secondary"><SheetTemplateLabel sheet={sheet} /></div>
                   <div className="text-xl font-semibold break-words">{sheet.name}</div>
                   <div className="text-sm theme-text-secondary mt-1">{sheet.summary || '暂无摘要'}</div>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
+              {builtin && <div className="grid grid-cols-2 gap-2">
                 {statEntries.map(([label, value]) => (
                   <div key={label} className="rounded-xl border border-theme px-3 py-2 bg-theme-card/60">
                     <div className="text-xs theme-text-secondary">{label}</div>
@@ -109,9 +112,9 @@ const CharacterSheetComparePanel: React.FC<CharacterSheetComparePanelProps> = ({
                     )}
                   </div>
                 ))}
-              </div>
+              </div>}
 
-              <div className="grid grid-cols-2 gap-2 text-sm">
+              {builtin && <div className="grid grid-cols-2 gap-2 text-sm">
                 {sheet.system === 'dnd5e' ? (
                   <>
                     <div className="rounded-xl border border-theme px-3 py-2 bg-theme-card/60">种族：{getStringValue(systemData.race, '未填写')}</div>
@@ -131,9 +134,10 @@ const CharacterSheetComparePanel: React.FC<CharacterSheetComparePanelProps> = ({
                     <div className="rounded-xl border border-theme px-3 py-2 bg-theme-card/60">MOV：{getNumberValue(derived.mov, 8)}</div>
                   </>
                 )}
-              </div>
+              </div>}
 
-              <div className="space-y-2">
+              <TemplateFields sheet={sheet} />
+              {builtin ? <div className="space-y-2">
                 <div className="text-sm font-medium">{sheet.system === 'dnd5e' ? '技能' : '技能列表'}</div>
                 {skillEntries.length > 0 ? (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-72 overflow-y-auto pr-1">
@@ -154,7 +158,9 @@ const CharacterSheetComparePanel: React.FC<CharacterSheetComparePanelProps> = ({
                     {sheet.system === 'dnd5e' ? '当前还没有技能熟练度数据。' : '当前还没有技能条目。'}
                   </div>
                 )}
-              </div>
+              </div> : (
+                <p className="whitespace-pre-wrap break-words text-sm theme-text-secondary">{sheet.payload.base.notes || '暂无备注'}</p>
+              )}
             </section>
           );
         })}

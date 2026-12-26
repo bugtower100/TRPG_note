@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -9,9 +10,11 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )
 
@@ -71,23 +74,49 @@ func publicCampaignIndexKey() string {
 }
 
 func requestUser(c *gin.Context) (string, string) {
-	userID := strings.TrimSpace(c.GetHeader("X-TRPG-User-Id"))
-	username := strings.TrimSpace(c.GetHeader("X-TRPG-Username"))
-	if username != "" {
-		if decoded, err := url.PathUnescape(username); err == nil {
-			username = strings.TrimSpace(decoded)
-		}
-	}
-	return userID, username
+	return c.GetString("authUserID"), c.GetString("authUsername")
 }
 
 func requestCampaignPassword(c *gin.Context) string {
+	if encoded := c.GetHeader("X-TRPG-Campaign-Password-Encoded"); encoded != "" {
+		value, _ := url.PathUnescape(encoded)
+		return strings.TrimSpace(value)
+	}
 	return strings.TrimSpace(c.GetHeader("X-TRPG-Campaign-Password"))
 }
 
-func hashCampaignSecret(secret string) string {
-	sum := sha256.Sum256([]byte(strings.TrimSpace(secret)))
-	return fmt.Sprintf("%x", sum[:])
+// Polling sends the join password on each request. Remember only successful
+// checks, keyed by both the salted stored value and the submitted password.
+// Replacing the stored value invalidates its entry without retaining plaintext.
+var verifiedJoins struct {
+	sync.Mutex
+	slots [256][sha256.Size]byte
+}
+
+func verifyCampaignSecret(secret, stored string) bool {
+	secret = strings.TrimSpace(secret)
+	if hash, ok := strings.CutPrefix(stored, "bcrypt:"); ok {
+		if len(secret) > 72 {
+			return false
+		}
+		key := sha256.Sum256([]byte(hash + "\x00" + secret))
+		verifiedJoins.Lock()
+		known := verifiedJoins.slots[key[0]] == key
+		verifiedJoins.Unlock()
+		if known {
+			return true
+		}
+		if bcrypt.CompareHashAndPassword([]byte(hash), []byte(secret)) != nil {
+			return false
+		}
+		verifiedJoins.Lock()
+		verifiedJoins.slots[key[0]] = key
+		verifiedJoins.Unlock()
+		return true
+	}
+	// Existing campaign configurations store a hexadecimal SHA-256 digest.
+	sum := sha256.Sum256([]byte(secret))
+	return hmac.Equal([]byte(stored), []byte(fmt.Sprintf("%x", sum[:])))
 }
 
 func loadPublicCampaignIndex(db *gorm.DB) ([]PublicCampaignSummary, error) {
@@ -328,7 +357,7 @@ func ensureCampaignConfig(db *gorm.DB, campaignID, userID, username, campaignPas
 		return CampaignConfigDoc{}, errCampaignForbidden
 	}
 	if cfg.Visibility == "public" && cfg.JoinPasswordConfigured && !isPrivilegedMember {
-		if hashCampaignSecret(campaignPassword) != cfg.JoinPasswordHash {
+		if !verifyCampaignSecret(campaignPassword, cfg.JoinPasswordHash) {
 			return CampaignConfigDoc{}, errJoinPasswordRequired
 		}
 	}
@@ -476,7 +505,12 @@ func registerCampaignConfigRoutes(campaignAPI *gin.RouterGroup, db *gorm.DB) {
 			if normalized == "" {
 				cfg.JoinPasswordHash = ""
 			} else {
-				cfg.JoinPasswordHash = hashCampaignSecret(normalized)
+				hash, err := bcrypt.GenerateFromPassword([]byte(normalized), bcrypt.DefaultCost)
+				if err != nil {
+					c.JSON(400, gin.H{"error": "invalid_join_password"})
+					return
+				}
+				cfg.JoinPasswordHash = "bcrypt:" + string(hash)
 			}
 		}
 		cfg.UpdatedAt = time.Now().UnixMilli()

@@ -88,7 +88,7 @@ const EntityShareActions: React.FC<EntityShareActionsProps> = isAndroidOffline ?
         scopeId,
         permission,
         targetUserIds,
-        snapshot: buildSharedSnapshot(entityType, entity, scope, scopeId) as unknown as Record<string, unknown>,
+        snapshot: buildSharedSnapshot(entityType, entity, scope, scopeId),
       });
       setStatusText(`已分享给 ${targetUserIds.length} 位成员`);
       setOpen(false);

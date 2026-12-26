@@ -15,6 +15,7 @@ const BootstrapApp: React.FC = () => {
     status: null,
     error: null,
   });
+  const [adminRequired, setAdminRequired] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [backupPath, setBackupPath] = useState<string | null>(null);
@@ -26,6 +27,7 @@ const BootstrapApp: React.FC = () => {
       error: null,
     }));
     setActionMessage(null);
+    setAdminRequired(false);
 
     try {
       const status = await migrationService.getStatus();
@@ -52,11 +54,11 @@ const BootstrapApp: React.FC = () => {
     }
   }, []);
 
-  const handleStartMigration = useCallback(async () => {
+  const handleStartMigration = useCallback(async (adminToken?: string) => {
     setActionLoading(true);
     setActionMessage(null);
     try {
-      const result = await migrationService.startMigration();
+      const result = await migrationService.startMigration(adminToken);
       setBackupPath(result.backupPath ?? null);
       setActionMessage(result.message);
       if (result.status.canEnterApp) {
@@ -69,7 +71,12 @@ const BootstrapApp: React.FC = () => {
         });
       }
     } catch (error) {
-      setActionMessage(error instanceof Error ? error.message : '数据库迁移执行失败，请稍后重试。');
+      if (error instanceof Error && error.message === 'admin_required') {
+        setAdminRequired(true);
+        setActionMessage('请从服务器本机启动迁移，或输入正确的服务器管理密钥后重试。');
+      } else {
+        setActionMessage(error instanceof Error ? error.message : '数据库迁移执行失败，请稍后重试。');
+      }
     } finally {
       setActionLoading(false);
     }
@@ -92,15 +99,14 @@ const BootstrapApp: React.FC = () => {
       status={state.status}
       loading={false}
       error={state.error}
+      adminRequired={adminRequired}
       actionLoading={actionLoading}
       actionMessage={actionMessage}
       backupPath={backupPath}
       onRetry={() => {
         void runBootstrap();
       }}
-      onStartMigration={() => {
-        void handleStartMigration();
-      }}
+      onStartMigration={handleStartMigration}
     />
   );
 };

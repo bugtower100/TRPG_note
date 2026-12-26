@@ -8,30 +8,28 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+func readWebAsset(p string) ([]byte, bool) {
+	if data, ok := readRuntimeWebAsset(p); ok {
+		return data, true
+	}
+	data, err := webFS.ReadFile("resource" + p)
+	return data, err == nil
+}
+
 func registerWebRoutes(router *gin.Engine, webRouter *gin.RouterGroup) {
 	serveWeb := func(c *gin.Context, p string) {
 		if p == "" || p == "/" {
 			p = "/index.html"
 		}
-		data, ok := readRuntimeWebAsset(p)
+		data, ok := readWebAsset(p)
+		// Use the resolved file's MIME type and cache policy for client-side routes.
+		if ext := filepath.Ext(p); !ok && (ext == "" || ext == ".html") {
+			p = "/index.html"
+			data, ok = readWebAsset(p)
+		}
 		if !ok {
-			embeddedData, err := webFS.ReadFile("resource" + p)
-			if err != nil {
-				ext := filepath.Ext(p)
-				if ext == "" || ext == ".html" {
-					indexData, indexErr := webFS.ReadFile("resource/index.html")
-					if indexErr != nil {
-						c.Status(404)
-						return
-					}
-					c.Header("Cache-Control", "no-cache, must-revalidate")
-					c.Data(200, "text/html; charset=utf-8", indexData)
-					return
-				}
-				c.Status(404)
-				return
-			}
-			data = embeddedData
+			c.Status(404)
+			return
 		}
 		ctype := mime.TypeByExtension(filepath.Ext(p))
 		if ctype == "" {

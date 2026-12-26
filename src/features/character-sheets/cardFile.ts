@@ -1,6 +1,9 @@
 import type { CharacterSheetDocument, CharacterSheetPayload } from '../../generated/api';
 import { downloadJson, parseRulePack, type RulePack } from '../rule-library/rulePack';
-import { createDefaultSystemPayload, DND_SKILL_DEFINITIONS, getRecord, isRecord, type CharacterSheetSystem } from './utils';
+import {
+  createDefaultSystemPayload, DND_SKILL_DEFINITIONS, getRecord, isBuiltinSystem,
+  isRecord, isValidSystemId, sheetDataKey, type CharacterSheetSystem,
+} from './utils';
 import { isSheetPack, savedTemplate, templatePayload, templateSnapshot, type TemplateSnapshot } from './templates';
 
 export interface CardData {
@@ -15,9 +18,9 @@ function check(valid: unknown, message: string): asserts valid {
 }
 
 // Use only editable values. Never copy a document ID, access settings, links or local asset paths.
-function copyValues(target: Record<string, unknown>, source: Record<string, unknown>) {
+function copyValues(target: Record<string, unknown>, source: Record<string, unknown>, skip?: string) {
   for (const [key, initial] of Object.entries(target)) {
-    if (key === 'sheetTemplate' || key === 'avatarAssetPath' || Array.isArray(initial)) continue;
+    if (key === skip || Array.isArray(initial)) continue;
     const value = source[key];
     if (value === undefined) continue;
     if (isRecord(initial)) {
@@ -31,19 +34,23 @@ function copyValues(target: Record<string, unknown>, source: Record<string, unkn
 }
 
 function portablePayload(system: CharacterSheetSystem, source: CharacterSheetPayload, snapshot?: TemplateSnapshot) {
-  const input = source?.[system];
+  const key = sheetDataKey(system);
+  const input = source?.[key];
   check(isRecord(input) && isRecord(source.base), '缺少角色信息或卡片系统不一致。');
+  check(isBuiltinSystem(system) || snapshot, '自定义角色卡需要对应的模板，请附带模板重新导出。');
+  check(['coc7', 'dnd5e', 'custom'].every(k => k === key || !Object.prototype.hasOwnProperty.call(source, k)),
+    '角色卡不能混用多个规则系统。');
   const payload: CharacterSheetPayload = snapshot ? templatePayload(snapshot) : createDefaultSystemPayload(system);
-  const data = payload[system]!;
+  const data = payload[key]!;
   const fields = getRecord(data.extra);
   check(Object.keys(getRecord(input.extra)).every(key => Object.prototype.hasOwnProperty.call(fields, key)),
     '卡片含有模板未定义的扩展字段，请使用建卡时的原模板。');
-  copyValues(getRecord(payload.base), getRecord(source.base));
+  copyValues(getRecord(payload.base), getRecord(source.base), 'avatarAssetPath');
   delete payload.base.avatarAssetPath;
   const tags = source.base.tags ?? [];
   check(Array.isArray(tags) && tags.every(t => typeof t === 'string'), '角色卡标签格式错误。');
   payload.base.tags = tags;
-  copyValues(data, input);
+  copyValues(data, input, 'sheetTemplate');
   if (system === 'coc7') {
     const skills = input.skills ?? [];
     check(Array.isArray(skills), 'COC 技能格式错误。');
@@ -51,7 +58,7 @@ function portablePayload(system: CharacterSheetSystem, source: CharacterSheetPay
       check(typeof skill?.name === 'string' && Number.isFinite(skill.value), 'COC 技能名称或数值格式错误。');
       return { name: skill.name, value: skill.value };
     });
-  } else if (isRecord(input.skillTotals)) {
+  } else if (system === 'dnd5e' && isRecord(input.skillTotals)) {
     const totals: Record<string, number> = {};
     for (const [key] of DND_SKILL_DEFINITIONS) {
       const value = input.skillTotals[key];
@@ -66,12 +73,13 @@ function portablePayload(system: CharacterSheetSystem, source: CharacterSheetPay
 
 export function exportCard(sheet: CharacterSheetDocument, includeTemplate: boolean) {
   const system = sheet.system;
-  check(system === 'coc7' || system === 'dnd5e', '当前暂不支持此角色卡系统。');
-  const data = getRecord(sheet.payload[system]);
+  check(isValidSystemId(system), '角色卡规则系统标识无效。');
+  const key = sheetDataKey(system);
+  const data = getRecord(sheet.payload[key]);
   const snapshot = savedTemplate(data, system);
   check(!data.sheetTemplate || snapshot, '模板损坏，无法完整导出角色卡。');
   const payload = portablePayload(system, sheet.payload, snapshot);
-  delete payload[system]!.sheetTemplate;
+  delete payload[key]!.sheetTemplate;
   const template = snapshot ? { ...templateSnapshot(snapshot), template: includeTemplate ? snapshot.template : undefined } : undefined;
   downloadJson(sheet.name.replace(/[\\/:*?"<>|]/g, '_').slice(0, 80) + '.card.json', {
     format: 'trpg-note-card', version: 1, name: sheet.name, summary: sheet.summary || '', system, payload, template,
@@ -89,7 +97,7 @@ export async function readCard(file: File, packs: RulePack[]): Promise<CardData>
   }
   check(input?.format === 'trpg-note-card' && input.version === 1, '请选择 .card.json 角色卡文件。规则包请在设置中导入。');
   const { system, name, summary = '', payload, template: ref } = input;
-  check(system === 'coc7' || system === 'dnd5e', '仅支持 COC7 和 DND5E 角色卡。');
+  check(isValidSystemId(system), '角色卡规则系统标识无效。');
   check(typeof name === 'string' && name.trim() && typeof summary === 'string', '卡名或摘要格式错误。');
   let snapshot: TemplateSnapshot | undefined;
   if (ref) {

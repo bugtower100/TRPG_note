@@ -1,7 +1,7 @@
 {
   "name": "bugtower-project",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.7.6",
   "description": "TRPG 模组笔记桌面版",
   "author": "TRPG Module Notes Team",
   "type": "module",
@@ -13,6 +13,8 @@
     "lint:fix": "eslint . --fix",
     "preview": "vite preview",
     "check": "tsc -b --noEmit",
+    "check:version": "node scripts/check-version.mjs",
+    "test": "node --import ./tests/register-typescript.mjs --test \"tests/*.test.mjs\"",
     "test:mind-maps": "node --import ./tests/register-typescript.mjs --test tests/mind-maps.test.mjs",
     "export:openapi": "node scripts/export-openapi.mjs",
     "generate:api": "node scripts/generate-api-client.mjs",

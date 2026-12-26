@@ -6,12 +6,17 @@ import './LandingLoginView.css';
 interface LoginUserOption {
   id: string;
   username: string;
+  hasPassword: boolean;
 }
 
 interface LandingLoginViewProps {
   appVersion: string;
   username: string;
   password: string;
+  shared: boolean;
+  adminTokenEnabled: boolean;
+  legacyPending: boolean;
+  working: boolean;
   loginError: string;
   users: LoginUserOption[];
   historyOpen: boolean;
@@ -24,13 +29,17 @@ interface LandingLoginViewProps {
   onSelectHistoryUser: (username: string) => void;
   onFocusUsername: () => void;
   onRefreshLatency: () => void;
-  onSubmit: (event: React.FormEvent) => void;
+  onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
 }
 
 const LandingLoginView: React.FC<LandingLoginViewProps> = ({
   appVersion,
   username,
   password,
+  shared,
+  adminTokenEnabled,
+  legacyPending,
+  working,
   loginError,
   users,
   historyOpen,
@@ -46,6 +55,7 @@ const LandingLoginView: React.FC<LandingLoginViewProps> = ({
   onSubmit,
 }) => {
   const { openUpdates } = useGuide();
+  const needsPassword = shared || users.some((user) => user.username === username.trim() && user.hasPassword);
   return (
     <main className="login-page theme-page">
       <svg className="login-stars login-stars--left" viewBox="0 0 220 160" aria-hidden="true" focusable="false">
@@ -64,7 +74,7 @@ const LandingLoginView: React.FC<LandingLoginViewProps> = ({
             <span className="login-eyebrow">欢迎回到冒险之中</span>
             <h1>TRPG 模组笔记</h1>
             <button type="button" className="login-version hover:underline" onClick={openUpdates}>{appVersion} · 本次更新与手册</button>
-            <p className="login-subtitle">登录后继续整理模组与跑团记录</p>
+            <p className="login-subtitle">{shared ? '共享模式 · 使用服务器账号登录' : '本机模式 · 选择已有档案或输入新名字'}</p>
             <img
               src="/login-illustration.gif"
               alt=""
@@ -88,7 +98,7 @@ const LandingLoginView: React.FC<LandingLoginViewProps> = ({
                   placeholder="请输入您的名字"
                   required
                 />
-                <button
+                {!shared && users.length > 0 && <button
                   type="button"
                   className="login-history-toggle"
                   onClick={onToggleHistory}
@@ -96,9 +106,9 @@ const LandingLoginView: React.FC<LandingLoginViewProps> = ({
                   aria-expanded={historyOpen}
                 >
                   <ChevronDown size={18} strokeWidth={1.7} />
-                </button>
+                </button>}
               </div>
-              {historyOpen && users.length > 0 && (
+              {!shared && historyOpen && users.length > 0 && (
                 <div className="login-history-list">
                   {users
                     .filter((user) => !username || user.username.toLowerCase().includes(username.toLowerCase()))
@@ -123,16 +133,25 @@ const LandingLoginView: React.FC<LandingLoginViewProps> = ({
               value={password}
               onChange={(event) => onPasswordChange(event.target.value)}
               autoComplete="current-password"
-              placeholder="未设置密码时可留空"
+              required={needsPassword}
+              placeholder={shared ? '注册时密码至少 4 个字符' : needsPassword ? '请输入档案密码' : '未设置密码时可留空'}
             />
           </div>
+          {adminTokenEnabled && (
+            <details className="login-field text-sm theme-text-secondary">
+              <summary className="cursor-pointer">服务器管理密钥（可选）</summary>
+              <input name="adminToken" type="password" autoComplete="off" className="mt-2" aria-label="服务器管理密钥" placeholder="仅服务器管理员填写" />
+              <p className="mt-2">填写后，本次登录可管理自动备份和共享资源库。{legacyPending && '登录前会将旧档案导入服务器。'}</p>
+            </details>
+          )}
+          {shared && legacyPending && <p className="text-sm theme-text-secondary">此浏览器有旧档案。请先联系管理员迁移，避免重复注册。</p>}
           <div className="login-connection">
             <span className={`login-connection-dot ${onlinePreview === false ? 'is-offline' : ''}`} aria-hidden="true" />
             <span>
               {onlinePreview === null ? '正在检测连接状态' : (
                 onlinePreview
                   ? `已连接后端${typeof latency === 'number' ? `（≈${latency}ms）` : ''}`
-                  : '后端未连接：数据可能不会被保存，请注意导出 JSON'
+                  : '未连接到服务器，请检查地址或重启程序'
               )}
             </span>
             <button
@@ -146,9 +165,12 @@ const LandingLoginView: React.FC<LandingLoginViewProps> = ({
             <div className="login-error" role="alert">{loginError}</div>
           )}
 
-          <button type="submit" className="login-submit">
-            进入系统
-          </button>
+          <div className="flex gap-3">
+            <button type="submit" disabled={working} className="login-submit flex-1 disabled:opacity-60">
+              {working ? '请稍候…' : shared ? '登录' : '进入系统'}
+            </button>
+            {shared && <button type="submit" name="register" disabled={working} className="border border-theme px-6 font-semibold text-primary">注册账号</button>}
+          </div>
         </form>
         </div>
       </div>

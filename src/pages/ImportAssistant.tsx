@@ -1,3 +1,4 @@
+import { queryKeys } from '../query/queryKeys';
 import React, { useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCampaignSession } from '../context/CampaignContext';
@@ -58,7 +59,7 @@ const ImportAssistant: React.FC = () => {
       if (result.packageType === 'selective') {
         if (currentCampaignId) {
           await reloadCurrentCampaign();
-          await queryClient.invalidateQueries({ queryKey: ['campaigns', currentCampaignId] });
+          await queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.byId(currentCampaignId) });
         } else {
           await reloadCampaignList();
         }
@@ -66,7 +67,7 @@ const ImportAssistant: React.FC = () => {
         await reloadCampaignList();
         if (currentCampaignId && result.campaigns.some((item) => item.id === currentCampaignId)) {
           await reloadCurrentCampaign();
-          await queryClient.invalidateQueries({ queryKey: ['campaigns', currentCampaignId] });
+          await queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.byId(currentCampaignId) });
         }
       }
       setJobs((current) => current.map((job) => job.id === jobId ? {

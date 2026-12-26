@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - run: npm ci
+      - run: npm run check:version
+      - run: go -C server vet ./...
+      - run: go -C server test ./... -count=1
+      - run: go -C server test -tags headless,androidoffline .
+      - run: npm run generate:api
+      - name: Check generated API
+        run: |
+          git diff --exit-code -- openapi src/generated/api
+          test -z "$(git ls-files --others --exclude-standard -- openapi src/generated/api)"
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - run: test -s server/resource/index.html
+      - name: Check desktop and Docker builds
+        run: |
+          go -C server build -o "$RUNNER_TEMP/trpg-note" .
+          CGO_ENABLED=0 go -C server build -tags headless -o "$RUNNER_TEMP/trpg-headless" .

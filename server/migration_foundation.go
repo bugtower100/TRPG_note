@@ -18,12 +18,6 @@ const (
 	migrationStateBlocked  = "blocked"
 )
 
-type AppMeta struct {
-	Key       string `gorm:"primaryKey;size:191"`
-	Value     string `gorm:"type:text;not null"`
-	UpdatedAt time.Time
-}
-
 type SchemaMigration struct {
 	ID           uint `gorm:"primaryKey"`
 	Name         string
@@ -119,6 +113,7 @@ func ensureReadyV2SchemaTables(db *gorm.DB) error {
 	}
 	return db.AutoMigrate(
 		&V2User{},
+		&Session{},
 		&V2Campaign{},
 		&V2CampaignMember{},
 		&V2CampaignDocument{},

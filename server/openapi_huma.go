@@ -1,302 +1,19 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
+	"reflect"
+	"strconv"
+	"strings"
 
+	"btr/server/internal/auth"
 	"github.com/danielgtaylor/huma/v2"
-	"github.com/danielgtaylor/huma/v2/adapters/humagin"
 	"github.com/gin-gonic/gin"
 )
 
-type humaIdentityHeaders struct {
-	UserID   string `header:"X-TRPG-User-Id" doc:"当前用户 ID"`
-	Username string `header:"X-TRPG-Username" doc:"当前用户名"`
-}
-
-type humaMigrationStatusOutput struct {
-	Body MigrationStatusResponse
-}
-
-type humaStartMigrationOutput struct {
-	Body StartMigrationResponse
-}
-
-type humaListCampaignsInput struct {
-	UserID   string `header:"X-TRPG-User-Id" doc:"当前用户 ID"`
-	Username string `header:"X-TRPG-Username" doc:"当前用户名"`
-}
-
-type humaListCampaignsOutput struct {
-	Body []V2CampaignSummary
-}
-
-type humaCreateCampaignInput struct {
-	UserID   string `header:"X-TRPG-User-Id" doc:"当前用户 ID"`
-	Username string `header:"X-TRPG-Username" doc:"当前用户名"`
-	Body     V2CreateCampaignRequest
-}
-
-type humaCreateCampaignOutput struct {
-	Body V2CreateCampaignResponse
-}
-
-type humaDeleteCampaignInput struct {
-	UserID     string `header:"X-TRPG-User-Id" doc:"当前用户 ID"`
-	Username   string `header:"X-TRPG-Username" doc:"当前用户名"`
-	CampaignID string `path:"campaignId" doc:"模组 ID"`
-}
-
-type humaDeleteCampaignOutput struct{}
-
-type humaGetBundleInput struct {
-	UserID           string `header:"X-TRPG-User-Id" doc:"当前用户 ID"`
-	Username         string `header:"X-TRPG-Username" doc:"当前用户名"`
-	CampaignPassword string `header:"X-TRPG-Campaign-Password" doc:"公开模组进入密码，只有需要时才传"`
-	CampaignID       string `path:"campaignId" doc:"模组 ID"`
-}
-
-type humaGetBundleOutput struct {
-	Body V2CampaignBundleResponse
-}
-
-type humaUpdateBundleInput struct {
-	UserID           string `header:"X-TRPG-User-Id" doc:"当前用户 ID"`
-	Username         string `header:"X-TRPG-Username" doc:"当前用户名"`
-	CampaignPassword string `header:"X-TRPG-Campaign-Password" doc:"公开模组进入密码，只有需要时才传"`
-	CampaignID       string `path:"campaignId" doc:"模组 ID"`
-	Body             V2CampaignBundleUpdateRequest
-}
-
-type humaUpdateBundleOutput struct {
-	Body V2CampaignBundleResponse
-}
-
-type humaGetMindMapHistoryInput struct {
-	UserID           string `header:"X-TRPG-User-Id" doc:"当前用户 ID"`
-	Username         string `header:"X-TRPG-Username" doc:"当前用户名"`
-	CampaignPassword string `header:"X-TRPG-Campaign-Password" doc:"公开模组进入密码，只有需要时才传"`
-	CampaignID       string `path:"campaignId" doc:"模组 ID"`
-}
-
-type humaGetMindMapHistoryOutput struct {
-	Body MindMapHistoryDocument
-}
-
-type humaUpdateMindMapHistoryInput struct {
-	UserID           string `header:"X-TRPG-User-Id" doc:"当前用户 ID"`
-	Username         string `header:"X-TRPG-Username" doc:"当前用户名"`
-	CampaignPassword string `header:"X-TRPG-Campaign-Password" doc:"公开模组进入密码，只有需要时才传"`
-	CampaignID       string `path:"campaignId" doc:"模组 ID"`
-	Body             MindMapHistoryUpdateRequest
-}
-
-type humaUpdateMindMapHistoryOutput struct {
-	Body MindMapHistoryDocument
-}
-
-type humaGetCampaignConfigInput struct {
-	UserID           string `header:"X-TRPG-User-Id" doc:"当前用户 ID"`
-	Username         string `header:"X-TRPG-Username" doc:"当前用户名"`
-	CampaignPassword string `header:"X-TRPG-Campaign-Password" doc:"公开模组进入密码，只有需要时才传"`
-	CampaignID       string `path:"campaignId" doc:"模组 ID"`
-}
-
-type humaGetCampaignConfigOutput struct {
-	Body CampaignConfigDoc
-}
-
-type humaListPublicCampaignsInput struct {
-	UserID   string `header:"X-TRPG-User-Id" doc:"当前用户 ID"`
-	Username string `header:"X-TRPG-Username" doc:"当前用户名"`
-}
-
-type humaListPublicCampaignsOutput struct {
-	Body []PublicCampaignSummary
-}
-
-type humaListTeamNotesInput struct {
-	UserID           string `header:"X-TRPG-User-Id" doc:"当前用户 ID"`
-	Username         string `header:"X-TRPG-Username" doc:"当前用户名"`
-	CampaignPassword string `header:"X-TRPG-Campaign-Password" doc:"公开模组进入密码，只有需要时才传"`
-	CampaignID       string `path:"campaignId" doc:"模组 ID"`
-}
-
-type humaListTeamNotesOutput struct {
-	Body []TeamNoteDoc
-}
-
-type humaListSharesInput struct {
-	UserID           string `header:"X-TRPG-User-Id" doc:"当前用户 ID"`
-	Username         string `header:"X-TRPG-Username" doc:"当前用户名"`
-	CampaignPassword string `header:"X-TRPG-Campaign-Password" doc:"公开模组进入密码，只有需要时才传"`
-	CampaignID       string `path:"campaignId" doc:"模组 ID"`
-	View             string `query:"view" doc:"读取视图，received 为收到的分享，managed 为 GM 管理视图"`
-}
-
-type humaListSharesOutput struct {
-	Body []SharedEntityRecord
-}
-
-type humaListVersionsInput struct {
-	UserID           string `header:"X-TRPG-User-Id" doc:"当前用户 ID"`
-	Username         string `header:"X-TRPG-Username" doc:"当前用户名"`
-	CampaignPassword string `header:"X-TRPG-Campaign-Password" doc:"公开模组进入密码，只有需要时才传"`
-	CampaignID       string `path:"campaignId" doc:"模组 ID"`
-}
-
-type humaListVersionsOutput struct {
-	Body []VersionRecord
-}
-
-type humaGetSessionTasksInput struct {
-	UserID           string `header:"X-TRPG-User-Id" doc:"当前用户 ID"`
-	Username         string `header:"X-TRPG-Username" doc:"当前用户名"`
-	CampaignPassword string `header:"X-TRPG-Campaign-Password" doc:"公开模组进入密码，只有需要时才传"`
-	CampaignID       string `path:"campaignId" doc:"模组 ID"`
-}
-
-type humaGetSessionTasksOutput struct {
-	Body SessionTaskBoardDoc
-}
-
-type humaGetLocationMapsInput struct {
-	UserID           string `header:"X-TRPG-User-Id" doc:"当前用户 ID"`
-	Username         string `header:"X-TRPG-Username" doc:"当前用户名"`
-	CampaignPassword string `header:"X-TRPG-Campaign-Password" doc:"公开模组进入密码，仅在需要时传递"`
-	CampaignID       string `path:"campaignId" doc:"模组 ID"`
-}
-
-type humaGetLocationMapsOutput struct {
-	Body LocationMapDocument
-}
-
-type humaUpdateLocationMapsInput struct {
-	UserID           string `header:"X-TRPG-User-Id" doc:"当前用户 ID"`
-	Username         string `header:"X-TRPG-Username" doc:"当前用户名"`
-	CampaignPassword string `header:"X-TRPG-Campaign-Password" doc:"公开模组进入密码，仅在需要时传递"`
-	CampaignID       string `path:"campaignId" doc:"模组 ID"`
-	Body             LocationMapUpdateRequest
-}
-
-type humaUpdateLocationMapsOutput struct {
-	Body LocationMapDocument
-}
-
-type humaGetLocationMapDrawingInput struct {
-	UserID           string `header:"X-TRPG-User-Id" doc:"当前用户 ID"`
-	Username         string `header:"X-TRPG-Username" doc:"当前用户名"`
-	CampaignPassword string `header:"X-TRPG-Campaign-Password" doc:"公开模组进入密码，仅在需要时传递"`
-	CampaignID       string `path:"campaignId" doc:"模组 ID"`
-	MapID            string `path:"mapId" doc:"地图 ID"`
-}
-
-type humaGetLocationMapDrawingOutput struct {
-	Body LocationMapDrawingDocument
-}
-
-type humaApplyLocationMapDrawingOperationInput struct {
-	UserID           string `header:"X-TRPG-User-Id" doc:"当前用户 ID"`
-	Username         string `header:"X-TRPG-Username" doc:"当前用户名"`
-	CampaignPassword string `header:"X-TRPG-Campaign-Password" doc:"公开模组进入密码，仅在需要时传递"`
-	CampaignID       string `path:"campaignId" doc:"模组 ID"`
-	MapID            string `path:"mapId" doc:"地图 ID"`
-	Body             LocationMapDrawingOperation
-}
-
-type humaApplyLocationMapDrawingOperationOutput struct {
-	Body LocationMapDrawingDocument
-}
-
-type humaListCharacterSheetsInput struct {
-	UserID           string `header:"X-TRPG-User-Id" doc:"当前用户 ID"`
-	Username         string `header:"X-TRPG-Username" doc:"当前用户名"`
-	CampaignPassword string `header:"X-TRPG-Campaign-Password" doc:"公开模组进入密码，只有需要时才传"`
-	CampaignID       string `path:"campaignId" doc:"模组 ID"`
-}
-
-type humaListCharacterSheetsOutput struct {
-	Body []CharacterSheetSummary
-}
-
-type humaCreateCharacterSheetInput struct {
-	UserID           string `header:"X-TRPG-User-Id" doc:"当前用户 ID"`
-	Username         string `header:"X-TRPG-Username" doc:"当前用户名"`
-	CampaignPassword string `header:"X-TRPG-Campaign-Password" doc:"公开模组进入密码，只有需要时才传"`
-	CampaignID       string `path:"campaignId" doc:"模组 ID"`
-	Body             CharacterSheetCreateRequest
-}
-
-type humaCreateCharacterSheetOutput struct {
-	Body CharacterSheetDocument
-}
-
-type humaPreviewCharacterSheetImportInput struct {
-	UserID           string `header:"X-TRPG-User-Id" doc:"当前用户 ID"`
-	Username         string `header:"X-TRPG-Username" doc:"当前用户名"`
-	CampaignPassword string `header:"X-TRPG-Campaign-Password" doc:"公开模组进入密码，只有需要时才传"`
-	CampaignID       string `path:"campaignId" doc:"模组 ID"`
-	Body             CharacterSheetImportPreviewRequest
-}
-
-type humaPreviewCharacterSheetImportOutput struct {
-	Body CharacterSheetImportPreview
-}
-
-type humaGetCharacterSheetInput struct {
-	UserID           string `header:"X-TRPG-User-Id" doc:"当前用户 ID"`
-	Username         string `header:"X-TRPG-Username" doc:"当前用户名"`
-	CampaignPassword string `header:"X-TRPG-Campaign-Password" doc:"公开模组进入密码，只有需要时才传"`
-	CampaignID       string `path:"campaignId" doc:"模组 ID"`
-	SheetID          string `path:"sheetId" doc:"角色卡 ID"`
-}
-
-type humaGetCharacterSheetOutput struct {
-	Body CharacterSheetDocument
-}
-
-type humaUpdateCharacterSheetInput struct {
-	UserID           string `header:"X-TRPG-User-Id" doc:"当前用户 ID"`
-	Username         string `header:"X-TRPG-Username" doc:"当前用户名"`
-	CampaignPassword string `header:"X-TRPG-Campaign-Password" doc:"公开模组进入密码，只有需要时才传"`
-	CampaignID       string `path:"campaignId" doc:"模组 ID"`
-	SheetID          string `path:"sheetId" doc:"角色卡 ID"`
-	Body             CharacterSheetUpdateRequest
-}
-
-type humaUpdateCharacterSheetOutput struct {
-	Body CharacterSheetDocument
-}
-
-type humaDeleteCharacterSheetInput struct {
-	UserID           string `header:"X-TRPG-User-Id" doc:"当前用户 ID"`
-	Username         string `header:"X-TRPG-Username" doc:"当前用户名"`
-	CampaignPassword string `header:"X-TRPG-Campaign-Password" doc:"公开模组进入密码，只有需要时才传"`
-	CampaignID       string `path:"campaignId" doc:"模组 ID"`
-	SheetID          string `path:"sheetId" doc:"角色卡 ID"`
-}
-
-type humaDeleteCharacterSheetOutput struct{}
-
-func buildPhase1OpenAPISpec() ([]byte, error) {
-	docRouter := gin.New()
-	config := huma.DefaultConfig("TRPG Module Notes API", appVersion)
-	config.Info.Description = "Phase 1 V2 migration and campaign bundle contract. Runtime business logic remains on Gin handlers; Huma is introduced here to generate OpenAPI incrementally."
-	config.Tags = []*huma.Tag{
-		{Name: "system", Description: "启动期迁移与系统状态"},
-		{Name: "campaigns-v2", Description: "V2 主模组列表、创建、删除与 bundle 读写"},
-		{Name: "campaigns-collaboration", Description: "协作配置、团队笔记、共享内容、版本记录与任务看板读取契约"},
-	}
-
-	api := humagin.New(docRouter, config)
-	registerPhase1OpenAPIOperations(api)
-
-	return json.MarshalIndent(api.OpenAPI(), "", "  ")
-}
-
 func registerOpenAPISpecRoutes(router *gin.Engine) error {
-	openAPIBytes, err := buildPhase1OpenAPISpec()
+	openAPIBytes, err := buildOpenAPISpec()
 	if err != nil {
 		return err
 	}
@@ -310,304 +27,239 @@ func registerOpenAPISpecRoutes(router *gin.Engine) error {
 	return nil
 }
 
-func registerPhase1OpenAPIOperations(api huma.API) {
-	huma.Register(api, huma.Operation{
-		OperationID: "getMigrationStatus",
-		Method:      http.MethodGet,
-		Path:        "/api/system/migration/status",
-		Summary:     "获取迁移状态",
-		Description: "启动期检查数据库 schema 与迁移状态。若 `canEnterApp` 为 false，前端必须停留在迁移界面，不得进入主应用。",
-		Tags:        []string{"system"},
-		Errors:      []int{500},
-	}, func(context.Context, *struct{}) (*humaMigrationStatusOutput, error) {
-		return &humaMigrationStatusOutput{}, nil
-	})
+func schemaName(t reflect.Type, hint string) string {
+	name := huma.DefaultSchemaNamer(t, hint)
+	if t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	if t.PkgPath() == reflect.TypeFor[auth.User]().PkgPath() {
+		if name == "Status" {
+			return "AuthStatusResponse"
+		}
+		return "Auth" + name
+	}
+	return name
+}
 
-	huma.Register(api, huma.Operation{
-		OperationID: "startMigration",
-		Method:      http.MethodPost,
-		Path:        "/api/system/migration/start",
-		Summary:     "显式开始迁移",
-		Description: "显式执行旧数据库到 V2 的迁移。禁止静默 fallback，失败时前端必须停留在迁移壳层。",
-		Tags:        []string{"system"},
-		Errors:      []int{409, 500},
-	}, func(context.Context, *struct{}) (*humaStartMigrationOutput, error) {
-		return &humaStartMigrationOutput{}, nil
-	})
+type mediaContent map[string]*huma.MediaType
 
-	huma.Register(api, huma.Operation{
-		OperationID: "listV2Campaigns",
-		Method:      http.MethodGet,
-		Path:        "/api/v2/campaigns",
-		Summary:     "获取当前用户可见的 V2 模组列表",
-		Description: "列出当前用户可访问的 V2 主模组。正式主链路已切到后端，前端不得再依赖本地 campaign index。",
-		Tags:        []string{"campaigns-v2"},
-		Errors:      []int{400, 500},
-	}, func(context.Context, *humaListCampaignsInput) (*humaListCampaignsOutput, error) {
-		return &humaListCampaignsOutput{}, nil
-	})
+func binaryContent(mime string) mediaContent {
+	return mediaContent{mime: {Schema: &huma.Schema{Type: "string", Format: "binary"}}}
+}
 
-	huma.Register(api, huma.Operation{
-		OperationID: "createV2Campaign",
-		Method:      http.MethodPost,
-		Path:        "/api/v2/campaigns",
-		Summary:     "创建 V2 模组",
-		Description: "创建主模组，并同时初始化 owner 成员、配置与默认 bundle。",
-		Tags:        []string{"campaigns-v2"},
-		Errors:      []int{400, 500},
-	}, func(context.Context, *humaCreateCampaignInput) (*humaCreateCampaignOutput, error) {
-		return &humaCreateCampaignOutput{}, nil
-	})
+func uploadForm(fields ...string) mediaContent {
+	form := &huma.Schema{Type: "object", Properties: map[string]*huma.Schema{
+		"file": {Type: "string", Format: "binary"},
+	}, Required: []string{"file"}}
+	for _, field := range fields {
+		form.Properties[field] = &huma.Schema{Type: "string"}
+		if field == "previewToken" {
+			form.Required = nil
+			form.AnyOf = []*huma.Schema{{Required: []string{"file"}}, {Required: []string{"previewToken"}}}
+		}
+	}
+	return mediaContent{"multipart/form-data": {Schema: form}}
+}
 
-	huma.Register(api, huma.Operation{
-		OperationID: "deleteV2Campaign",
-		Method:      http.MethodDelete,
-		Path:        "/api/v2/campaigns/{campaignId}",
-		Summary:     "删除 V2 模组",
-		Description: "删除主模组及其 V2 文档、成员、配置和协作记录。",
-		Tags:        []string{"campaigns-v2"},
-		Errors:      []int{400, 403, 500},
-	}, func(context.Context, *humaDeleteCampaignInput) (*humaDeleteCampaignOutput, error) {
-		return &humaDeleteCampaignOutput{}, nil
-	})
+// Build the document without installing a second router. Gin owns request bodies,
+// wildcard paths and streaming responses, including on the Android server.
+func buildOpenAPISpec() ([]byte, error) {
+	doc := huma.DefaultConfig("TRPG Module Notes API", appVersion).OpenAPI
+	doc.Info.Description = "TRPG 模组笔记 API。登录后浏览器自动携带会话 Cookie。"
+	doc.Components.Schemas = huma.NewMapRegistry("#/components/schemas/", schemaName)
+	doc.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
+		"session": {Type: "apiKey", In: "cookie", Name: "trpg_session"},
+	}
+	content := func(model any) mediaContent {
+		if media, ok := model.(mediaContent); ok {
+			return media
+		}
+		schema := doc.Components.Schemas.Schema(reflect.TypeOf(model), true, "")
+		return mediaContent{"application/json": {Schema: schema}}
+	}
+	apiError := content(APIError{})
+	add := func(method, path, id, summary string, in, out any, errors ...int) *huma.Operation {
+		tag := strings.Split(path, "/")[2]
+		switch tag {
+		case "campaigns":
+			tag = "campaigns-collaboration"
+		case "v2":
+			tag = "campaigns-v2"
+		}
+		op := &huma.Operation{
+			OperationID: id, Method: method, Path: path, Summary: summary, Tags: []string{tag},
+			Responses: map[string]*huma.Response{},
+		}
+		for _, segment := range strings.Split(path, "/") {
+			if strings.HasPrefix(segment, "{") {
+				op.Parameters = append(op.Parameters, &huma.Param{Name: strings.Trim(segment, "{}"), In: "path", Required: true, Schema: &huma.Schema{Type: "string"}})
+			}
+		}
+		switch id {
+		case "getHealth", "getMigrationStatus", "getAuthStatus", "login", "register", "importLegacyUsers":
+		case "logout":
+			op.Security = []map[string][]string{{"session": {}}, {}}
+		case "startMigration":
+			op.Parameters = append(op.Parameters, &huma.Param{Name: "X-TRPG-Admin-Token", In: "header", Description: "远程启动迁移所需的管理密钥", Schema: &huma.Schema{Type: "string"}})
+		default:
+			op.Security = []map[string][]string{{"session": {}}}
+			op.Parameters = append(op.Parameters, &huma.Param{Name: "X-TRPG-Expected-User", In: "header", Description: "检测其他页面是否切换了登录账号", Schema: &huma.Schema{Type: "string"}})
+			errors = append(errors, 401, 403, 409)
+		}
+		if (tag == "campaigns-collaboration" || tag == "campaigns-v2") && strings.Contains(path, "{campaignId}") {
+			op.Parameters = append(op.Parameters,
+				&huma.Param{Name: "X-TRPG-Campaign-Password-Encoded", In: "header", Description: "经 encodeURIComponent 编码的公开模组进入密码", Schema: &huma.Schema{Type: "string"}},
+				&huma.Param{Name: "X-TRPG-Campaign-Password", In: "header", Description: "旧版未编码的公开模组进入密码", Deprecated: true, Schema: &huma.Schema{Type: "string"}})
+		}
+		if in != nil {
+			op.RequestBody = &huma.RequestBody{Required: true, Content: content(in)}
+		}
+		if out == nil {
+			op.Responses["204"] = &huma.Response{Description: "No Content"}
+		} else {
+			op.Responses["200"] = &huma.Response{Description: "OK", Content: content(out)}
+		}
+		for _, code := range errors {
+			op.Responses[strconv.Itoa(code)] = &huma.Response{Description: http.StatusText(code), Content: apiError}
+		}
+		doc.AddOperation(op)
+		return op
+	}
 
-	huma.Register(api, huma.Operation{
-		OperationID: "getV2CampaignBundle",
-		Method:      http.MethodGet,
-		Path:        "/api/v2/campaigns/{campaignId}/bundle",
-		Summary:     "获取模组 bundle",
-		Description: "读取 V2 主模组的过渡 bundle 契约。前端当前 Context 已正式建立在该后端链路之上。",
-		Tags:        []string{"campaigns-v2"},
-		Errors:      []int{400, 403, 500},
-	}, func(context.Context, *humaGetBundleInput) (*humaGetBundleOutput, error) {
-		return &humaGetBundleOutput{}, nil
-	})
+	add("GET", "/api/system/health", "getHealth", "检查服务状态", nil, HealthStatus{})
+	add("GET", "/api/system/migration/status", "getMigrationStatus", "获取数据库迁移状态", nil, MigrationStatusResponse{}, 500)
+	add("POST", "/api/system/migration/start", "startMigration", "启动数据库迁移", nil, StartMigrationResponse{}, 403, 409, 500)
 
-	huma.Register(api, huma.Operation{
-		OperationID: "updateV2CampaignBundle",
-		Method:      http.MethodPut,
-		Path:        "/api/v2/campaigns/{campaignId}/bundle",
-		Summary:     "更新模组 bundle",
-		Description: "使用 `expectedVersion` 执行显式乐观锁保存。发生冲突时返回 409，由前端显式处理。",
-		Tags:        []string{"campaigns-v2"},
-		Errors:      []int{400, 403, 409, 500},
-	}, func(context.Context, *humaUpdateBundleInput) (*humaUpdateBundleOutput, error) {
-		return &humaUpdateBundleOutput{}, nil
-	})
+	add("GET", "/api/auth/status", "getAuthStatus", "获取登录状态和可用档案", nil, auth.Status{}, 500)
+	add("GET", "/api/auth/me", "getAuthMe", "获取当前用户", nil, auth.User{})
+	add("POST", "/api/auth/login", "login", "登录", auth.LoginRequest{}, auth.User{}, 400, 401, 403, 429, 500)
+	add("POST", "/api/auth/register", "register", "注册账号", auth.LoginRequest{}, auth.User{}, 400, 403, 409, 429, 500)
+	add("POST", "/api/auth/logout", "logout", "退出登录", nil, LogoutResponse{}, 500)
+	add("PUT", "/api/auth/password", "updateAuthPassword", "修改登录密码", auth.PasswordRequest{}, auth.User{}, 400, 500)
+	add("PUT", "/api/auth/mode", "updateAuthMode", "设置重启后的登录模式", auth.ModeRequest{}, auth.Status{}, 400, 409, 500)
+	add("POST", "/api/auth/import-legacy", "importLegacyUsers", "导入旧版账号", auth.LegacyImportRequest{}, auth.LegacyImportResponse{}, 400, 403, 409, 429, 500)
 
-	huma.Register(api, huma.Operation{
-		OperationID: "getMindMapHistory",
-		Method:      http.MethodGet,
-		Path:        "/api/v2/campaigns/{campaignId}/mind-map-history",
-		Summary:     "获取思维导图撤销历史",
-		Description: "仅 GM 和副 GM 可读取。历史独立于普通模组 bundle 与导出文件。",
-		Tags:        []string{"campaigns-v2"},
-		Errors:      []int{400, 403, 500},
-	}, func(context.Context, *humaGetMindMapHistoryInput) (*humaGetMindMapHistoryOutput, error) {
-		return &humaGetMindMapHistoryOutput{}, nil
-	})
+	const campaigns = "/api/v2/campaigns"
+	const v2 = campaigns + "/{campaignId}"
+	add("GET", campaigns, "listV2Campaigns", "获取当前用户可见的模组列表", nil, []V2CampaignSummary{}, 400, 500)
+	add("POST", campaigns, "createV2Campaign", "创建模组并初始化成员和配置", V2CreateCampaignRequest{}, V2CreateCampaignResponse{}, 400, 500)
+	add("DELETE", v2, "deleteV2Campaign", "删除模组及其协作记录", nil, nil, 400, 500)
+	add("GET", v2+"/bundle", "getV2CampaignBundle", "读取模组数据", nil, V2CampaignBundleResponse{}, 400, 500)
+	add("PUT", v2+"/bundle", "updateV2CampaignBundle", "按版本保存模组数据", V2CampaignBundleUpdateRequest{}, V2CampaignBundleResponse{}, 400, 409, 500)
+	add("GET", v2+"/mind-map-history", "getMindMapHistory", "获取思维导图撤销历史", nil, MindMapHistoryDocument{}, 400, 500)
+	add("PUT", v2+"/mind-map-history", "updateMindMapHistory", "按独立版本更新思维导图撤销历史", MindMapHistoryUpdateRequest{}, MindMapHistoryDocument{}, 400, 409, 500)
 
-	huma.Register(api, huma.Operation{
-		OperationID: "updateMindMapHistory",
-		Method:      http.MethodPut,
-		Path:        "/api/v2/campaigns/{campaignId}/mind-map-history",
-		Summary:     "更新思维导图撤销历史",
-		Description: "仅 GM 和副 GM 可更新，使用独立版本号进行乐观锁保存。",
-		Tags:        []string{"campaigns-v2"},
-		Errors:      []int{400, 403, 409, 500},
-	}, func(context.Context, *humaUpdateMindMapHistoryInput) (*humaUpdateMindMapHistoryOutput, error) {
-		return &humaUpdateMindMapHistoryOutput{}, nil
-	})
+	const campaign = "/api/campaigns/{campaignId}"
+	const member = campaign + "/members/{memberUserId}"
+	add("GET", "/api/campaigns/public", "listPublicCampaigns", "列出公开模组", nil, []PublicCampaignSummary{}, 500)
+	add("GET", campaign+"/config", "getCampaignConfig", "获取模组协作配置和成员列表", nil, CampaignConfigDoc{}, 400, 500)
+	add("PUT", campaign+"/config", "updateCampaignConfig", "修改模组信息与访问设置", CampaignConfigUpdateRequest{}, CampaignConfigDoc{}, 400, 500)
+	add("DELETE", member, "removeCampaignMember", "移除模组成员", nil, CampaignConfigDoc{}, 400, 500)
+	add("PUT", member+"/role", "updateCampaignMemberRole", "修改模组成员角色", CampaignMemberRoleRequest{}, CampaignConfigDoc{}, 400, 404, 500)
 
-	huma.Register(api, huma.Operation{
-		OperationID: "getCampaignConfig",
-		Method:      http.MethodGet,
-		Path:        "/api/campaigns/{campaignId}/config",
-		Summary:     "获取模组协作配置",
-		Description: "返回当前用户可见的模组配置与成员列表。公开模组在需要时可通过进入密码头访问。",
-		Tags:        []string{"campaigns-collaboration"},
-		Errors:      []int{400, 403, 500},
-	}, func(context.Context, *humaGetCampaignConfigInput) (*humaGetCampaignConfigOutput, error) {
-		return &humaGetCampaignConfigOutput{}, nil
-	})
+	const notes = campaign + "/team-notes"
+	const note = notes + "/{noteId}"
+	add("GET", notes, "listTeamNotes", "列出团队笔记和编辑租约", nil, []TeamNoteDoc{}, 400, 500)
+	add("POST", notes, "createTeamNote", "创建团队笔记", TeamNoteCreateRequest{}, TeamNoteDoc{}, 400, 500)
+	add("PUT", notes+"/order", "reorderTeamNotes", "调整团队笔记顺序", TeamNoteOrderRequest{}, []TeamNoteDoc{}, 400, 404, 409, 500)
+	add("PUT", note+"/order-lock", "setTeamNoteOrderLock", "设置笔记排序锁定", TeamNoteOrderLockRequest{}, TeamNoteDoc{}, 400, 404, 500)
+	add("PUT", note, "updateTeamNote", "保存团队笔记", TeamNoteUpdateRequest{}, TeamNoteDoc{}, 400, 404, 409, 500)
+	add("DELETE", note, "deleteTeamNote", "删除团队笔记", nil, nil, 400, 409, 500)
+	add("POST", note+"/lease/start", "startTeamNoteLease", "申请笔记编辑租约", nil, TeamNoteDoc{}, 400, 404, 409, 500)
+	add("POST", note+"/lease/refresh", "refreshTeamNoteLease", "续期笔记编辑租约", LeaseRefreshRequest{}, TeamNoteDoc{}, 400, 404, 409, 500)
+	add("POST", note+"/lease/end", "endTeamNoteLease", "释放笔记编辑租约", LeaseRequest{}, nil, 400, 409, 500)
 
-	huma.Register(api, huma.Operation{
-		OperationID: "listPublicCampaigns",
-		Method:      http.MethodGet,
-		Path:        "/api/campaigns/public",
-		Summary:     "获取公开模组列表",
-		Description: "列出当前所有公开模组摘要，用于主页公开模组列表与进入流程。",
-		Tags:        []string{"campaigns-collaboration"},
-		Errors:      []int{500},
-	}, func(context.Context, *humaListPublicCampaignsInput) (*humaListPublicCampaignsOutput, error) {
-		return &humaListPublicCampaignsOutput{}, nil
-	})
+	const shares = campaign + "/shares"
+	const share = shares + "/{shareId}"
+	listShares := add("GET", shares, "listCampaignShares", "获取共享内容列表", nil, []SharedEntityRecord{}, 400, 500)
+	listShares.Parameters = append(listShares.Parameters, &huma.Param{Name: "view", In: "query", Description: "received 为收到的分享，managed 为管理视图", Schema: &huma.Schema{Type: "string", Enum: []any{"received", "managed"}}})
+	add("POST", shares, "createCampaignShare", "向所选成员分享资料", CampaignShareCreateRequest{}, []SharedEntityRecord{}, 400, 500)
+	add("DELETE", share, "deleteCampaignShare", "撤销资料分享", nil, nil, 400, 500)
+	add("POST", share+"/lease/start", "startCampaignShareLease", "申请共享资料编辑租约", nil, SharedEntityRecord{}, 400, 404, 409, 500)
+	add("POST", share+"/lease/refresh", "refreshCampaignShareLease", "续期共享资料编辑租约", LeaseRequest{}, SharedEntityRecord{}, 400, 404, 409, 500)
+	add("POST", share+"/lease/end", "endCampaignShareLease", "释放共享资料编辑租约", LeaseRequest{}, nil, 400, 409, 500)
+	add("PUT", share+"/content", "updateCampaignShareContent", "修改共享资料", CampaignShareContentRequest{}, SharedEntityRecord{}, 400, 404, 409, 500)
+	add("GET", campaign+"/versions", "listCampaignVersions", "读取协作历史版本", nil, []VersionRecord{}, 400, 500)
+	add("POST", campaign+"/versions/{versionId}/restore-copy", "restoreCampaignVersionCopy", "从历史版本恢复副本", nil, RestoreCopyResult{}, 400, 404, 500)
 
-	huma.Register(api, huma.Operation{
-		OperationID: "listTeamNotes",
-		Method:      http.MethodGet,
-		Path:        "/api/campaigns/{campaignId}/team-notes",
-		Summary:     "获取团队笔记列表",
-		Description: "读取模组下所有团队笔记，包含版本与当前租约状态。",
-		Tags:        []string{"campaigns-collaboration"},
-		Errors:      []int{400, 403, 500},
-	}, func(context.Context, *humaListTeamNotesInput) (*humaListTeamNotesOutput, error) {
-		return &humaListTeamNotesOutput{}, nil
-	})
+	const tasks = campaign + "/session-tasks"
+	add("GET", tasks, "getSessionTasks", "读取场次任务看板及权限", nil, SessionTaskBoardDoc{}, 400, 500)
+	add("PUT", tasks, "updateSessionTasks", "更新场次任务和权限", SessionTaskUpdateRequest{}, SessionTaskBoardDoc{}, 400, 409, 500)
+	add("POST", tasks+"/lease/start", "startSessionTaskLease", "申请任务看板编辑租约", nil, SessionTaskBoardDoc{}, 400, 409, 500)
+	add("POST", tasks+"/lease/refresh", "refreshSessionTaskLease", "续期任务看板编辑租约", LeaseRefreshRequest{}, SessionTaskBoardDoc{}, 400, 404, 409, 500)
+	add("POST", tasks+"/lease/end", "endSessionTaskLease", "释放任务看板编辑租约", LeaseRequest{}, nil, 400, 409, 500)
 
-	huma.Register(api, huma.Operation{
-		OperationID: "listCampaignShares",
-		Method:      http.MethodGet,
-		Path:        "/api/campaigns/{campaignId}/shares",
-		Summary:     "获取共享内容列表",
-		Description: "按 received 或 managed 视图读取共享内容列表。GM 的 managed 视图返回管理中的全部分享记录。",
-		Tags:        []string{"campaigns-collaboration"},
-		Errors:      []int{400, 403, 500},
-	}, func(context.Context, *humaListSharesInput) (*humaListSharesOutput, error) {
-		return &humaListSharesOutput{}, nil
-	})
+	const sheets = campaign + "/character-sheets"
+	const sheet = sheets + "/{sheetId}"
+	add("GET", sheets, "listCharacterSheets", "列出当前用户可见的角色卡", nil, []CharacterSheetSummary{}, 400, 500)
+	add("POST", sheets, "createCharacterSheet", "创建角色卡", CharacterSheetCreateRequest{}, CharacterSheetDocument{}, 400, 500)
+	add("POST", sheets+"/import-text/preview", "previewCharacterSheetImport", "预览角色卡文本导入", CharacterSheetImportPreviewRequest{}, CharacterSheetImportPreview{}, 400, 500)
+	add("GET", sheet, "getCharacterSheet", "获取角色卡详情", nil, CharacterSheetDocument{}, 400, 404, 500)
+	add("PUT", sheet, "updateCharacterSheet", "按版本更新角色卡", CharacterSheetUpdateRequest{}, CharacterSheetDocument{}, 400, 404, 409, 500)
+	add("DELETE", sheet, "deleteCharacterSheet", "删除角色卡", nil, nil, 400, 404, 500)
 
-	huma.Register(api, huma.Operation{
-		OperationID: "listCampaignVersions",
-		Method:      http.MethodGet,
-		Path:        "/api/campaigns/{campaignId}/versions",
-		Summary:     "获取模组版本记录",
-		Description: "读取团队笔记、任务看板与共享内容的历史版本记录。当前仅 GM 可访问。",
-		Tags:        []string{"campaigns-collaboration"},
-		Errors:      []int{400, 403, 500},
-	}, func(context.Context, *humaListVersionsInput) (*humaListVersionsOutput, error) {
-		return &humaListVersionsOutput{}, nil
-	})
+	const maps = campaign + "/location-maps"
+	const drawing = maps + "/{mapId}/drawing"
+	add("GET", maps, "getLocationMaps", "获取当前成员可见的地图点位", nil, LocationMapDocument{}, 400, 500)
+	add("PUT", maps, "updateLocationMaps", "按版本更新地图点位", LocationMapUpdateRequest{}, LocationMapDocument{}, 400, 409, 500)
+	add("GET", drawing, "getLocationMapDrawing", "读取联机画板", nil, LocationMapDrawingDocument{}, 400, 404, 500)
+	add("POST", drawing+"/operations", "applyLocationMapDrawingOperation", "提交地图画板操作", LocationMapDrawingOperation{}, LocationMapDrawingDocument{}, 400, 404, 409, 500)
+	add("GET", campaign+"/recycle-bin", "getRecycleBin", "读取回收站", nil, RecycleBinDocument{}, 400, 500)
+	add("POST", campaign+"/recycle-bin", "restoreRecycleBinItem", "恢复、删除条目或设置保留时间", RecycleBinRequest{}, RecycleBinDocument{}, 400, 409, 500)
 
-	huma.Register(api, huma.Operation{
-		OperationID: "getSessionTasks",
-		Method:      http.MethodGet,
-		Path:        "/api/campaigns/{campaignId}/session-tasks",
-		Summary:     "获取任务看板",
-		Description: "读取任务看板文档及其查看/编辑权限。若 PL 被禁止查看，运行时将返回 403。",
-		Tags:        []string{"campaigns-collaboration"},
-		Errors:      []int{400, 403, 500},
-	}, func(context.Context, *humaGetSessionTasksInput) (*humaGetSessionTasksOutput, error) {
-		return &humaGetSessionTasksOutput{}, nil
-	})
+	const attachments = campaign + "/attachments"
+	const attachment = attachments + "/{attachmentId}"
+	const uploads = attachments + "/uploads/{digest}"
+	binary := binaryContent("application/octet-stream")
+	add("GET", attachments, "listCampaignAttachments", "获取模组原文列表", nil, []campaignAttachment{}, 400, 500)
+	create := add("POST", attachments, "createCampaignAttachment", "上传模组原文", binary, campaignAttachment{}, 400, 413, 415, 500)
+	create.Parameters = append(create.Parameters, &huma.Param{Name: "name", In: "query", Required: true, Schema: &huma.Schema{Type: "string"}})
+	create.Responses["201"] = &huma.Response{Description: "Created", Content: create.Responses["200"].Content}
+	add("GET", attachment, "downloadCampaignAttachment", "下载模组原文", nil, binary, 400, 404, 500)
+	add("PATCH", attachment, "renameCampaignAttachment", "重命名模组原文", AttachmentRenameRequest{}, campaignAttachment{}, 400, 404, 500)
+	add("DELETE", attachment, "deleteCampaignAttachment", "删除模组原文", nil, nil, 400, 404, 500)
+	syncUpload := add("POST", uploads, "syncCampaignAttachmentUpload", "获取断点或完成原文上传", AttachmentUploadRequest{}, AttachmentUploadStatus{}, 400, 409, 413, 415, 500)
+	syncUpload.Responses["201"] = &huma.Response{Description: "Created", Content: syncUpload.Responses["200"].Content}
+	chunk := add("PUT", uploads, "appendCampaignAttachmentChunk", "上传原文分块", binary, AttachmentUploadStatus{}, 400, 409, 413, 500)
+	for _, name := range []string{"offset", "size"} {
+		chunk.Parameters = append(chunk.Parameters, &huma.Param{Name: name, In: "query", Required: true, Schema: &huma.Schema{Type: "integer", Format: "int64"}})
+	}
+	add("DELETE", uploads, "cancelCampaignAttachmentUpload", "取消原文上传", nil, nil, 400, 500)
 
-	huma.Register(api, huma.Operation{
-		OperationID: "getLocationMaps",
-		Method:      http.MethodGet,
-		Path:        "/api/campaigns/{campaignId}/location-maps",
-		Summary:     "获取地图地点文档",
-		Description: "GM 与副 GM 获取完整地图地点文档；PL 仅获取公开点位，且响应不包含关联地点 ID。",
-		Tags:        []string{"campaigns-collaboration"},
-		Errors:      []int{400, 403, 500},
-	}, func(context.Context, *humaGetLocationMapsInput) (*humaGetLocationMapsOutput, error) {
-		return &humaGetLocationMapsOutput{}, nil
-	})
+	const backups = "/api/backups"
+	zip := binaryContent("application/zip")
+	add("GET", backups+"/documents", "listBackupDocuments", "列出可备份的模组原文", nil, []campaignAttachment{}, 400, 500)
+	single := add("GET", backups+"/campaigns/{campaignId}/export", "exportCampaignBackup", "导出单个模组", nil, zip, 400, 404, 500)
+	all := add("GET", backups+"/export-all", "exportAllBackup", "导出当前账号的全部模组", nil, zip, 400, 500)
+	for _, op := range []*huma.Operation{single, all} {
+		op.Parameters = append(op.Parameters,
+			&huma.Param{Name: "includeAssets", In: "query", Description: "是否随包导出图片（1 或 0）", Schema: &huma.Schema{Type: "string"}},
+			&huma.Param{Name: "documentIds", In: "query", Description: "用逗号分隔的原文 ID", Schema: &huma.Schema{Type: "string"}})
+	}
+	add("POST", backups+"/export-client", "exportClientBackup", "导出客户端提交的模组", BackupExportRequest{}, zip, 400, 500)
+	add("POST", backups+"/preview", "previewBackupImport", "预览备份或备团包", uploadForm(), backupPreviewResponse{}, 400, 500)
+	add("POST", backups+"/import", "importBackup", "导入备份或备团包", uploadForm("mode", "targetCampaignId", "previewToken"), BackupImportResult{}, 400, 410, 500)
+	add("GET", backups+"/automatic", "getAutomaticBackupStatus", "读取自动备份状态", nil, automaticBackupStatus{}, 500)
+	add("PUT", backups+"/automatic/settings", "updateAutomaticBackupSettings", "更新自动备份设置", automaticBackupSettings{}, automaticBackupStatus{}, 400, 500)
+	add("POST", backups+"/automatic/run", "runAutomaticBackupNow", "立即执行自动备份", nil, automaticBackupFile{}, 409, 500)
 
-	huma.Register(api, huma.Operation{
-		OperationID: "updateLocationMaps",
-		Method:      http.MethodPut,
-		Path:        "/api/campaigns/{campaignId}/location-maps",
-		Summary:     "更新地图地点文档",
-		Description: "仅 GM 与副 GM 可更新，使用 expectedVersion 进行乐观锁保存。",
-		Tags:        []string{"campaigns-collaboration"},
-		Errors:      []int{400, 403, 409, 500},
-	}, func(context.Context, *humaUpdateLocationMapsInput) (*humaUpdateLocationMapsOutput, error) {
-		return &humaUpdateLocationMapsOutput{}, nil
-	})
+	const prep = "/api/prep-packages/campaigns/{campaignId}"
+	add("GET", prep+"/catalog", "getPrepPackageCatalog", "读取备团包可选资料", nil, PrepPackageCatalog{}, 400, 500)
+	add("POST", prep+"/export", "exportPrepPackage", "导出选定的备团资料", prepSelectionRequest{}, zip, 400, 500)
 
-	huma.Register(api, huma.Operation{
-		OperationID: "getLocationMapDrawing",
-		Method:      http.MethodGet,
-		Path:        "/api/campaigns/{campaignId}/location-maps/{mapId}/drawing",
-		Summary:     "获取地图联机画板",
-		Description: "模组成员读取指定地图已经提交的矢量图形。",
-		Tags:        []string{"campaigns-collaboration"},
-		Errors:      []int{400, 403, 404, 500},
-	}, func(context.Context, *humaGetLocationMapDrawingInput) (*humaGetLocationMapDrawingOutput, error) {
-		return &humaGetLocationMapDrawingOutput{}, nil
-	})
+	const resources = "/api/resources"
+	add("GET", resources+"/list", "listResources", "列出资源和分类", nil, ResourceList{}, 500)
+	add("POST", resources+"/folders", "createResourceFolder", "创建资源分类", ResourceFolderPath{}, ResourceFolderPath{}, 400, 500)
+	add("POST", resources+"/folders/rename", "renameResourceFolder", "重命名资源分类", ResourceFolderRenameRequest{}, ResourceFolderPath{}, 400, 404, 409, 500)
+	add("DELETE", resources+"/folders/{filepath}", "deleteResourceFolder", "删除资源分类", nil, nil, 400, 409, 500)
+	move := add("POST", resources+"/move", "moveResource", "移动资源", ResourceMoveRequest{}, ResourceMoveResult{}, 400, 500)
+	move.Responses["207"] = &huma.Response{Description: "部分资源移动失败", Content: move.Responses["200"].Content}
+	batch := add("POST", resources+"/delete-batch", "deleteResourcesBatch", "批量删除资源", ResourceDeleteRequest{}, nil, 400, 500)
+	batch.Responses["207"] = &huma.Response{Description: "部分资源删除失败或仍被引用", Content: content(ResourceDeleteFailures{})}
+	add("POST", resources+"/upload", "uploadResource", "上传图片资源", uploadForm("folderPath", "pastePrefix"), ResourceInfo{}, 400, 413, 500)
+	add("POST", resources+"/rename", "renameResource", "重命名粘贴的图片", ResourceRenameRequest{}, ResourceInfo{}, 400, 404, 409, 500)
+	add("GET", resources+"/file/{filepath}", "getResourceFile", "读取图片资源", nil, binaryContent("image/*"), 404)
+	add("DELETE", resources+"/file/{filepath}", "deleteResourceFile", "删除图片资源", nil, nil, 400, 409, 500)
 
-	huma.Register(api, huma.Operation{
-		OperationID: "applyLocationMapDrawingOperation",
-		Method:      http.MethodPost,
-		Path:        "/api/campaigns/{campaignId}/location-maps/{mapId}/drawing/operations",
-		Summary:     "提交地图画板操作",
-		Description: "幂等提交新增、删除或清空操作。PL 只能删除自己的图形，GM 与副 GM 可以管理全部图形。",
-		Tags:        []string{"campaigns-collaboration"},
-		Errors:      []int{400, 403, 404, 409, 500},
-	}, func(context.Context, *humaApplyLocationMapDrawingOperationInput) (*humaApplyLocationMapDrawingOperationOutput, error) {
-		return &humaApplyLocationMapDrawingOperationOutput{}, nil
-	})
-
-	huma.Register(api, huma.Operation{
-		OperationID: "listCharacterSheets",
-		Method:      http.MethodGet,
-		Path:        "/api/campaigns/{campaignId}/character-sheets",
-		Summary:     "获取角色卡列表",
-		Description: "按当前用户权限返回模组内可见的角色卡摘要列表。",
-		Tags:        []string{"campaigns-collaboration"},
-		Errors:      []int{400, 403, 500},
-	}, func(context.Context, *humaListCharacterSheetsInput) (*humaListCharacterSheetsOutput, error) {
-		return &humaListCharacterSheetsOutput{}, nil
-	})
-
-	huma.Register(api, huma.Operation{
-		OperationID: "createCharacterSheet",
-		Method:      http.MethodPost,
-		Path:        "/api/campaigns/{campaignId}/character-sheets",
-		Summary:     "创建角色卡",
-		Description: "创建一张新的角色卡文档，首版支持 CoC7 与 DND5e。",
-		Tags:        []string{"campaigns-collaboration"},
-		Errors:      []int{400, 403, 500},
-	}, func(context.Context, *humaCreateCharacterSheetInput) (*humaCreateCharacterSheetOutput, error) {
-		return &humaCreateCharacterSheetOutput{}, nil
-	})
-
-	huma.Register(api, huma.Operation{
-		OperationID: "previewCharacterSheetImport",
-		Method:      http.MethodPost,
-		Path:        "/api/campaigns/{campaignId}/character-sheets/import-text/preview",
-		Summary:     "预览角色卡文本导入",
-		Description: "解析文本中的角色卡数值与字段，返回识别结果与规范化草稿，不直接落库。",
-		Tags:        []string{"campaigns-collaboration"},
-		Errors:      []int{400, 403, 500},
-	}, func(context.Context, *humaPreviewCharacterSheetImportInput) (*humaPreviewCharacterSheetImportOutput, error) {
-		return &humaPreviewCharacterSheetImportOutput{}, nil
-	})
-
-	huma.Register(api, huma.Operation{
-		OperationID: "getCharacterSheet",
-		Method:      http.MethodGet,
-		Path:        "/api/campaigns/{campaignId}/character-sheets/{sheetId}",
-		Summary:     "获取角色卡详情",
-		Description: "返回一张角色卡的完整内容。",
-		Tags:        []string{"campaigns-collaboration"},
-		Errors:      []int{400, 403, 404, 500},
-	}, func(context.Context, *humaGetCharacterSheetInput) (*humaGetCharacterSheetOutput, error) {
-		return &humaGetCharacterSheetOutput{}, nil
-	})
-
-	huma.Register(api, huma.Operation{
-		OperationID: "updateCharacterSheet",
-		Method:      http.MethodPut,
-		Path:        "/api/campaigns/{campaignId}/character-sheets/{sheetId}",
-		Summary:     "更新角色卡",
-		Description: "使用 expectedVersion 执行角色卡更新，冲突时返回 409。",
-		Tags:        []string{"campaigns-collaboration"},
-		Errors:      []int{400, 403, 404, 409, 500},
-	}, func(context.Context, *humaUpdateCharacterSheetInput) (*humaUpdateCharacterSheetOutput, error) {
-		return &humaUpdateCharacterSheetOutput{}, nil
-	})
-
-	huma.Register(api, huma.Operation{
-		OperationID: "deleteCharacterSheet",
-		Method:      http.MethodDelete,
-		Path:        "/api/campaigns/{campaignId}/character-sheets/{sheetId}",
-		Summary:     "删除角色卡",
-		Description: "删除一张角色卡文档。",
-		Tags:        []string{"campaigns-collaboration"},
-		Errors:      []int{400, 403, 404, 500},
-	}, func(context.Context, *humaDeleteCharacterSheetInput) (*humaDeleteCharacterSheetOutput, error) {
-		return &humaDeleteCharacterSheetOutput{}, nil
-	})
+	return json.MarshalIndent(doc, "", "  ")
 }

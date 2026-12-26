@@ -25,6 +25,7 @@ func attachmentTestServer(t *testing.T) (string, *gorm.DB, *gin.Engine) {
 	sqlDB, _ := db.DB()
 	t.Cleanup(func() { sqlDB.Close() })
 	router := gin.New()
+	router.Use(testIdentity)
 	registerCampaignAttachmentRoutes(router.Group("/api/campaigns"), db, base)
 	for _, id := range []string{"one", "two"} {
 		cfg := CampaignConfigDoc{CampaignID: id, OwnerUserID: "gm", Members: []CampaignMember{
@@ -173,6 +174,7 @@ func TestResumableCampaignAttachments(t *testing.T) {
 	}
 	// Restart the router with no in-memory state.
 	router = gin.New()
+	router.Use(testIdentity)
 	registerCampaignAttachmentRoutes(router.Group("/api/campaigns"), db, base)
 	check("gm", "POST", "one", start, meta, 200, attachmentChunkSize)
 	check("player", "PUT", "one", chunk(attachmentChunkSize), last, 403, -1)

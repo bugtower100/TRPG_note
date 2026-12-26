@@ -235,15 +235,15 @@ test('a late lease response for a previously opened share is released on unmount
 });
 
 test('only releases are idempotent for an already missing lease', async () => {
-  const missing = () => Response.json({error:'lease_missing'}, {status:409});
-  const message = payload => payload.error;
-  await assert.rejects(collaboration.parseCollaborationResponse(missing(), {
-    remoteFieldNames:[], messageFromPayload:message,
-  }), LeaseLostError);
-  await collaboration.checkLeaseRelease(missing(), message);
-  await assert.rejects(collaboration.checkLeaseRelease(
-    Response.json({error:'database_error'}, {status:500}), message
-  ), /database_error/);
+  const send = (status, error, releasing = false) => collaboration.callGeneratedCollaboration(
+    () => Promise.reject({status, error}),
+    { remoteFieldNames:[], messageFromPayload: payload => payload.error },
+    releasing,
+  );
+  await assert.rejects(send(409, 'lease_missing'), LeaseLostError);
+  await send(409, 'lease_missing', true);
+  await assert.rejects(send(500, 'lease_missing', true), LeaseLostError);
+  await assert.rejects(send(500, 'database_error', true), /database_error/);
 });
 
 test('an editable shared tab cannot hide the main guard or close after a failed save', async t => {

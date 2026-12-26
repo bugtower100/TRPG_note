@@ -10,6 +10,8 @@ import (
 	"sync"
 	"time"
 
+	"btr/server/internal/auth"
+
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
@@ -281,11 +283,7 @@ func (manager *automaticBackupManager) start() {
 }
 
 func (manager *automaticBackupManager) registerRoutes(group *gin.RouterGroup) {
-	group.GET("/automatic", func(c *gin.Context) {
-		if userID, username := requestUser(c); userID == "" || username == "" {
-			c.JSON(400, gin.H{"error": "missing_identity"})
-			return
-		}
+	group.GET("/automatic", auth.RequireAdmin, func(c *gin.Context) {
 		status, err := manager.status()
 		if err != nil {
 			c.JSON(500, gin.H{"error": "backup_status_failed"})
@@ -293,11 +291,7 @@ func (manager *automaticBackupManager) registerRoutes(group *gin.RouterGroup) {
 		}
 		c.JSON(200, status)
 	})
-	group.PUT("/automatic/settings", func(c *gin.Context) {
-		if userID, username := requestUser(c); userID == "" || username == "" {
-			c.JSON(400, gin.H{"error": "missing_identity"})
-			return
-		}
+	group.PUT("/automatic/settings", auth.RequireAdmin, func(c *gin.Context) {
 		var settings automaticBackupSettings
 		if err := c.ShouldBindJSON(&settings); err != nil {
 			c.JSON(400, gin.H{"error": "invalid_payload"})
@@ -319,11 +313,7 @@ func (manager *automaticBackupManager) registerRoutes(group *gin.RouterGroup) {
 		}
 		c.JSON(200, status)
 	})
-	group.POST("/automatic/run", func(c *gin.Context) {
-		if userID, username := requestUser(c); userID == "" || username == "" {
-			c.JSON(400, gin.H{"error": "missing_identity"})
-			return
-		}
+	group.POST("/automatic/run", auth.RequireAdmin, func(c *gin.Context) {
 		file, err := manager.createBackup()
 		if err != nil {
 			manager.setLastError(err.Error())

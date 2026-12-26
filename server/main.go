@@ -6,8 +6,11 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
+
+	"btr/server/internal/auth"
 
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
@@ -19,13 +22,18 @@ import (
 var listenHost = "0.0.0.0"
 
 type Config struct {
-	Port   int    `mapstructure:"port"`
-	DBPath string `mapstructure:"db_path"`
+	Port       int    `mapstructure:"port"`
+	DBPath     string `mapstructure:"db_path"`
+	AuthMode   string `mapstructure:"auth_mode"`
+	AdminToken string `mapstructure:"admin_token"`
+	ModeLocked bool   `mapstructure:"-"`
 }
 
 func loadConfig() Config {
 	viper.SetDefault("port", 8080)
 	viper.SetDefault("db_path", "data/storage.db")
+	viper.SetDefault("auth_mode", "")
+	viper.SetDefault("admin_token", "")
 	viper.SetEnvPrefix("BTR")
 	viper.AutomaticEnv()
 	viper.SetConfigName("config")
@@ -39,6 +47,33 @@ func loadConfig() Config {
 		log.Fatalf("failed to unmarshal config: %v", err)
 	}
 	return cfg
+}
+
+func resolveMode(cfg *Config, db *gorm.DB, host string) (string, error) {
+	cfg.AuthMode = strings.ToLower(strings.TrimSpace(cfg.AuthMode))
+	forcedLocal := host == "127.0.0.1" || runtime.GOOS == "android"
+	cfg.ModeLocked = cfg.AuthMode != "" || forcedLocal
+	if forcedLocal {
+		cfg.AuthMode = auth.Local
+	} else if cfg.AuthMode == "" {
+		mode, _, err := getAppMeta(db, auth.ModeKey)
+		if err != nil {
+			return "", err
+		}
+		cfg.AuthMode = mode
+	}
+	switch cfg.AuthMode {
+	case auth.Shared:
+		if cfg.AdminToken != "" && len(cfg.AdminToken) < 16 {
+			return "", fmt.Errorf("BTR_ADMIN_TOKEN must be at least 16 bytes")
+		}
+		return "0.0.0.0", nil
+	case "", auth.Local:
+		cfg.AuthMode = auth.Local
+		return "127.0.0.1", nil
+	default:
+		return "", fmt.Errorf("invalid auth_mode, use local or shared")
+	}
 }
 
 func ensureDir(path string) {
@@ -84,7 +119,7 @@ func main() {
 	flag.Parse()
 
 	if strings.TrimSpace(*exportOpenAPI) != "" {
-		openAPIBytes, err := buildPhase1OpenAPISpec()
+		openAPIBytes, err := buildOpenAPISpec()
 		if err != nil {
 			log.Fatalf("failed to build OpenAPI spec: %v", err)
 		}
@@ -104,6 +139,16 @@ func main() {
 
 	cfg := loadConfig()
 	db := openDB(cfg)
+	host, err := resolveMode(&cfg, db, listenHost)
+	if err != nil {
+		log.Fatalf("failed to configure authentication: %v", err)
+	}
+	listenHost = host
+	if db.Migrator().HasTable(&Session{}) {
+		if err := db.Where("mode <> ? OR expires_at <= ? OR admin = ?", cfg.AuthMode, time.Now().UnixMilli(), true).Delete(&Session{}).Error; err != nil {
+			log.Fatalf("failed to expire sessions: %v", err)
+		}
+	}
 	bundleTokenSigner, err := newBundleWriteTokenSigner()
 	if err != nil {
 		log.Fatalf("failed to initialize bundle write-token signer: %v", err)
@@ -113,7 +158,12 @@ func main() {
 		log.Fatalf("failed to create graph asset dir: %v", err)
 	}
 
+	automaticBackupManager, err := newAutomaticBackupManager(db, cfg)
+	if err != nil {
+		log.Fatalf("failed to initialize automatic backups: %v", err)
+	}
 	router := gin.Default()
+	registerAPIRoutes(router, db, cfg, bundleTokenSigner, automaticBackupManager)
 	if err := registerOpenAPISpecRoutes(router); err != nil {
 		log.Fatalf("failed to register OpenAPI spec routes: %v", err)
 	}
@@ -123,25 +173,8 @@ func main() {
 		c.Redirect(302, "/web")
 	})
 
-	api := router.Group("/api/storage")
-	systemAPI := router.Group("/api/system")
-	resourceAPI := router.Group("/api/resources")
-	campaignAPI := router.Group("/api/campaigns")
-	v2CampaignAPI := router.Group("/api/v2/campaigns")
-	backupAPI := router.Group("/api/backups")
-	prepPackageAPI := router.Group("/api/prep-packages")
-
-	registerBackupRoutes(backupAPI, db, cfg)
-	registerPrepPackageRoutes(prepPackageAPI, db, cfg)
-	automaticBackupManager, err := newAutomaticBackupManager(db, cfg)
-	if err != nil {
-		log.Fatalf("failed to initialize automatic backups: %v", err)
-	}
-	automaticBackupManager.registerRoutes(backupAPI)
+	registerWebRoutes(router, webRouter)
 	automaticBackupManager.start()
-	registerLocationMapRoutes(campaignAPI, db)
-	registerCampaignAttachmentRoutes(campaignAPI, db, filepath.Dir(cfg.DBPath))
-	registerRecycleBinRoutes(campaignAPI, db)
 	go func() {
 		cleanupRecycleBins(db)
 		cleanupAttachmentUploads(filepath.Dir(cfg.DBPath))
@@ -152,6 +185,34 @@ func main() {
 			cleanupAttachmentUploads(filepath.Dir(cfg.DBPath))
 		}
 	}()
+
+	addr := fmt.Sprintf("%s:%d", listenHost, cfg.Port)
+	startPlatformApp(router, addr, *showConsole, *hideUI)
+}
+
+func registerAPIRoutes(router *gin.Engine, db *gorm.DB, cfg Config, bundleTokenSigner *bundleWriteTokenSigner, manager *automaticBackupManager) {
+	accounts := auth.Service{
+		DB: db, Mode: cfg.AuthMode, ModeLocked: cfg.ModeLocked,
+		AdminToken: cfg.AdminToken, AndroidOffline: runtime.GOOS == "android",
+	}
+	router.Use(accounts.Middleware())
+	accounts.Register(router.Group("/api/auth"))
+	systemAPI := router.Group("/api/system")
+	systemAPI.GET("/health", func(c *gin.Context) {
+		c.JSON(200, gin.H{"status": "ok"})
+	})
+	resourceAPI := router.Group("/api/resources")
+	campaignAPI := router.Group("/api/campaigns")
+	v2CampaignAPI := router.Group("/api/v2/campaigns")
+	backupAPI := router.Group("/api/backups")
+	prepPackageAPI := router.Group("/api/prep-packages")
+
+	registerBackupRoutes(backupAPI, db, cfg)
+	registerPrepPackageRoutes(prepPackageAPI, db, cfg)
+	manager.registerRoutes(backupAPI)
+	registerLocationMapRoutes(campaignAPI, db)
+	registerCampaignAttachmentRoutes(campaignAPI, db, filepath.Dir(cfg.DBPath))
+	registerRecycleBinRoutes(campaignAPI, db)
 	registerLocationMapDrawingRoutes(campaignAPI, db)
 
 	registerMigrationRoutes(systemAPI, db, cfg)
@@ -162,10 +223,5 @@ func main() {
 	registerTeamNoteRoutes(campaignAPI, db)
 	registerSessionTaskRoutes(campaignAPI, db)
 	registerV2CampaignRoutes(v2CampaignAPI, db, cfg, bundleTokenSigner)
-	registerStorageRoutes(api, db)
-	registerResourceRoutes(resourceAPI, db, cfg, assetDir)
-	registerWebRoutes(router, webRouter)
-
-	addr := fmt.Sprintf("%s:%d", listenHost, cfg.Port)
-	startPlatformApp(router, addr, *showConsole, *hideUI)
+	registerResourceRoutes(resourceAPI, db, cfg, filepath.Join(filepath.Dir(cfg.DBPath), "graph_assets"))
 }

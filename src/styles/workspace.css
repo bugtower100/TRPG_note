@@ -848,6 +848,7 @@
   font-size: 13px;
 }
 
+.manual-inline-action[aria-pressed="true"],
 .manual-hero-actions button:first-child {
   border-color: var(--primary-color);
   background: var(--primary-color);

@@ -16,8 +16,8 @@ export const buildUserHeaders = (
   options: BuildUserHeadersOptions = {}
 ) => {
   const headers: Record<string, string> = {
-    'X-TRPG-User-Id': user?.id || '',
-    'X-TRPG-Username': encodeURIComponent(user?.username || ''),
+    // The cookie authenticates the request. This guard catches account changes in another tab.
+    ...(user ? { 'X-TRPG-Expected-User': user.id } : {}),
     ...campaignAccessService.buildHeaders(options.campaignId),
     ...(options.extraHeaders || {}),
   };

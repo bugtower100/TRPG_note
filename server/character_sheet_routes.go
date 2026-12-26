@@ -48,15 +48,11 @@ func registerCharacterSheetRoutes(campaignAPI *gin.RouterGroup, db *gorm.DB) {
 			c.JSON(400, gin.H{"error": "invalid_payload"})
 			return
 		}
-		if body.Payload != nil {
-			validCoC := body.System == characterSheetSystemCoC7 && body.Payload.CoC7 != nil && body.Payload.Dnd5e == nil
-			validDnd := body.System == characterSheetSystemDnd5e && body.Payload.Dnd5e != nil && body.Payload.CoC7 == nil
-			if !validCoC && !validDnd {
-				c.JSON(400, gin.H{"error": "invalid_sheet_system"})
-				return
-			}
-		}
 		doc, err := createCharacterSheet(db, campaignID, userID, username, body)
+		if errors.Is(err, errInvalidSheetSystem) {
+			c.JSON(400, gin.H{"error": err.Error()})
+			return
+		}
 		if err != nil {
 			c.JSON(500, gin.H{"error": "database_error"})
 			return
@@ -81,25 +77,15 @@ func registerCharacterSheetRoutes(campaignAPI *gin.RouterGroup, db *gorm.DB) {
 			return
 		}
 		if strings.TrimSpace(body.Text) == "" {
-			// #region debug-point D:route-empty
-			reportImportPreviewDebug("D", "main.go:character-sheets/import-text/preview:empty", "[DEBUG] preview route rejected empty text", map[string]any{
-				"campaignId": campaignID,
-				"userId":     userID,
-				"username":   username,
-			})
-			// #endregion
 			c.JSON(400, gin.H{"error": "empty_text"})
 			return
 		}
-		// #region debug-point D:route-entry
-		reportImportPreviewDebug("D", "main.go:character-sheets/import-text/preview:entry", "[DEBUG] preview route accepted request", map[string]any{
-			"campaignId": campaignID,
-			"userId":     userID,
-			"username":   username,
-			"systemHint": body.SystemHint,
-			"textLength": len(body.Text),
-		})
-		// #endregion
+		switch strings.TrimSpace(body.SystemHint) {
+		case "", "auto", characterSheetSystemCoC7, characterSheetSystemDnd5e:
+		default:
+			c.JSON(400, gin.H{"error": errInvalidSheetSystem.Error()})
+			return
+		}
 		c.JSON(200, previewCharacterSheetImport(body))
 	})
 
@@ -150,6 +136,10 @@ func registerCharacterSheetRoutes(campaignAPI *gin.RouterGroup, db *gorm.DB) {
 		}
 		doc, err := updateCharacterSheet(db, campaignID, sheetID, userID, username, body, cfg, memberRole(cfg, userID))
 		if err != nil {
+			if errors.Is(err, errInvalidSheetSystem) {
+				c.JSON(400, gin.H{"error": err.Error()})
+				return
+			}
 			if err == gorm.ErrRecordNotFound {
 				c.JSON(404, gin.H{"error": "not_found"})
 				return

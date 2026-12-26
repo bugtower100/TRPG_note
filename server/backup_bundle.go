@@ -1,6 +1,8 @@
 package main
 
 import (
+	"btr/server/internal/resource"
+
 	"archive/zip"
 	"bytes"
 	"crypto/sha256"
@@ -11,7 +13,6 @@ import (
 	"os"
 	pathpkg "path"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -24,8 +25,6 @@ const (
 	backupBundleFormat        = "trpg-note-backup"
 	backupBundleSchemaVersion = 2
 )
-
-var resourceURLPattern = regexp.MustCompile(`(?:https?:\/\/[^/\s)"'<>]+)?\/api\/resources\/file\/([^\s)"'<>]+)`)
 
 type storedCampaignSummary struct {
 	ID            string `json:"id"`
@@ -327,73 +326,6 @@ func buildBackupCampaignBundle(db *gorm.DB, userID, campaignID string) (backupCa
 	}, nil
 }
 
-func normalizeBackupResourceRef(raw string) (string, bool) {
-	value := strings.TrimSpace(strings.ReplaceAll(raw, "\\", "/"))
-	value = strings.TrimPrefix(value, "/")
-	if value == "" {
-		return "", false
-	}
-	cleaned := pathpkg.Clean(value)
-	if cleaned == "." || cleaned == "" {
-		return "", false
-	}
-	if cleaned != "graph_assets" && !strings.HasPrefix(cleaned, "graph_assets/") {
-		return "", false
-	}
-	return cleaned, true
-}
-
-func decodeResourceURLPath(raw string) (string, bool) {
-	trimmed := strings.Trim(strings.TrimSpace(raw), "`\"'")
-	trimmed = strings.TrimPrefix(trimmed, "/")
-	if trimmed == "" {
-		return "", false
-	}
-	parts := strings.Split(trimmed, "/")
-	decodedParts := make([]string, 0, len(parts))
-	for _, part := range parts {
-		if part == "" {
-			continue
-		}
-		value, err := url.PathUnescape(part)
-		if err != nil {
-			value = part
-		}
-		decodedParts = append(decodedParts, value)
-	}
-	return normalizeBackupResourceRef(strings.Join(decodedParts, "/"))
-}
-
-func collectResourceRefsFromString(text string, refs map[string]struct{}) {
-	if ref, ok := normalizeBackupResourceRef(text); ok {
-		refs[ref] = struct{}{}
-	}
-	matches := resourceURLPattern.FindAllStringSubmatch(text, -1)
-	for _, match := range matches {
-		if len(match) < 2 {
-			continue
-		}
-		if ref, ok := decodeResourceURLPath(match[1]); ok {
-			refs[ref] = struct{}{}
-		}
-	}
-}
-
-func collectResourceRefsFromValue(value any, refs map[string]struct{}) {
-	switch typed := value.(type) {
-	case map[string]any:
-		for _, item := range typed {
-			collectResourceRefsFromValue(item, refs)
-		}
-	case []any:
-		for _, item := range typed {
-			collectResourceRefsFromValue(item, refs)
-		}
-	case string:
-		collectResourceRefsFromString(typed, refs)
-	}
-}
-
 func collectResourceRefsFromBundle(bundle backupBundle) ([]string, error) {
 	payload, err := json.Marshal(bundle)
 	if err != nil {
@@ -404,7 +336,7 @@ func collectResourceRefsFromBundle(bundle backupBundle) ([]string, error) {
 		return nil, err
 	}
 	refs := make(map[string]struct{})
-	collectResourceRefsFromValue(generic, refs)
+	resource.CollectRefs(generic, refs)
 	result := make([]string, 0, len(refs))
 	for ref := range refs {
 		result = append(result, ref)
@@ -433,11 +365,11 @@ func writeTextZipEntry(zw *zip.Writer, name string, content string) error {
 }
 
 func writeAssetZipEntry(zw *zip.Writer, assetBaseDir string, ref string) (bool, error) {
-	resolved, found := resolveResourceRef(assetBaseDir, ref)
+	resolved, found := resource.Resolve(assetBaseDir, ref)
 	if !found {
 		return false, nil
 	}
-	fullPath := resourceRefToFullPath(assetBaseDir, resolved)
+	fullPath := resource.FullPath(assetBaseDir, resolved)
 	file, err := os.Open(fullPath)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -691,48 +623,6 @@ func upsertImportedV2Campaign(tx *gorm.DB, campaignID, userID, projectName, desc
 	return tx.Save(&member).Error
 }
 
-func rewriteResourceRefsInString(text string, refMap map[string]string) string {
-	if directRef, ok := normalizeBackupResourceRef(text); ok {
-		if nextRef, exists := refMap[directRef]; exists {
-			return nextRef
-		}
-	}
-	return resourceURLPattern.ReplaceAllStringFunc(text, func(match string) string {
-		sub := resourceURLPattern.FindStringSubmatch(match)
-		if len(sub) < 2 {
-			return match
-		}
-		ref, ok := decodeResourceURLPath(sub[1])
-		if !ok {
-			return match
-		}
-		nextRef, exists := refMap[ref]
-		if !exists {
-			return match
-		}
-		return buildResourceURL(nextRef)
-	})
-}
-
-func applyResourceRefMapToValue(value any, refMap map[string]string) any {
-	switch typed := value.(type) {
-	case map[string]any:
-		for key, item := range typed {
-			typed[key] = applyResourceRefMapToValue(item, refMap)
-		}
-		return typed
-	case []any:
-		for index, item := range typed {
-			typed[index] = applyResourceRefMapToValue(item, refMap)
-		}
-		return typed
-	case string:
-		return rewriteResourceRefsInString(typed, refMap)
-	default:
-		return value
-	}
-}
-
 func remapResourceRefsForTypedValue[T any](input T, refMap map[string]string) (T, error) {
 	if len(refMap) == 0 {
 		return input, nil
@@ -746,7 +636,7 @@ func remapResourceRefsForTypedValue[T any](input T, refMap map[string]string) (T
 	if err := json.Unmarshal(payload, &generic); err != nil {
 		return zero, err
 	}
-	generic = applyResourceRefMapToValue(generic, refMap)
+	generic = resource.ApplyRefMap(generic, refMap)
 	updated, err := json.Marshal(generic)
 	if err != nil {
 		return zero, err
@@ -775,15 +665,15 @@ func safeStoredAssetName(ref string, hash string) string {
 func ensureImportedAsset(assetBaseDir string, oldRef string, content []byte) (string, error) {
 	sum := sha256.Sum256(content)
 	hash := fmt.Sprintf("%x", sum[:])
-	if existingRef, ok := findExistingResourceRefByHash(filepath.Join(assetBaseDir, resourceRootRef), hash); ok {
+	if existingRef, ok := resource.FindByHash(filepath.Join(assetBaseDir, resource.RootRef), hash); ok {
 		return existingRef, nil
 	}
 
-	normalizedRef, ok := normalizeBackupResourceRef(oldRef)
+	normalizedRef, ok := resource.NormalizeBackupRef(oldRef)
 	if !ok {
 		return "", fmt.Errorf("invalid_resource_ref")
 	}
-	desiredFullPath := resourceRefToFullPath(assetBaseDir, normalizedRef)
+	desiredFullPath := resource.FullPath(assetBaseDir, normalizedRef)
 	if err := os.MkdirAll(filepath.Dir(desiredFullPath), 0o755); err != nil {
 		return "", err
 	}
@@ -792,10 +682,10 @@ func ensureImportedAsset(assetBaseDir string, oldRef string, content []byte) (st
 		if fmt.Sprintf("%x", currentHash[:]) == hash {
 			return normalizedRef, nil
 		}
-		parentRef := resourceParentPath(normalizedRef)
+		parentRef := resource.ParentPath(normalizedRef)
 		fileName := safeStoredAssetName(normalizedRef, hash)
 		normalizedRef = pathpkg.Join(parentRef, fileName)
-		desiredFullPath = resourceRefToFullPath(assetBaseDir, normalizedRef)
+		desiredFullPath = resource.FullPath(assetBaseDir, normalizedRef)
 		if err := os.MkdirAll(filepath.Dir(desiredFullPath), 0o755); err != nil {
 			return "", err
 		}
@@ -816,7 +706,7 @@ func importBundleAssetMap(campaign backupCampaignBundle) (map[string]struct{}, e
 		return nil, err
 	}
 	result := make(map[string]struct{})
-	collectResourceRefsFromValue(generic, result)
+	resource.CollectRefs(generic, result)
 	return result, nil
 }
 
@@ -859,7 +749,7 @@ func parseBackupArchive(reader *zip.Reader, loadAssets bool) (backupManifest, ba
 			if !loadAssets || !strings.HasPrefix(item.Name, "assets/") {
 				continue
 			}
-			ref, ok := normalizeBackupResourceRef(strings.TrimPrefix(item.Name, "assets/"))
+			ref, ok := resource.NormalizeBackupRef(strings.TrimPrefix(item.Name, "assets/"))
 			if !ok {
 				continue
 			}
@@ -1408,7 +1298,7 @@ func registerBackupRoutes(group *gin.RouterGroup, db *gorm.DB, cfg Config) {
 			var projectName, description string
 			unlock := lockCollaboration(targetCampaignID)
 			importErr := importWithDocuments(db, assetBaseDir, targetCampaignID, item.Documents, &item, func(tx *gorm.DB) error {
-				campaignDataValue := applyResourceRefMapToValue(item.CampaignData, refMap)
+				campaignDataValue := resource.ApplyRefMap(item.CampaignData, refMap)
 				var err error
 				campaignDataValue, projectName, description, err = setImportedCampaignData(campaignDataValue, targetCampaignID, now)
 				if err != nil {

@@ -1,4 +1,6 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { queryKeys } from '../../../query/queryKeys';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Trash2, RefreshCw, FolderPlus, MoveRight, Pencil, FolderX, Upload, ChevronDown, ChevronRight } from 'lucide-react';
 import ResourceTreeView from '../../../components/common/ResourceTreeView';
 import { useCampaignSession } from '../../../context/CampaignContext';
@@ -14,7 +16,9 @@ import {
 } from '../../../services/resourceService';
 
 const ResourceManagementSection: React.FC = () => {
-  const { hasUnsavedChanges, isCampaignSaving } = useCampaignSession();
+  const queryClient = useQueryClient();
+  const { user, hasUnsavedChanges, isCampaignSaving } = useCampaignSession();
+  const canManage = user?.canManageBackups;
   const [status, setStatus] = useState('');
   const resourceInputRef = useRef<HTMLInputElement>(null);
   const [resources, setResources] = useState<ResourceItem[]>([]);
@@ -27,19 +31,20 @@ const ResourceManagementSection: React.FC = () => {
   const [selectedFolderPath, setSelectedFolderPath] = useState(RESOURCE_ROOT_PATH);
   const [moveTargetFolderPath, setMoveTargetFolderPath] = useState(RESOURCE_ROOT_PATH);
 
-  const loadResources = async () => {
+  const loadResources = useCallback(async () => {
     try {
       const result = await resourceService.list();
+      queryClient.setQueryData(queryKeys.resources, result);
       setResources(result.items);
       setResourceFolders(result.folders);
     } catch (error) {
       setStatus(error instanceof Error ? error.message : '资源读取失败');
     }
-  };
+  }, [queryClient]);
 
   useEffect(() => {
     void loadResources();
-  }, []);
+  }, [loadResources]);
 
   useEffect(() => {
     const allFolderPaths = [RESOURCE_ROOT_PATH, ...resourceFolders.map((folder) => folder.path)];
@@ -194,6 +199,7 @@ const ResourceManagementSection: React.FC = () => {
 
   return (
     <section className="bg-theme-card p-4 sm:p-6 rounded-lg shadow-sm border border-theme">
+      {!canManage && <p className="mb-3 text-sm theme-text-secondary">你可以查看和上传图片。分类管理、移动和删除资源需要服务器管理员权限。</p>}
       {status && <p role="status" className="mb-3 text-sm theme-text-secondary break-words">{status}</p>}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
         <button
@@ -213,14 +219,16 @@ const ResourceManagementSection: React.FC = () => {
             <RefreshCw size={16} />
             刷新
           </button>
-          <button
-            onClick={() => void handleDeleteSelected()}
-            disabled={resourceBusy || selectedRefs.length === 0}
-            className="px-3 py-2 border border-red-300 text-red-600 rounded hover:bg-red-50 disabled:opacity-50 flex items-center gap-2"
-          >
-            <Trash2 size={16} />
-            删除选中
-          </button>
+          {canManage && (
+            <button
+              onClick={() => void handleDeleteSelected()}
+              disabled={resourceBusy || selectedRefs.length === 0}
+              className="px-3 py-2 border border-red-300 text-red-600 rounded hover:bg-red-50 disabled:opacity-50 flex items-center gap-2"
+            >
+              <Trash2 size={16} />
+              删除选中
+            </button>
+          )}
         </div>
       </div>
       {!resourceCollapsed && (
@@ -251,30 +259,32 @@ const ResourceManagementSection: React.FC = () => {
                   <Upload size={13} />
                   上传
                 </button>
-                <button
-                  onClick={() => void handleCreateFolder()}
-                  className="px-2 py-1 text-xs border border-theme rounded hover:bg-gray-50 flex items-center gap-1"
-                  disabled={resourceBusy}
-                >
-                  <FolderPlus size={13} />
-                  新建
-                </button>
-                <button
-                  onClick={() => void handleRenameFolder()}
-                  className="px-2 py-1 text-xs border border-theme rounded hover:bg-gray-50 flex items-center gap-1 disabled:opacity-50"
-                  disabled={resourceBusy || selectedFolderPath === RESOURCE_ROOT_PATH}
-                >
-                  <Pencil size={13} />
-                  重命名
-                </button>
-                <button
-                  onClick={() => void handleDeleteFolder()}
-                  className="px-2 py-1 text-xs border border-red-300 text-red-600 rounded hover:bg-red-50 flex items-center gap-1 disabled:opacity-50"
-                  disabled={resourceBusy || selectedFolderPath === RESOURCE_ROOT_PATH}
-                >
-                  <FolderX size={13} />
-                  删除
-                </button>
+                {canManage && <>
+                  <button
+                    onClick={() => void handleCreateFolder()}
+                    className="px-2 py-1 text-xs border border-theme rounded hover:bg-gray-50 flex items-center gap-1"
+                    disabled={resourceBusy}
+                  >
+                    <FolderPlus size={13} />
+                    新建
+                  </button>
+                  <button
+                    onClick={() => void handleRenameFolder()}
+                    className="px-2 py-1 text-xs border border-theme rounded hover:bg-gray-50 flex items-center gap-1 disabled:opacity-50"
+                    disabled={resourceBusy || selectedFolderPath === RESOURCE_ROOT_PATH}
+                  >
+                    <Pencil size={13} />
+                    重命名
+                  </button>
+                  <button
+                    onClick={() => void handleDeleteFolder()}
+                    className="px-2 py-1 text-xs border border-red-300 text-red-600 rounded hover:bg-red-50 flex items-center gap-1 disabled:opacity-50"
+                    disabled={resourceBusy || selectedFolderPath === RESOURCE_ROOT_PATH}
+                  >
+                    <FolderX size={13} />
+                    删除
+                  </button>
+                </>}
               </div>
               <div className="max-h-[28rem] overflow-auto">
                 {resources.length === 0 && resourceFolders.length === 0 ? (
@@ -298,35 +308,37 @@ const ResourceManagementSection: React.FC = () => {
             <div className="border border-theme rounded overflow-hidden">
               <div className="px-3 py-2 border-b border-theme bg-theme-card/40 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <div className="text-sm truncate">当前分类：{currentFolderLabel}</div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <select
-                    value={moveTargetFolderPath}
-                    onChange={(event) => setMoveTargetFolderPath(event.target.value)}
-                    className="px-2 py-1.5 text-xs rounded border border-theme bg-theme-card max-w-[220px]"
-                  >
-                    {folderOptions.map((folder) => (
-                      <option key={folder.path} value={folder.path}>
-                        {resourceFolderDisplayName(folder.path)}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    onClick={() => void handleMoveSelected()}
-                    disabled={resourceBusy || selectedRefs.length === 0}
-                    className="px-2 py-1.5 text-xs border border-theme rounded hover:bg-gray-50 disabled:opacity-50 flex items-center gap-1"
-                  >
-                    <MoveRight size={13} />
-                    移动
-                  </button>
-                  <button
-                    onClick={() => void handleDeleteSelected()}
-                    disabled={resourceBusy || selectedRefs.length === 0}
-                    className="px-2 py-1.5 text-xs border border-red-300 text-red-600 rounded hover:bg-red-50 disabled:opacity-50 flex items-center gap-1"
-                  >
-                    <Trash2 size={13} />
-                    删除
-                  </button>
-                </div>
+                {canManage && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={moveTargetFolderPath}
+                      onChange={(event) => setMoveTargetFolderPath(event.target.value)}
+                      className="px-2 py-1.5 text-xs rounded border border-theme bg-theme-card max-w-[220px]"
+                    >
+                      {folderOptions.map((folder) => (
+                        <option key={folder.path} value={folder.path}>
+                          {resourceFolderDisplayName(folder.path)}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      onClick={() => void handleMoveSelected()}
+                      disabled={resourceBusy || selectedRefs.length === 0}
+                      className="px-2 py-1.5 text-xs border border-theme rounded hover:bg-gray-50 disabled:opacity-50 flex items-center gap-1"
+                    >
+                      <MoveRight size={13} />
+                      移动
+                    </button>
+                    <button
+                      onClick={() => void handleDeleteSelected()}
+                      disabled={resourceBusy || selectedRefs.length === 0}
+                      className="px-2 py-1.5 text-xs border border-red-300 text-red-600 rounded hover:bg-red-50 disabled:opacity-50 flex items-center gap-1"
+                    >
+                      <Trash2 size={13} />
+                      删除
+                    </button>
+                  </div>
+                )}
               </div>
               <div data-tour="settings-resource-list" className="max-h-[28rem] overflow-auto p-3">
                 {visibleResourceItems.length === 0 ? (
@@ -336,14 +348,16 @@ const ResourceManagementSection: React.FC = () => {
                     {visibleResourceItems.map((item) => (
                       <label
                         key={item.ref}
-                        className={`group border rounded-md p-2 cursor-pointer transition hover:bg-gray-50/40 ${selectedRefs.includes(item.ref) ? 'border-primary ring-2 ring-primary/20' : 'border-theme'}`}
+                        className={`group border rounded-md p-2 ${canManage ? 'cursor-pointer' : ''} transition hover:bg-gray-50/40 ${selectedRefs.includes(item.ref) ? 'border-primary ring-2 ring-primary/20' : 'border-theme'}`}
                       >
-                        <input
-                          type="checkbox"
-                          checked={selectedRefs.includes(item.ref)}
-                          onChange={() => toggleRef(item.ref)}
-                          className="mb-2"
-                        />
+                        {canManage && (
+                          <input
+                            type="checkbox"
+                            checked={selectedRefs.includes(item.ref)}
+                            onChange={() => toggleRef(item.ref)}
+                            className="mb-2"
+                          />
+                        )}
                         <img
                           src={item.url}
                           alt={item.ref}

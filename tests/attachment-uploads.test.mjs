@@ -12,12 +12,13 @@ const file = new File([data], '原文.pdf');
 const digest = createHash('sha256').update(data).digest('hex');
 
 test('PDF 分段读取沿用模组身份和访问口令，口令不会出现在链接中', t => {
-  t.mock.method(window.localStorage, 'getItem', key => key === 'trpg_campaign_access_campaign' ? 'preview-only' : null);
+  t.mock.method(window.localStorage, 'getItem', key => key === 'trpg_campaign_access_campaign' ? '测试口令' : null);
   const { url, httpHeaders } = api.pdfSource('pdf01');
   assert.equal(url, '/api/campaigns/campaign/attachments/pdf01');
-  assert.equal(httpHeaders['X-TRPG-User-Id'], 'gm');
-  assert.equal(httpHeaders['X-TRPG-Username'], encodeURIComponent('主持人'));
-  assert.equal(httpHeaders['X-TRPG-Campaign-Password'], 'preview-only');
+  assert.equal(httpHeaders['X-TRPG-User-Id'], undefined);
+  assert.equal(httpHeaders['X-TRPG-Username'], undefined);
+  assert.equal(httpHeaders['X-TRPG-Expected-User'], 'gm');
+  assert.equal(httpHeaders['X-TRPG-Campaign-Password-Encoded'], encodeURIComponent('测试口令'));
 });
 
 test('file identity uses all bytes, including the short final chunk', async () => {
@@ -35,7 +36,8 @@ test('resume asks for confirmed bytes after an acknowledgement is lost', async t
   const sent = [];
   const events = [];
   t.mock.method(globalThis, 'fetch', async (url, options) => {
-    assert.equal(options.headers['X-TRPG-User-Id'], 'gm');
+    assert.equal(options.headers['X-TRPG-User-Id'], undefined);
+    assert.equal(options.headers['X-TRPG-Expected-User'], 'gm');
     if (options.method === 'POST') {
       assert.ok(url.endsWith('/uploads/' + digest));
       assert.deepEqual(JSON.parse(options.body), { name: file.name, size: file.size });

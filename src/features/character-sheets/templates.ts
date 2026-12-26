@@ -1,6 +1,6 @@
 import type { CharacterSheetPayload } from '../../generated/api';
 import type { RulePack } from '../rule-library/rulePack';
-import { createDefaultSystemPayload, getRecord, isRecord, type CharacterSheetSystem } from './utils';
+import { createDefaultSystemPayload, getRecord, isBuiltinSystem, isRecord, isValidSystemId, sheetDataKey, type BuiltinSheetSystem } from './utils';
 
 type Value = number | string;
 export interface TemplateField {
@@ -18,18 +18,18 @@ export interface SheetTemplate {
   groups: { title: string; columns: number; fields: TemplateField[] }[];
 }
 
-export type SheetPack = RulePack & { system: CharacterSheetSystem; template: SheetTemplate };
+export type SheetPack = RulePack & { template: SheetTemplate };
 export type TemplateSnapshot = Pick<SheetPack, 'id' | 'name' | 'system' | 'revision' | 'template'>;
 
 export const isSheetPack = (pack: RulePack): pack is SheetPack =>
-  !!pack.template && (pack.system === 'coc7' || pack.system === 'dnd5e');
+  !!pack.template && isValidSystemId(pack.system);
 
 export const templateSnapshot = ({ id, name, system, revision, template }: TemplateSnapshot): TemplateSnapshot =>
   ({ id, name, system, revision, template });
 
 const common = { 力量: 'stats.str', 体质: 'stats.con', 敏捷: 'stats.dex', 智力: 'stats.int', 生命值: 'derived.hp.current' };
 
-export function builtinTemplate(system: CharacterSheetSystem): SheetTemplate {
+export function builtinTemplate(system: BuiltinSheetSystem): SheetTemplate {
   const data = getRecord(createDefaultSystemPayload(system)[system]);
   const defaults: Record<string, Value> = {};
   function collect(values: Record<string, unknown>, prefix: string) {
@@ -63,10 +63,14 @@ const validNumber = (value: unknown) => typeof value === 'number' && Number.isFi
 
 // Only known scalar paths and explicitly declared extension fields are writable.
 export function validateTemplate(system: string, template: SheetTemplate) {
-  requireValid(system === 'coc7' || system === 'dnd5e', 'system（支持 coc7 和 dnd5e）');
+  requireValid(isValidSystemId(system), 'system（规则系统标识）');
   requireValid(isRecord(template?.bindings) && isRecord(template.defaults), 'bindings 和 defaults');
   requireValid(Array.isArray(template.groups) && template.groups.length <= 12, 'groups');
-  const paths = new Map(Object.entries(builtinTemplate(system).defaults).filter(([key]) => !key.startsWith('extra.')));
+  const builtin = isBuiltinSystem(system);
+  requireValid(builtin || template.groups.length > 0, 'groups（自定义系统至少需要一个分组）');
+  const paths = new Map<string, Value>(builtin
+    ? Object.entries(builtinTemplate(system).defaults).filter(([key]) => !key.startsWith('extra.'))
+    : []);
   const keys = new Set<string>();
   const formulas: TemplateField[] = [];
   for (const group of template.groups) {
@@ -109,7 +113,7 @@ export function writeField(data: Record<string, unknown>, path: string, value: V
 
 export function templatePayload(pack: TemplateSnapshot): CharacterSheetPayload {
   const payload: CharacterSheetPayload = createDefaultSystemPayload(pack.system);
-  const data = payload[pack.system]!;
+  const data = payload[sheetDataKey(pack.system)]!;
   const extra: Record<string, Value> = {};
   for (const group of pack.template.groups) {
     for (const field of group.fields) {
@@ -125,6 +129,7 @@ export function templatePayload(pack: TemplateSnapshot): CharacterSheetPayload {
 export function savedTemplate(data: Record<string, unknown>, system: string) {
   const snapshot = data.sheetTemplate as TemplateSnapshot;
   if (!snapshot || snapshot.system !== system || !title(snapshot.name)) return null;
+  if (!isBuiltinSystem(system) && (!isValidSystemId(snapshot.id) || !title(snapshot.revision) || snapshot.revision.length > 32)) return null;
   try {
     validateTemplate(system, snapshot.template);
     return snapshot;

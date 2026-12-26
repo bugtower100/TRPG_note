@@ -57,10 +57,11 @@ export const migrationService = {
     }
   },
 
-  async startMigration(): Promise<StartMigrationResult> {
+  async startMigration(adminToken?: string): Promise<StartMigrationResult> {
     try {
       const payload = unwrapGeneratedResponse(await startGeneratedMigration({
         client: getGeneratedApiClient(),
+        headers: adminToken ? { 'X-TRPG-Admin-Token': adminToken } : {},
       }));
       return {
         started: Boolean(payload?.started),

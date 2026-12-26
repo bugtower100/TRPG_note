@@ -12,8 +12,9 @@ import {
   createDefaultDraft,
   getRecord,
   getCharacterSheetMemberPermission,
+  isBuiltinSystem,
   sanitizeCharacterSheetPayload,
-  type CharacterSheetSystem,
+  type BuiltinSheetSystem,
 } from '../features/character-sheets/utils';
 import { useCampaignData } from '../context/CampaignContext';
 import { useCampaignSession } from '../context/CampaignContext';
@@ -33,13 +34,13 @@ const CharacterSheets: React.FC = () => {
   const queryClient = useQueryClient();
   const [createName, setCreateName] = useState('');
   const packs = useRuleLibrary(state => state.packs);
-  const templates = packs.filter(isSheetPack);
+  const templates = useMemo(() => packs.filter(isSheetPack), [packs]);
   const system = useRuleLibrary(state => state.settings.campaigns[currentCampaignId || '']);
   const [templateId, setTemplateId] = useState('');
   const selectedTemplate = templates.find(item => item.id === templateId)
     ?? templates.find(item => item.system === system) ?? templates[0];
   const [searchText, setSearchText] = useState('');
-  const [systemFilter, setSystemFilter] = useState<'all' | CharacterSheetSystem>('all');
+  const [systemFilter, setSystemFilter] = useState('');
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<CharacterSheetDocument>(createDefaultDraft());
   const [statusText, setStatusText] = useState('');
@@ -48,7 +49,7 @@ const CharacterSheets: React.FC = () => {
   const [importTarget, setImportTarget] = useState<{
     sheetId: string;
     sheetName: string;
-    system: CharacterSheetSystem;
+    system: BuiltinSheetSystem;
   } | null>(null);
   const [compareSheetIds, setCompareSheetIds] = useState<string[]>([]);
 
@@ -138,16 +139,6 @@ const CharacterSheets: React.FC = () => {
     setDraft(cloneSheet(detailQuery.data));
   }, [detailQuery.data, editing]);
 
-  const filteredSheets = useMemo(() => {
-    const rawSearch = searchText.trim().toLowerCase();
-    return (listQuery.data ?? []).filter((sheet) => {
-      const matchesSystem = systemFilter === 'all' || sheet.system === systemFilter;
-      if (!matchesSystem) return false;
-      if (!rawSearch) return true;
-      return `${sheet.name} ${sheet.summary}`.toLowerCase().includes(rawSearch);
-    });
-  }, [listQuery.data, searchText, systemFilter]);
-
   const createCard = async (card: CardData) => {
     if (!currentCampaignId || !user || !canCreateSheet) throw new Error('当前没有创建角色卡的权限。');
     setBusy(true);
@@ -156,7 +147,7 @@ const CharacterSheets: React.FC = () => {
       queryClient.setQueryData(queryKeys.campaigns.characterSheetDetail(currentCampaignId, created.id, user.id), created);
       setCompareSheetIds([]);
       setEditing(false);
-      setSystemFilter('all');
+      setSystemFilter('');
       setSearchText('');
       setStatusText('角色卡已创建。');
       navigate(`/characters/sheets/${created.id}`);
@@ -168,8 +159,9 @@ const CharacterSheets: React.FC = () => {
 
   const handleCreate = async () => {
     try {
+      const label = selectedTemplate.system === 'dnd5e' ? 'DND' : selectedTemplate.system === 'coc7' ? 'CoC' : selectedTemplate.name;
       await createCard({
-        name: createName.trim() || (selectedTemplate.system === 'dnd5e' ? '新的 DND 角色卡' : '新的 CoC 角色卡'),
+        name: createName.trim() || `新的 ${label} 角色卡`,
         system: selectedTemplate.system,
         summary: '',
         payload: templatePayload(selectedTemplate),
@@ -240,8 +232,9 @@ const CharacterSheets: React.FC = () => {
     if (!currentCampaignId || !user) {
       throw new Error('当前模组或用户信息缺失');
     }
-    if (preview.system !== 'coc7' && preview.system !== 'dnd5e') throw new Error('不支持此角色卡系统。');
+    if (!isBuiltinSystem(preview.system)) throw new Error('文本导入仅支持 CoC 7版和 DND 5e。');
     if (!importTarget) {
+      if (!isBuiltinSystem(selectedTemplate.system)) throw new Error('自定义系统请在笔记中提取属性并选择“快速建卡”。');
       const template = selectedTemplate.system === preview.system ? selectedTemplate : templates.find(p => p.system === preview.system)!;
       const payload = templatePayload(template);
       payload.base = preview.payload.base;
@@ -273,11 +266,11 @@ const CharacterSheets: React.FC = () => {
             ...currentSheet.payload.base,
             avatarAssetPath: currentSheet.avatarAssetPath || currentSheet.payload.base.avatarAssetPath || '',
           },
-          [currentSheet.system]: {
-            ...preview.payload[currentSheet.system],
-            sheetTemplate: currentSheet.payload[currentSheet.system]?.sheetTemplate,
-            extra: currentSheet.payload[currentSheet.system]?.extra,
-            noteSource: currentSheet.payload[currentSheet.system]?.noteSource,
+          [preview.system]: {
+            ...preview.payload[preview.system],
+            sheetTemplate: currentSheet.payload[preview.system]?.sheetTemplate,
+            extra: currentSheet.payload[preview.system]?.extra,
+            noteSource: currentSheet.payload[preview.system]?.noteSource,
           },
         },
       });
@@ -299,11 +292,11 @@ const CharacterSheets: React.FC = () => {
   };
 
   const openImportForCurrentSheet = () => {
-    if (!detailQuery.data) return;
+    if (!detailQuery.data || !isBuiltinSystem(detailQuery.data.system)) return;
     setImportTarget({
       sheetId: detailQuery.data.id,
       sheetName: detailQuery.data.name,
-      system: detailQuery.data.system as CharacterSheetSystem,
+      system: detailQuery.data.system,
     });
     setImportOpen(true);
   };
@@ -322,7 +315,7 @@ const CharacterSheets: React.FC = () => {
         busy={busy}
         searchText={searchText}
         systemFilter={systemFilter}
-        sheets={filteredSheets}
+        sheets={listQuery.data ?? []}
         compareSheetIds={compareSheetIds}
         activeSheetId={sheetId}
         isLoading={listQuery.isLoading}
@@ -390,19 +383,18 @@ const CharacterSheets: React.FC = () => {
         )}
       </section>
     </div>
-    <CharacterSheetImportDialog
-      open={importOpen}
+    {importOpen && <CharacterSheetImportDialog
       busy={busy}
       mode={importTarget ? 'overwrite' : 'create'}
       targetName={importTarget?.sheetName}
-      defaultSystemHint={importTarget?.system ?? 'auto'}
+      targetSystem={importTarget?.system}
       onClose={() => {
         setImportOpen(false);
         setImportTarget(null);
       }}
       onPreview={handlePreviewImport}
       onImport={handleCreateFromImport}
-    />
+    />}
     </>
   );
 };

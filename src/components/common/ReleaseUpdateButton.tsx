@@ -100,7 +100,7 @@ const ReleaseUpdateButton: React.FC<ReleaseUpdateButtonProps> = ({ className = '
                   )}
                   <button type="button" className="mt-3 text-primary hover:underline"
                     onClick={() => { setDialogOpen(false); openUpdates(); }}>
-                    查看当前版本的新功能与教程
+                    查看当前版本的更新说明与教程
                   </button>
                 </div>
               )}

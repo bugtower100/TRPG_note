@@ -1,6 +1,6 @@
 import type { CharacterSheetDocument } from '../../../generated/api';
 import { parseSource, type SourceLink } from '../../prep-documents/documentSources';
-import { getNumberValue, getRecord } from '../utils';
+import { formatCharacterSheetSystem, getNumberValue, getRecord, getStringValue, isBuiltinSystem, sheetDataKey } from '../utils';
 import { readField, savedTemplate, type TemplateField } from '../templates';
 
 interface Props {
@@ -13,18 +13,27 @@ function calculated(field: TemplateField, data: Record<string, unknown>) {
   return Math.floor(total / (field.divideBy ?? 1));
 }
 
+export function SheetTemplateLabel({ sheet }: Pick<Props, 'sheet'>) {
+  const snapshot = getRecord(sheet.payload[sheetDataKey(sheet.system)]?.sheetTemplate);
+  const name = getStringValue(snapshot.name);
+  const system = formatCharacterSheetSystem(sheet.system);
+  if (!name || (isBuiltinSystem(sheet.system) && snapshot.id === sheet.system)) return system;
+  return `${name} · ${system}`;
+}
+
 export default function TemplateFields({ sheet, onChange }: Props) {
-  const data = getRecord(sheet.payload[sheet.system]);
+  const data = getRecord(sheet.payload[sheetDataKey(sheet.system)]);
   const snapshot = savedTemplate(data, sheet.system);
-  if (!snapshot) return null;
+  if (!snapshot) return isBuiltinSystem(sheet.system) ? null :
+    <p role="alert" className="text-sm theme-text-secondary">角色卡缺少有效模板，请检查原卡或重新导入附带模板的卡片。</p>;
   const values = getRecord(data.extra);
   const source = data.noteSource as SourceLink;
-  const groups = snapshot.template.groups.filter(group =>
-    onChange || group.fields.some(field => field.type === 'calculated' || !!String(values[field.key] ?? '')));
+  const groups = onChange || !isBuiltinSystem(sheet.system) ? snapshot.template.groups :
+    snapshot.template.groups.filter(group => group.fields.some(field => field.type === 'calculated' || !!String(values[field.key] ?? '')));
   const hasSource = typeof source?.label === 'string' && typeof source.href === 'string' && parseSource(source.href);
   if (!groups.length && !hasSource) return null;
   return (
-    <section className="space-y-3 text-sm">
+    <section className="min-w-0 space-y-3 break-words text-sm">
       {groups.map(group => (
         <div key={group.fields[0].key} className="space-y-2">
           <h3 className="font-medium">{group.title}</h3>

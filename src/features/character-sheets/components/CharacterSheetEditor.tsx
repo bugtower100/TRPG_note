@@ -7,13 +7,15 @@ import { getCampaignRoleLabel } from '../../../utils/campaignRoles';
 import CharacterSheetAvatarPickerDialog from './CharacterSheetAvatarPickerDialog';
 import CoCSheetFields from './CoCSheetFields';
 import DndSheetFields from './DndSheetFields';
-import TemplateFields from './TemplateFields';
+import TemplateFields, { SheetTemplateLabel } from './TemplateFields';
 import {
   createDefaultSystemPayload,
   getCharacterSheetMemberPermission,
   getRecord,
+  isBuiltinSystem,
   parseCommaSeparated,
   sanitizeCharacterSheetPayload,
+  sheetDataKey,
   upsertCharacterSheetMemberPermission,
 } from '../utils';
 
@@ -73,7 +75,7 @@ const CharacterSheetEditor: React.FC<CharacterSheetEditorProps> = ({
 
   const updateSystemField = (key: string, value: string | number) => {
     updateDraft((current) => {
-      const systemKey = current.system === 'dnd5e' ? 'dnd5e' : 'coc7';
+      const systemKey = sheetDataKey(current.system);
       const currentSystemPayload = getRecord(current.payload[systemKey]);
       return {
         ...current,
@@ -90,7 +92,7 @@ const CharacterSheetEditor: React.FC<CharacterSheetEditorProps> = ({
 
   const updateSystemSkills = (skills: unknown) => {
     updateDraft((current) => {
-      const systemKey = current.system === 'dnd5e' ? 'dnd5e' : 'coc7';
+      const systemKey = sheetDataKey(current.system);
       const currentSystemPayload = getRecord(current.payload[systemKey]);
       return {
         ...current,
@@ -107,7 +109,7 @@ const CharacterSheetEditor: React.FC<CharacterSheetEditorProps> = ({
 
   const updateSystemNestedField = (sectionKey: string, key: string, value: string | number) => {
     updateDraft((current) => {
-      const systemKey = current.system === 'dnd5e' ? 'dnd5e' : 'coc7';
+      const systemKey = sheetDataKey(current.system);
       const currentSystemPayload = getRecord(current.payload[systemKey]);
       const nested = getRecord(currentSystemPayload[sectionKey]);
       return {
@@ -128,7 +130,7 @@ const CharacterSheetEditor: React.FC<CharacterSheetEditorProps> = ({
 
   const updateSystemDoubleNestedField = (sectionKey: string, nestedKey: string, key: string, value: number) => {
     updateDraft((current) => {
-      const systemKey = current.system === 'dnd5e' ? 'dnd5e' : 'coc7';
+      const systemKey = sheetDataKey(current.system);
       const currentSystemPayload = getRecord(current.payload[systemKey]);
       const section = getRecord(currentSystemPayload[sectionKey]);
       const nested = getRecord(section[nestedKey]);
@@ -173,13 +175,13 @@ const CharacterSheetEditor: React.FC<CharacterSheetEditorProps> = ({
     <>
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-end gap-2">
-        <button
+        {isBuiltinSystem(draft.system) && <button
           type="button"
           onClick={onOpenImport}
           className="px-3 py-1.5 rounded border border-theme hover:bg-primary-light text-sm"
         >
           文本导入覆盖
-        </button>
+        </button>}
         <button
           type="button"
           onClick={onCancel}
@@ -208,11 +210,12 @@ const CharacterSheetEditor: React.FC<CharacterSheetEditorProps> = ({
         </label>
         <label className="space-y-1 text-sm">
           <span className="theme-text-secondary">系统</span>
-          <select
+          {isBuiltinSystem(draft.system) ? <select
             value={draft.system}
             onChange={(event) => {
-              const nextSystem = event.target.value as 'coc7' | 'dnd5e';
-              if (draft.payload[draft.system]?.sheetTemplate &&
+              const nextSystem = event.target.value;
+              if (!isBuiltinSystem(nextSystem)) return;
+              if (draft.payload[sheetDataKey(draft.system)]?.sheetTemplate &&
                 !window.confirm('切换系统会清空当前卡的属性、技能和扩展字段。继续切换吗？')) return;
               const nextPayload = createDefaultSystemPayload(nextSystem);
               onChange(sanitizeCharacterSheetPayload({
@@ -231,7 +234,11 @@ const CharacterSheetEditor: React.FC<CharacterSheetEditorProps> = ({
           >
             <option value="coc7">CoC 7版</option>
             <option value="dnd5e">DND 5e</option>
-          </select>
+          </select> : (
+            <span className="block break-words rounded border border-theme px-3 py-2">
+              <SheetTemplateLabel sheet={draft} />
+            </span>
+          )}
         </label>
         <label className="space-y-1 text-sm md:col-span-2">
           <span className="theme-text-secondary">摘要</span>
@@ -423,7 +430,7 @@ const CharacterSheetEditor: React.FC<CharacterSheetEditorProps> = ({
         </div>
       </div>}
 
-      {draft.system === 'coc7' ? (
+      {draft.system === 'coc7' && (
         <CoCSheetFields
           data={getRecord(draft.payload.coc7)}
           onFieldChange={updateSystemField}
@@ -431,7 +438,8 @@ const CharacterSheetEditor: React.FC<CharacterSheetEditorProps> = ({
           onDoubleNestedFieldChange={updateSystemDoubleNestedField}
           onSkillsChange={updateSystemSkills}
         />
-      ) : (
+      )}
+      {draft.system === 'dnd5e' && (
         <DndSheetFields
           data={getRecord(draft.payload.dnd5e)}
           onFieldChange={updateSystemField}

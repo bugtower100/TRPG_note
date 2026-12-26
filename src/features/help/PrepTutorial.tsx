@@ -2,6 +2,7 @@ import { ArrowRight, Download } from 'lucide-react';
 import { downloadBlob } from '../../utils/fileDownload';
 import { isAndroidOffline } from '../../utils/offlineMode';
 import { prepTopics, type PrepTopicId } from './updateTopics';
+import TemplateGuide from './TemplateGuide';
 
 const sampleRules = `{
   "format": "trpg-note-rules",
@@ -95,7 +96,7 @@ export default function PrepTutorial({ id, onOpen }: { id: PrepTopicId; onOpen: 
       <h3>给当前模组选择规则</h3>
       <ol>
         <li>打开“设置 → 基本设置 → 规则库”，打开“启用检定识别”。</li>
-        <li>“当前模组”可选“自动匹配已启用规则”，也可指定 COC 7 版或 DND 5e。只跑一种规则时，指定系统可减少误识别。</li>
+        <li>“当前模组”可选“自动匹配已启用规则”，也可指定 COC 7 版、DND 5e 或已启用的自定义规则。只有空白模板的系统需要先导入识别规则。</li>
         <li>展开“本机规则包”，再展开规则名称，按需勾选分类。例如保留 DND 的“技能检定”和“豁免”，取消“优势与劣势”。同一系统同时只能启用一份识别规则。</li>
       </ol>
       <h3>在笔记预览中试一下</h3>
@@ -127,7 +128,8 @@ export default function PrepTutorial({ id, onOpen }: { id: PrepTopicId; onOpen: 
     </>;
 
     case 'rules': return <>
-      <h3>先给 COC 增加一个习惯写法</h3>
+      <TemplateGuide key={id} topic={id} onOpen={onOpen} />
+      <h3>手动修改示例 · 给 COC 增加一个习惯写法</h3>
       <ol>
         <li>在“设置 → 基本设置 → 规则库”展开“本机规则包”。点 COC 7 版右侧的“导出”，勾选“识别规则”，点“导出 JSON”。如果也要改建卡字段，一起勾选“角色卡模板”。</li>
         <li>用文本编辑器打开 <code>.rules.json</code>。把 <code>name</code> 改成“COC 调查组”，把 <code>revision</code> 改成自己的修订号，如 <code>"1.3"</code>。沿用 COC 时保留 <code>system</code> 的值 <code>coc7</code>。</li>
@@ -154,10 +156,12 @@ export default function PrepTutorial({ id, onOpen }: { id: PrepTopicId; onOpen: 
     </>;
 
     case 'cards': return <>
-      <h3>分享规则、模板还是一张卡？</h3>
-      <p>想让其他人识别同样的文字，在“规则库”导出“识别规则”。想让对方用同样的空白卡，导出“角色卡模板”。两者可一起勾选，都不包含已填的玩家角色数据。要传递具体角色，请使用“角色卡”页面的“导出卡片”。</p>
-      <h3>给 COC 角色卡增加“决心”</h3>
-      <p>目前建卡模板支持 <code>coc7</code> 和 <code>dnd5e</code>。其他系统可以自定义检定识别。建议从内置模板另存一份，先保留原有的属性映射。</p>
+      <TemplateGuide key={id} topic={id} onOpen={onOpen} />
+      <h3>手动修改独立系统的字段和计算</h3>
+      <p>“模板 JSON”里只填写 <code>template</code> 内的对象。<code>groups</code> 放 1 至 12 个分组，每组 1 至 4 列、1 至 32 个字段。每个字段的 <code>key</code> 以英文字母开头，只含英文字母、数字和下划线，整张模板内不能重名。</p>
+      <p><code>text</code> 用于文字，<code>number</code> 用于数字。<code>bindings</code> 和 <code>defaults</code> 只能引用这两类字段的 <code>extra.字段标识</code> 路径。例如星航的“反应”映射到 <code>extra.reflex</code>，把对应默认值从 2 改为 3，新卡的应变就变成 5。</p>
+      <p><code>calculated</code> 字段自动显示计算结果，无需填写默认值或属性映射。<code>sum</code> 只引用数字录入项，例如 <code>["extra.reflex", "extra.senses"]</code>。需要时，可在求和后加上 <code>offset</code>，再除以 <code>divideBy</code>（至少为 1），最后向下取整。</p>
+      <h3>手动修改示例 · 给 COC 角色卡增加“决心”</h3>
       <ol>
         <li>打开“设置 → 基本设置 → 规则库 → 本机规则包”，展开 COC 7 版，点“编辑模板”。填入新名称和版本。</li>
         <li>在模板 JSON 的 <code>groups</code> 数组里，给最后一个分组末尾加英文逗号，再追加下方整个对象。<code>columns</code> 可设为 1 到 4。每个字段的 <code>key</code> 需要唯一。</li>

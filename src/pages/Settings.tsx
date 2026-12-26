@@ -290,7 +290,7 @@ const Settings: React.FC = () => {
           </Suspense>
       </section>
       <div hidden={activeSection !== 'resources'} className="settings-wide settings-resources">
-        <ResourceManagementSection />
+        {activeSection === 'resources' && <ResourceManagementSection />}
       </div>
       <section hidden={activeSection !== 'help'} className="settings-section settings-wide">
         <Suspense fallback={sectionFallback}>

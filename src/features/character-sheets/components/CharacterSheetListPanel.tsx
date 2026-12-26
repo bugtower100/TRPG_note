@@ -1,7 +1,9 @@
-import React from 'react';
+import React, { useMemo } from 'react';
+import { HelpCircle } from 'lucide-react';
+import { useGuide } from '../../../components/common/InteractiveGuide';
 import type { CharacterSheetSummary } from '../../../generated/api';
 import { getCampaignRoleLabel } from '../../../utils/campaignRoles';
-import { formatCharacterSheetSystem, type CharacterSheetSystem } from '../utils';
+import { formatCharacterSheetSystem, isBuiltinSystem } from '../utils';
 import CardTransfer from './CardTransfer';
 import type { CardData } from '../cardFile';
 import type { SheetPack } from '../templates';
@@ -14,7 +16,7 @@ interface CharacterSheetListPanelProps {
   canCreateSheet: boolean;
   busy: boolean;
   searchText: string;
-  systemFilter: 'all' | CharacterSheetSystem;
+  systemFilter: string;
   sheets: CharacterSheetSummary[];
   compareSheetIds: string[];
   activeSheetId?: string;
@@ -23,7 +25,7 @@ interface CharacterSheetListPanelProps {
   onTemplateChange: (value: string) => void;
   onImportCard: (card: CardData) => Promise<void>;
   onSearchTextChange: (value: string) => void;
-  onSystemFilterChange: (value: 'all' | CharacterSheetSystem) => void;
+  onSystemFilterChange: (value: string) => void;
   onCreate: () => void;
   onOpenImport: () => void;
   onToggleCompare: (sheetId: string) => void;
@@ -55,10 +57,37 @@ const CharacterSheetListPanel: React.FC<CharacterSheetListPanelProps> = ({
   onClearCompare,
   onSelectSheet,
 }) => {
+  const { openManual } = useGuide();
+  const selected = templates.find(pack => pack.id === templateId);
+  const supportsTextImport = selected && isBuiltinSystem(selected.system);
+  const systems = useMemo(() => {
+    const labels = new Map<string, string>();
+    for (const { system, name } of templates) {
+      // The summary has no template ID, so only name an unambiguous local template.
+      labels.set(system, isBuiltinSystem(system) || labels.has(system)
+        ? formatCharacterSheetSystem(system) : `${name} · ${system}`);
+    }
+    for (const { system } of sheets) {
+      if (!labels.has(system)) labels.set(system, formatCharacterSheetSystem(system));
+    }
+    return labels;
+  }, [sheets, templates]);
+  const filteredSheets = useMemo(() => {
+    const search = searchText.trim().toLowerCase();
+    return sheets.filter(sheet => (!systemFilter || sheet.system === systemFilter)
+      && (!search || `${sheet.name} ${sheet.summary}`.toLowerCase().includes(search)));
+  }, [sheets, searchText, systemFilter]);
   return (
     <aside className="workspace-list-pane space-y-4">
       <div>
-        <h2 className="text-xl font-semibold">角色卡管理器</h2>
+        <div className="flex items-center gap-2">
+          <h2 className="text-xl font-semibold">角色卡管理器</h2>
+          <button type="button" aria-label="角色卡模板制作帮助" title="角色卡模板制作帮助" aria-haspopup="dialog"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full text-primary hover:bg-primary-light"
+            onClick={() => openManual('cards')}>
+            <HelpCircle size={19} />
+          </button>
+        </div>
         <div className="text-sm theme-text-secondary mt-1">
           当前身份：{getCampaignRoleLabel(memberRole)}
         </div>
@@ -85,7 +114,7 @@ const CharacterSheetListPanel: React.FC<CharacterSheetListPanelProps> = ({
             {pack.name}{pack.id !== pack.system && ' · ' + formatCharacterSheetSystem(pack.system)}
           </option>)}
         </select>
-        <div className="grid grid-cols-2 gap-2">
+        <div className={supportsTextImport ? 'grid grid-cols-2 gap-2' : ''}>
           <button
             type="button"
             onClick={onCreate}
@@ -94,15 +123,20 @@ const CharacterSheetListPanel: React.FC<CharacterSheetListPanelProps> = ({
           >
             创建
           </button>
-          <button
+          {supportsTextImport && <button
             type="button"
             onClick={onOpenImport}
             disabled={!canCreateSheet || busy}
             className="w-full px-3 py-2 rounded border border-theme hover:bg-primary-light disabled:opacity-60 text-sm"
           >
             文本导入
-          </button>
+          </button>}
         </div>
+        {canCreateSheet && !supportsTextImport && (
+          <p className="text-xs theme-text-secondary">
+            从文本建卡时，先启用此系统的属性提取规则，再在笔记中点“提取属性”，选择“快速建卡”。
+          </p>
+        )}
         {!canCreateSheet && (
           <div className="text-xs theme-text-secondary">当前仅 GM / 副GM 可创建角色卡。</div>
         )}
@@ -118,12 +152,13 @@ const CharacterSheetListPanel: React.FC<CharacterSheetListPanelProps> = ({
         />
         <select
           value={systemFilter}
-          onChange={(event) => onSystemFilterChange(event.target.value as 'all' | CharacterSheetSystem)}
+          aria-label="按系统筛选角色卡"
+          onChange={(event) => onSystemFilterChange(event.target.value)}
           className="w-full px-3 py-2 border border-theme rounded bg-transparent text-sm"
         >
-          <option value="all">全部系统</option>
-          <option value="coc7">CoC 7版</option>
-          <option value="dnd5e">DND 5e</option>
+          <option value="">全部系统</option>
+          {systemFilter && !systems.has(systemFilter) && <option value={systemFilter}>{systemFilter}</option>}
+          {Array.from(systems, ([system, label]) => <option key={system} value={system}>{label}</option>)}
         </select>
       </div>
 
@@ -136,7 +171,7 @@ const CharacterSheetListPanel: React.FC<CharacterSheetListPanelProps> = ({
             </button>
           </div>
         )}
-        {sheets.map((sheet) => {
+        {filteredSheets.map((sheet) => {
           const active = sheet.id === activeSheetId;
           const checked = compareSheetIds.includes(sheet.id);
           return (
@@ -157,7 +192,7 @@ const CharacterSheetListPanel: React.FC<CharacterSheetListPanelProps> = ({
                 <button type="button" onClick={() => onSelectSheet(sheet.id)} className="flex-1 text-left min-w-0">
                   <div className="flex items-start justify-between gap-3">
                     <div className="font-medium break-words">{sheet.name}</div>
-                    <span className="shrink-0 px-2 py-1 rounded-full text-[11px] border border-theme theme-text-secondary">
+                    <span title={systems.get(sheet.system)} className="max-w-[55%] truncate shrink-0 px-2 py-1 rounded-full text-[11px] border border-theme theme-text-secondary">
                       {formatCharacterSheetSystem(sheet.system)}
                     </span>
                   </div>
@@ -173,9 +208,9 @@ const CharacterSheetListPanel: React.FC<CharacterSheetListPanelProps> = ({
           );
         })}
 
-        {!isLoading && sheets.length === 0 && (
+        {!isLoading && filteredSheets.length === 0 && (
           <div className="text-sm theme-text-secondary border border-dashed border-theme rounded-lg px-3 py-4 text-center">
-            {searchText || systemFilter !== 'all' ? '当前筛选条件下没有角色卡。' : '当前还没有角色卡。'}
+            {searchText || systemFilter ? '当前筛选条件下没有角色卡。' : '当前还没有角色卡。'}
           </div>
         )}
       </div>

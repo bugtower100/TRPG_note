@@ -1,5 +1,7 @@
+import { getAutomaticBackupStatus, updateAutomaticBackupSettings, runAutomaticBackupNow } from '../generated/api';
+import { getGeneratedApiClient } from './generatedApiClient';
 import type { UserProfile } from '../types';
-import { buildUserHeaders, parseJsonResponse } from './apiClient';
+import { buildUserHeaders } from './apiClient';
 
 export interface AutomaticBackupSettings {
   enabled: boolean;
@@ -23,24 +25,19 @@ export interface AutomaticBackupStatus {
   lastError?: string;
 }
 
-const request = async <T>(path: string, user: UserProfile, init?: RequestInit) => {
-  const response = await fetch(path, {
-    ...init,
-    headers: {
-      ...buildUserHeaders(user, { includeJson: Boolean(init?.body) }),
-      ...(init?.headers || {}),
-    },
-  });
-  return parseJsonResponse<T>(response, '自动备份请求失败');
-};
+const options = (user: UserProfile) => ({
+  client: getGeneratedApiClient(),
+  headers: buildUserHeaders(user),
+});
 
 export const automaticBackupService = {
-  getStatus: (user: UserProfile) => request<AutomaticBackupStatus>('/api/backups/automatic', user),
-  updateSettings: (user: UserProfile, settings: AutomaticBackupSettings) =>
-    request<AutomaticBackupStatus>('/api/backups/automatic/settings', user, {
-      method: 'PUT',
-      body: JSON.stringify(settings),
-    }),
-  runNow: (user: UserProfile) =>
-    request<AutomaticBackupFile>('/api/backups/automatic/run', user, { method: 'POST' }),
+  async getStatus(user: UserProfile): Promise<AutomaticBackupStatus> {
+    return (await getAutomaticBackupStatus(options(user))).data;
+  },
+  async updateSettings(user: UserProfile, settings: AutomaticBackupSettings): Promise<AutomaticBackupStatus> {
+    return (await updateAutomaticBackupSettings({ ...options(user), body: settings })).data;
+  },
+  async runNow(user: UserProfile): Promise<AutomaticBackupFile> {
+    return (await runAutomaticBackupNow(options(user))).data;
+  },
 };

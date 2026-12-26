@@ -66,12 +66,8 @@ func (docs *backupCampaignDocuments) valid() bool {
 	if docs == nil || docs.CharacterSheets == nil || docs.LocationMaps == nil || docs.MapDrawings == nil || docs.Shares == nil || docs.Versions == nil {
 		return false
 	}
-	sheets := make(map[string]bool, len(docs.CharacterSheets))
-	for _, sheet := range docs.CharacterSheets {
-		if strings.TrimSpace(sheet.ID) == "" || sheets[sheet.ID] {
-			return false
-		}
-		sheets[sheet.ID] = true
+	if !validPackagedCharacterSheets(docs.CharacterSheets) {
+		return false
 	}
 	maps := make(map[string]bool, len(docs.LocationMaps))
 	for _, item := range docs.LocationMaps {

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"btr/server/internal/resource"
+
 	"archive/zip"
 	"bytes"
 	"encoding/json"
@@ -16,9 +18,9 @@ import (
 
 func TestPastedImageRename(t *testing.T) {
 	base := t.TempDir()
-	root := filepath.Join(base, resourceRootRef)
+	root := filepath.Join(base, resource.RootRef)
 	router := gin.New()
-	registerResourceUploadRoutes(router.Group("/api/resources"), root)
+	resource.RegisterRoutes(router.Group("/api/resources"), nil, base, root, func(c *gin.Context) { c.Next() })
 	upload := func(prefix, contents string) map[string]string {
 		t.Helper()
 		var body bytes.Buffer
@@ -67,11 +69,11 @@ func TestPastedImageRename(t *testing.T) {
 	}
 	rename(first, second["displayName"], token, 409)
 	saved := rename(first, "门厅 暗格", token, 200)
-	if saved["displayName"] != "门厅 暗格" || !strings.HasSuffix(saved["ref"], "__门厅_暗格.webp") || saved["url"] != buildResourceURL(saved["ref"]) {
+	if saved["displayName"] != "门厅 暗格" || !strings.HasSuffix(saved["ref"], "__门厅_暗格.webp") || saved["url"] != resource.URL(saved["ref"]) {
 		t.Fatal(saved)
 	}
 	rename(first, "旧操作", token, 404)
-	if old, ok := resolveResourceRef(base, first["ref"]); !ok || old != saved["ref"] {
+	if old, ok := resource.Resolve(base, first["ref"]); !ok || old != saved["ref"] {
 		t.Fatal("old image reference is broken")
 	}
 	duplicate := upload("其他条目", "picture A")
@@ -82,9 +84,11 @@ func TestPastedImageRename(t *testing.T) {
 	if !strings.HasSuffix(ordinary["ref"], "__clipboard-73xa0.webp") || ordinary["renameToken"] != "" {
 		t.Fatal("ordinary uploads changed")
 	}
-	_, items, err := scanResourceLibrary(root)
-	if err != nil || len(items) != 3 {
-		t.Fatalf("unexpected library: %v %v", items, err)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest("GET", "/api/resources/list", nil))
+	var listing struct{ Items []gin.H }
+	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &listing) != nil || len(listing.Items) != 3 {
+		t.Fatalf("unexpected library: %d %s", rec.Code, rec.Body)
 	}
 	for _, item := range []map[string]string{first, saved} {
 		var archive bytes.Buffer
@@ -95,7 +99,7 @@ func TestPastedImageRename(t *testing.T) {
 		}
 	}
 	for _, item := range []map[string]string{saved, second} {
-		content, err := os.ReadFile(resourceRefToFullPath(base, item["ref"]))
+		content, err := os.ReadFile(resource.FullPath(base, item["ref"]))
 		if err != nil || !bytes.HasPrefix(content, []byte("picture ")) {
 			t.Fatal("invalid file")
 		}

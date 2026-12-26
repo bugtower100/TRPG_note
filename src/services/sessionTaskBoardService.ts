@@ -1,14 +1,13 @@
-import { getSessionTasks as getGeneratedSessionTasks } from '../generated/api';
+import {
+  endSessionTaskLease as endGeneratedSessionTaskLease,
+  getSessionTasks as getGeneratedSessionTasks,
+  refreshSessionTaskLease as refreshGeneratedSessionTaskLease,
+  startSessionTaskLease as startGeneratedSessionTaskLease,
+  updateSessionTasks as updateGeneratedSessionTasks,
+} from '../generated/api';
 import { CampaignMemberRole, SessionTask, SessionTaskBoardDocument, UserProfile } from '../types';
 import { buildUserHeaders } from './apiClient';
-import {
-  buildCollaborationHeaders,
-  parseCollaborationResponse,
-  checkLeaseRelease,
-  rethrowGeneratedCollaborationError,
-  unwrapGeneratedResponse,
-  type CollaborationErrorPayload,
-} from './collaborationApi';
+import { callGeneratedCollaboration, type CollaborationErrorPayload } from './collaborationApi';
 import { getGeneratedApiClient } from './generatedApiClient';
 
 class SessionTaskBoardService {
@@ -19,56 +18,39 @@ class SessionTaskBoardService {
   ): string {
     if (!payload) return fallbackText || `HTTP ${status}`;
     if (payload.error === 'lease_conflict') {
-      const username = payload.activeLease?.username || '其他人';
-      return `${username} 正在编辑任务看板，请稍后再试`;
+      return `${payload.activeLease?.username || '其他人'} 正在编辑任务看板，请稍后再试`;
     }
-    if (payload.error === 'lease_missing') {
-      return '当前编辑状态已失效，请重新进入编辑';
-    }
+    if (payload.error === 'lease_missing') return '当前编辑状态已失效，请重新进入编辑';
     if (payload.error === 'version_conflict') {
       return `内容已被更新，请刷新后重试（当前版本 ${payload.version ?? '未知'}）`;
     }
-    if (payload.error === 'forbidden') {
-      return '你没有权限执行这个操作';
-    }
-    if (payload.error === 'forbidden_delete') {
-      return '仅管理者可以删除任务';
-    }
-    if (payload.error === 'forbidden_view') {
-      return 'GM 已将任务看板设置为 PL 不可查看';
-    }
-    if (payload.error === 'forbidden_edit') {
-      return 'GM 已将任务看板设置为 PL 不可编辑';
-    }
-    if (payload.error === 'missing_identity') {
-      return '当前用户信息缺失，请重新登录后再试';
-    }
-    if (typeof payload.error === 'string' && payload.error.trim()) {
-      return payload.error;
-    }
-    return fallbackText || `HTTP ${status}`;
+    if (payload.error === 'forbidden') return '你没有权限执行这个操作';
+    if (payload.error === 'forbidden_delete') return '仅管理者可以删除任务';
+    if (payload.error === 'forbidden_view') return 'GM 已将任务看板设置为 PL 不可查看';
+    if (payload.error === 'forbidden_edit') return 'GM 已将任务看板设置为 PL 不可编辑';
+    if (payload.error === 'missing_identity') return '当前用户信息缺失，请重新登录后再试';
+    return payload.error?.trim() || fallbackText || `HTTP ${status}`;
   }
 
-  private async parseResponse<T>(response: Response): Promise<T> {
-    return parseCollaborationResponse<T, SessionTaskBoardDocument>(response, {
+  private call<T>(run: () => Promise<{ data?: unknown }>, allowMissingLease = false) {
+    return callGeneratedCollaboration<T, SessionTaskBoardDocument>(run, {
       remoteFieldNames: ['remoteDoc'],
       messageFromPayload: this.messageFromPayload.bind(this),
-    });
+    }, allowMissingLease);
+  }
+
+  private options(user: UserProfile | null, campaignId: string, includeJson = false) {
+    return {
+      client: getGeneratedApiClient(),
+      headers: buildUserHeaders(user, { campaignId, includeJson }),
+    };
   }
 
   async getTaskBoard(campaignId: string, user: UserProfile | null): Promise<SessionTaskBoardDocument> {
-    try {
-      return unwrapGeneratedResponse(await getGeneratedSessionTasks({
-        client: getGeneratedApiClient(),
-        headers: buildUserHeaders(user, { campaignId }),
-        path: { campaignId },
-      })) as SessionTaskBoardDocument;
-    } catch (error) {
-      rethrowGeneratedCollaborationError<SessionTaskBoardDocument>(error, {
-        remoteFieldNames: ['remoteDoc'],
-        messageFromPayload: this.messageFromPayload.bind(this),
-      });
-    }
+    return this.call<SessionTaskBoardDocument>(() => getGeneratedSessionTasks({
+      ...this.options(user, campaignId),
+      path: { campaignId },
+    }));
   }
 
   async saveTaskBoard(
@@ -83,36 +65,32 @@ class SessionTaskBoardService {
     },
     keepalive = false
   ): Promise<SessionTaskBoardDocument> {
-    const response = await fetch(`/api/campaigns/${campaignId}/session-tasks`, {
-      method: 'PUT',
+    return this.call<SessionTaskBoardDocument>(() => updateGeneratedSessionTasks({
+      ...this.options(user, campaignId, true),
+      path: { campaignId },
+      body: payload,
       keepalive,
-      headers: buildCollaborationHeaders(user, campaignId),
-      body: JSON.stringify(payload),
-    });
-    return this.parseResponse<SessionTaskBoardDocument>(response);
+    }));
   }
 
-  async startLease(campaignId: string, user: UserProfile | null, role: CampaignMemberRole): Promise<SessionTaskBoardDocument> {
-    const response = await fetch(`/api/campaigns/${campaignId}/session-tasks/lease/start`, {
-      method: 'POST',
-      headers: buildCollaborationHeaders(user, campaignId),
-      body: JSON.stringify({ role }),
-    });
-    return this.parseResponse<SessionTaskBoardDocument>(response);
+  async startLease(campaignId: string, user: UserProfile | null, _role: CampaignMemberRole): Promise<SessionTaskBoardDocument> {
+    return this.call<SessionTaskBoardDocument>(() => startGeneratedSessionTaskLease({
+      ...this.options(user, campaignId, true),
+      path: { campaignId },
+    }));
   }
 
   async refreshLease(
     campaignId: string,
     user: UserProfile | null,
-    role: CampaignMemberRole,
+    _role: CampaignMemberRole,
     leaseStartedAt?: number | null
   ): Promise<SessionTaskBoardDocument> {
-    const response = await fetch(`/api/campaigns/${campaignId}/session-tasks/lease/refresh`, {
-      method: 'POST',
-      headers: buildCollaborationHeaders(user, campaignId),
-      body: JSON.stringify({ role, leaseStartedAt }),
-    });
-    return this.parseResponse<SessionTaskBoardDocument>(response);
+    return this.call<SessionTaskBoardDocument>(() => refreshGeneratedSessionTaskLease({
+      ...this.options(user, campaignId, true),
+      path: { campaignId },
+      body: { leaseStartedAt },
+    }));
   }
 
   async endLease(
@@ -121,13 +99,12 @@ class SessionTaskBoardService {
     leaseStartedAt?: number | null,
     keepalive = false
   ): Promise<void> {
-    const response = await fetch(`/api/campaigns/${campaignId}/session-tasks/lease/end`, {
-      method: 'POST',
-      headers: buildCollaborationHeaders(user, campaignId),
-      body: JSON.stringify({ leaseStartedAt }),
+    await this.call<void>(() => endGeneratedSessionTaskLease({
+      ...this.options(user, campaignId, true),
+      path: { campaignId },
+      body: { leaseStartedAt },
       keepalive,
-    });
-    await checkLeaseRelease(response, this.messageFromPayload.bind(this));
+    }), true);
   }
 }
 

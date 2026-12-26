@@ -1,5 +1,6 @@
 export const queryKeys = {
   campaigns: {
+    byId: (campaignId: string) => ['campaigns', campaignId] as const,
     v2List: (userId?: string) => ['campaigns', 'v2-list', userId ?? 'anonymous'] as const,
     publicList: (userId?: string) => ['campaigns', 'public', userId ?? 'anonymous'] as const,
     config: (campaignId: string, userId?: string) => ['campaigns', campaignId, 'config', userId ?? 'anonymous'] as const,
@@ -18,5 +19,8 @@ export const queryKeys = {
       ['campaigns', campaignId, 'character-sheets', userId ?? 'anonymous'] as const,
     characterSheetDetail: (campaignId: string, sheetId: string, userId?: string) =>
       ['campaigns', campaignId, 'character-sheets', sheetId, userId ?? 'anonymous'] as const,
+    recycleBin: (campaignId: string, userId?: string) =>
+      ['campaigns', campaignId, 'recycle-bin', userId ?? 'anonymous'] as const,
   },
+  resources: ['resources', 'library'] as const,
 };

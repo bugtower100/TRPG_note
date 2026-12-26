@@ -2,12 +2,12 @@ import { isAndroidOffline } from '../../../utils/offlineMode';
 import React, { useMemo } from 'react';
 import type { CharacterSheetDocument } from '../../../generated/api';
 import { buildResourceFileUrl } from '../../../services/resourceService';
-import TemplateFields from './TemplateFields';
+import TemplateFields, { SheetTemplateLabel } from './TemplateFields';
 import CardTransfer from './CardTransfer';
 import type { CampaignMember, Character } from '../../../types';
 import {
   dndSkillCards,
-  formatCharacterSheetSystem,
+  isBuiltinSystem,
   formatCharacterSheetPermission,
   formatSignedNumber,
   formatCharacterSheetVisibility,
@@ -57,10 +57,11 @@ const CharacterSheetPreview: React.FC<CharacterSheetPreviewProps> = ({
   }, [members, sheet]);
 
   const tags = getStringArrayValue(sheet.payload.base.tags);
-  const template = getRecord(sheet.payload[sheet.system]?.sheetTemplate);
+  const builtin = isBuiltinSystem(sheet.system);
   const avatarPath = sheet.avatarAssetPath || sheet.payload.base.avatarAssetPath || '';
 
   const quickCards = useMemo(() => {
+    if (!isBuiltinSystem(sheet.system)) return [];
     if (sheet.system === 'dnd5e') {
       const dnd = getRecord(sheet.payload.dnd5e);
       const derived = getRecord(dnd.derived);
@@ -91,6 +92,7 @@ const CharacterSheetPreview: React.FC<CharacterSheetPreviewProps> = ({
   }, [sheet]);
 
   const statGrid = useMemo(() => {
+    if (!isBuiltinSystem(sheet.system)) return [];
     if (sheet.system === 'dnd5e') {
       const dnd = getRecord(sheet.payload.dnd5e);
       const stats = getRecord(dnd.stats);
@@ -119,6 +121,7 @@ const CharacterSheetPreview: React.FC<CharacterSheetPreviewProps> = ({
   }, [sheet]);
 
   const skillCards = useMemo(() => {
+    if (!isBuiltinSystem(sheet.system)) return [];
     if (sheet.system === 'dnd5e') {
       return dndSkillCards(getRecord(sheet.payload.dnd5e));
     }
@@ -142,6 +145,7 @@ const CharacterSheetPreview: React.FC<CharacterSheetPreviewProps> = ({
   }, [sheet]);
 
   const extraDetails = useMemo(() => {
+    if (!isBuiltinSystem(sheet.system)) return [];
     if (sheet.system === 'dnd5e') {
       const dnd = getRecord(sheet.payload.dnd5e);
       const derived = getRecord(dnd.derived);
@@ -182,9 +186,8 @@ const CharacterSheetPreview: React.FC<CharacterSheetPreviewProps> = ({
             )}
             <div className="space-y-2 min-w-0">
               <div className="flex flex-wrap gap-2">
-                <span className="px-2.5 py-1 rounded-full text-xs border border-theme theme-text-secondary">
-                  {formatCharacterSheetSystem(sheet.system)}
-                  {template.id && template.id !== sheet.system && ' · ' + getStringValue(template.name)}
+                <span className="break-words px-2.5 py-1 rounded-full text-xs border border-theme theme-text-secondary">
+                  <SheetTemplateLabel sheet={sheet} />
                 </span>
                 {!isAndroidOffline && <><span className="px-2.5 py-1 rounded-full text-xs border border-theme theme-text-secondary">
                   {formatCharacterSheetVisibility(sheet.visibility)}
@@ -216,13 +219,13 @@ const CharacterSheetPreview: React.FC<CharacterSheetPreviewProps> = ({
           {canEditSheet && (
             <div className="flex flex-wrap items-center gap-2">
               <CardTransfer sheet={sheet} busy={busy} />
-              <button
+              {builtin && <button
                 type="button"
                 onClick={onOpenImport}
                 className="px-3 py-1.5 rounded border border-theme hover:bg-primary-light text-sm"
               >
                 文本导入覆盖
-              </button>
+              </button>}
               <button
                 type="button"
                 onClick={onStartEdit}
@@ -242,19 +245,19 @@ const CharacterSheetPreview: React.FC<CharacterSheetPreviewProps> = ({
           )}
         </div>
 
-        <div className="mt-4 grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+        {builtin && <div className="mt-4 grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
           {quickCards.map((item) => (
             <div key={item.label} className="rounded-xl border border-theme bg-theme-card/70 px-3 py-3">
               <div className="text-xs uppercase tracking-wide theme-text-secondary">{item.label}</div>
               <div className="mt-1 text-lg font-semibold break-words">{item.value}</div>
             </div>
           ))}
-        </div>
+        </div>}
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.3fr)_340px] gap-5">
         <div className="space-y-5 min-w-0">
-          <section className="page-section">
+          {builtin && <section className="page-section">
             <div className="text-sm font-medium mb-3">属性卡面</div>
             <div className={`grid gap-3 ${sheet.system === 'dnd5e' ? 'grid-cols-2 md:grid-cols-3 xl:grid-cols-6' : 'grid-cols-2 md:grid-cols-4'}`}>
               {statGrid.map(([label, value]) => (
@@ -269,10 +272,10 @@ const CharacterSheetPreview: React.FC<CharacterSheetPreviewProps> = ({
                 </div>
               ))}
             </div>
-          </section>
+          </section>}
 
           <TemplateFields sheet={sheet} />
-          <section className="page-section">
+          {builtin && <section className="page-section">
             <div className="text-sm font-medium mb-3">{sheet.system === 'dnd5e' ? '技能' : '技能列表'}</div>
             {skillCards.length > 0 ? (
               <div className={`grid gap-3 ${sheet.system === 'dnd5e' ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-2 md:grid-cols-3'}`}>
@@ -293,9 +296,9 @@ const CharacterSheetPreview: React.FC<CharacterSheetPreviewProps> = ({
                 {sheet.system === 'dnd5e' ? '当前还没有技能熟练度数据。' : '当前还没有技能条目。'}
               </div>
             )}
-          </section>
+          </section>}
 
-          <section className="page-section">
+          {builtin && <section className="page-section">
             <div className="text-sm font-medium mb-3">补充信息</div>
             <div className="grid grid-cols-1 gap-3 text-sm">
               {extraDetails.map((line) => (
@@ -304,7 +307,7 @@ const CharacterSheetPreview: React.FC<CharacterSheetPreviewProps> = ({
                 </div>
               ))}
             </div>
-          </section>
+          </section>}
 
           <section className="page-section">
             <div className="text-sm font-medium mb-3">人物信息</div>

@@ -1,3 +1,5 @@
+import { listBackupDocuments } from '../generated/api';
+import { getGeneratedApiClient } from './generatedApiClient';
 import { UserProfile } from '../types';
 import { downloadResponse } from '../utils/fileDownload';
 import { buildUserHeaders, readApiPayload } from './apiClient';
@@ -133,9 +135,11 @@ export const backupService = {
   },
 
   async listDocuments(user: UserProfile, signal: AbortSignal): Promise<CampaignAttachment[]> {
-    const response = await fetch('/api/backups/documents', { headers: buildUserHeaders(user), signal });
-    if (!response.ok) throw new Error(await readBackupError(response, '读取原文失败'));
-    return response.json();
+    const { data, error } = await listBackupDocuments({
+      client: getGeneratedApiClient(), headers: buildUserHeaders(user), signal, throwOnError: false,
+    });
+    if (error) throw new Error(error.error === 'forbidden' ? '只有 GM 和副 GM 可以管理原文。' : '读取原文失败');
+    return (data ?? []) as CampaignAttachment[];
   },
 
   async exportCampaign(campaignId: string, user: UserProfile | null, includeAssets = true, documentIds: string[] = []) {

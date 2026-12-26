@@ -15,6 +15,17 @@ android/build/
 report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 
 # Runtime data
+/data/
+/server/data/
+/server/.idea/
+/.dbg/
+/.vercel/
+/tmp/
+/debug-import-preview-failure.md
+/server/btr
+/btr
+/server/resource/*
+!/server/resource/version.txt
 campaign_documents/
 pids
 *.pid

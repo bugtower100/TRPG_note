@@ -45,9 +45,10 @@ type CharacterSheetBaseInfo struct {
 }
 
 type CharacterSheetPayload struct {
-	Base  CharacterSheetBaseInfo `json:"base"`
-	CoC7  map[string]any         `json:"coc7,omitempty"`
-	Dnd5e map[string]any         `json:"dnd5e,omitempty"`
+	Base   CharacterSheetBaseInfo `json:"base"`
+	CoC7   map[string]any         `json:"coc7,omitempty"`
+	Dnd5e  map[string]any         `json:"dnd5e,omitempty"`
+	Custom map[string]any         `json:"custom,omitempty"`
 }
 
 type CharacterSheetMemberPermission struct {
@@ -99,12 +100,11 @@ func (e *CharacterSheetConflictError) Error() string {
 }
 
 func normalizeCharacterSheetSystem(raw string) string {
-	switch strings.TrimSpace(raw) {
-	case characterSheetSystemDnd5e:
-		return characterSheetSystemDnd5e
-	default:
+	// Old sheets and create requests could omit the system.
+	if raw == "" {
 		return characterSheetSystemCoC7
 	}
+	return raw
 }
 
 func normalizeCharacterSheetVisibility(raw string) string {
@@ -189,10 +189,13 @@ func normalizeCharacterSheet(doc CharacterSheetDocument) CharacterSheetDocument 
 	}
 	doc.Name = strings.TrimSpace(doc.Name)
 	if doc.Name == "" {
-		if doc.System == characterSheetSystemDnd5e {
+		switch doc.System {
+		case characterSheetSystemDnd5e:
 			doc.Name = "新的 DND 角色卡"
-		} else {
+		case characterSheetSystemCoC7:
 			doc.Name = "新的 CoC 角色卡"
+		default:
+			doc.Name = "新的角色卡"
 		}
 	}
 	doc.Summary = strings.TrimSpace(doc.Summary)
@@ -205,16 +208,15 @@ func normalizeCharacterSheet(doc CharacterSheetDocument) CharacterSheetDocument 
 	if doc.Payload.Base.Tags == nil {
 		doc.Payload.Base.Tags = []string{}
 	}
-	if doc.System == characterSheetSystemDnd5e {
+	switch doc.System {
+	case characterSheetSystemDnd5e:
 		if doc.Payload.Dnd5e == nil {
 			doc.Payload.Dnd5e = defaultCharacterSheetPayload(characterSheetSystemDnd5e).Dnd5e
 		}
-		doc.Payload.CoC7 = nil
-	} else {
+	case characterSheetSystemCoC7:
 		if doc.Payload.CoC7 == nil {
 			doc.Payload.CoC7 = defaultCharacterSheetPayload(characterSheetSystemCoC7).CoC7
 		}
-		doc.Payload.Dnd5e = nil
 	}
 	return doc
 }
@@ -293,7 +295,7 @@ func defaultCharacterSheetPayload(system string) CharacterSheetPayload {
 				"表演": 0,
 			},
 		}
-	} else {
+	} else if system == characterSheetSystemCoC7 {
 		payload.CoC7 = map[string]any{
 			"occupation": "",
 			"stats": map[string]any{
@@ -334,19 +336,11 @@ func defaultCharacterSheetPayload(system string) CharacterSheetPayload {
 func newCharacterSheetDocument(campaignID, userID, username string, req CharacterSheetCreateRequest) CharacterSheetDocument {
 	now := time.Now().UnixMilli()
 	system := normalizeCharacterSheetSystem(req.System)
-	name := strings.TrimSpace(req.Name)
-	if name == "" {
-		if system == characterSheetSystemDnd5e {
-			name = "新的 DND 角色卡"
-		} else {
-			name = "新的 CoC 角色卡"
-		}
-	}
 	doc := CharacterSheetDocument{
 		ID:                uuid.NewString(),
 		CampaignID:        campaignID,
 		LinkedEntityID:    strings.TrimSpace(req.EntityID),
-		Name:              name,
+		Name:              req.Name,
 		System:            system,
 		Summary:           strings.TrimSpace(req.Summary),
 		Visibility:        "owner_only",
@@ -504,6 +498,9 @@ func characterSheetRowID(sheetID string) string {
 }
 
 func saveCharacterSheet(tx *gorm.DB, doc CharacterSheetDocument) error {
+	if !validCharacterSheetPayload(doc.System, doc.Payload) {
+		return errInvalidSheetSystem
+	}
 	doc = normalizeCharacterSheet(doc)
 	payload, err := json.Marshal(doc)
 	if err != nil {
@@ -532,6 +529,11 @@ func saveCharacterSheet(tx *gorm.DB, doc CharacterSheetDocument) error {
 }
 
 func createCharacterSheet(db *gorm.DB, campaignID, userID, username string, req CharacterSheetCreateRequest) (CharacterSheetDocument, error) {
+	if req.Payload != nil && (req.System == "" ||
+		req.System == characterSheetSystemCoC7 && req.Payload.CoC7 == nil ||
+		req.System == characterSheetSystemDnd5e && req.Payload.Dnd5e == nil) {
+		return CharacterSheetDocument{}, errInvalidSheetSystem
+	}
 	doc := newCharacterSheetDocument(campaignID, userID, username, req)
 	if err := db.Transaction(func(tx *gorm.DB) error {
 		return saveCharacterSheet(tx, doc)
@@ -556,6 +558,9 @@ func updateCharacterSheet(db *gorm.DB, campaignID, sheetID, userID, username str
 		return CharacterSheetDocument{}, &CharacterSheetConflictError{Current: current}
 	}
 	next := req.Sheet
+	if !compatibleSheetTemplates(current, next) {
+		return CharacterSheetDocument{}, errInvalidSheetSystem
+	}
 	next.ID = current.ID
 	next.CampaignID = current.CampaignID
 	next = sanitizeCharacterSheetAccessControls(current, next, cfg, userID, role)

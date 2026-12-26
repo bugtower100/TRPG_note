@@ -10,6 +10,8 @@ import { useCampaignMemberRole } from '../hooks/useCampaignMemberRole';
 import DocumentPane from '../features/prep-documents/DocumentPane';
 import { OpenDocumentContext, ExcerptContext, type ExcerptTarget } from '../features/prep-documents/excerptContext';
 import { parseSource, splitSourceLabel, type DocumentSource } from '../features/prep-documents/documentSources';
+import { getHealth } from '../generated/api';
+import { getGeneratedApiClient } from '../services/generatedApiClient';
 import UploadQueue, { type UploadQueueHandle } from '../features/prep-documents/UploadQueue';
 import { GuideHelpButton, GuideId } from './common/InteractiveGuide';
 import ConfirmDialog from './common/ConfirmDialog';
@@ -233,9 +235,8 @@ const Layout: React.FC = () => {
       const timeout = window.setTimeout(() => requestController.abort(), 8000);
       const startedAt = performance.now();
       try {
-        const response = await fetch('/api/storage/health', { signal: requestController.signal, cache: 'no-store' });
-        const payload = await response.json();
-        const online = response.ok && payload.status === 'ok';
+        const { data } = await getHealth({ client: getGeneratedApiClient(), signal: requestController.signal, cache: 'no-store' });
+        const online = data?.status === 'ok';
         if (active) setBackendStatus({ online, latencyMs: online ? Math.round(performance.now() - startedAt) : undefined, checkedAt: Date.now() });
       } catch {
         if (active) setBackendStatus({ online: false, checkedAt: Date.now() });

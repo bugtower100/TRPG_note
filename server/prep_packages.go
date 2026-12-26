@@ -1,6 +1,8 @@
 package main
 
 import (
+	"btr/server/internal/resource"
+
 	"archive/zip"
 	"bytes"
 	"encoding/json"
@@ -364,7 +366,7 @@ func collectPrepResourceRefs(content prepPackageContent) ([]string, error) {
 		return nil, err
 	}
 	refs := map[string]struct{}{}
-	collectResourceRefsFromValue(generic, refs)
+	resource.CollectRefs(generic, refs)
 	result := make([]string, 0, len(refs))
 	for ref := range refs {
 		result = append(result, ref)
@@ -445,7 +447,7 @@ func readPrepPackage(reader *zip.Reader, loadAssets bool) (prepPackageManifest, 
 		if !loadAssets || !strings.HasPrefix(cleanName, "assets/") {
 			continue
 		}
-		ref, ok := normalizeBackupResourceRef(strings.TrimPrefix(cleanName, "assets/"))
+		ref, ok := resource.NormalizeBackupRef(strings.TrimPrefix(cleanName, "assets/"))
 		if !ok {
 			return manifest, content, nil, fmt.Errorf("invalid_asset_path")
 		}
@@ -465,6 +467,9 @@ func readPrepPackage(reader *zip.Reader, loadAssets bool) (prepPackageManifest, 
 	}
 	if prepContentItemCount(content) == 0 {
 		return manifest, content, nil, fmt.Errorf("empty_package")
+	}
+	if !validPackagedCharacterSheets(content.CharacterSheets) {
+		return manifest, content, nil, fmt.Errorf("invalid_package")
 	}
 	if err := bindPackageDocuments(reader, content.Documents); err != nil {
 		return manifest, content, nil, err
@@ -530,17 +535,19 @@ func preferredPrepIDs(content, current prepPackageContent) map[string]string {
 	for _, collection := range collections {
 		preferredPrepMapIDs(collection.incoming, collection.current, collection.key, result)
 	}
-	currentSheetsByName := make(map[string]string, len(current.CharacterSheets))
-	for _, sheet := range current.CharacterSheets {
+	currentSheetsByName := make(map[string][]*CharacterSheetDocument, len(current.CharacterSheets))
+	for i := range current.CharacterSheets {
+		sheet := &current.CharacterSheets[i]
 		if key := prepNameKey(sheet.Name); key != "" {
-			if _, exists := currentSheetsByName[key]; !exists {
-				currentSheetsByName[key] = sheet.ID
-			}
+			currentSheetsByName[key] = append(currentSheetsByName[key], sheet)
 		}
 	}
 	for _, sheet := range content.CharacterSheets {
-		if id := currentSheetsByName[prepNameKey(sheet.Name)]; id != "" {
-			result[entityMapKey("characterSheets", sheet.ID)] = id
+		for _, prior := range currentSheetsByName[prepNameKey(sheet.Name)] {
+			if prior.ID != "" && compatibleSheetTemplates(*prior, sheet) {
+				result[entityMapKey("characterSheets", sheet.ID)] = prior.ID
+				break
+			}
 		}
 	}
 	currentMapsByName := make(map[string]string, len(current.LocationMaps))
@@ -1008,7 +1015,7 @@ func importPrepContent(
 	referenced, _ := collectPrepResourceRefs(content)
 	missing := 0
 	for _, ref := range referenced {
-		if _, err := os.Stat(resourceRefToFullPath(assetBaseDir, ref)); err != nil {
+		if _, err := os.Stat(resource.FullPath(assetBaseDir, ref)); err != nil {
 			missing++
 		}
 	}

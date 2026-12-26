@@ -1,17 +1,23 @@
 import {
+  createTeamNote as createGeneratedTeamNote,
+  deleteTeamNote as deleteGeneratedTeamNote,
+  endTeamNoteLease as endGeneratedTeamNoteLease,
   getCampaignConfig as getGeneratedCampaignConfig,
   listPublicCampaigns as listGeneratedPublicCampaigns,
   listTeamNotes as listGeneratedTeamNotes,
+  refreshTeamNoteLease as refreshGeneratedTeamNoteLease,
+  removeCampaignMember as removeGeneratedCampaignMember,
+  reorderTeamNotes as reorderGeneratedTeamNotes,
+  setTeamNoteOrderLock as setGeneratedTeamNoteOrderLock,
+  startTeamNoteLease as startGeneratedTeamNoteLease,
+  updateCampaignConfig as updateGeneratedCampaignConfig,
+  updateCampaignMemberRole as updateGeneratedCampaignMemberRole,
+  updateTeamNote as updateGeneratedTeamNote,
 } from '../generated/api';
 import { CampaignConfig, CampaignMemberRole, CampaignVisibility, PublicCampaignSummary, TeamNoteDocument, UserProfile } from '../types';
 import { buildUserHeaders } from './apiClient';
 import {
-  buildCollaborationHeaders,
-  checkLeaseRelease,
-  parseCollaborationResponse,
-  readCollaborationErrorMessage,
-  rethrowGeneratedCollaborationError,
-  unwrapGeneratedResponse,
+  callGeneratedCollaboration,
   type CollaborationErrorPayload,
 } from './collaborationApi';
 import { getGeneratedApiClient } from './generatedApiClient';
@@ -23,56 +29,40 @@ class TeamNotesService {
     status: number
   ): string {
     if (!payload) return fallbackText || `HTTP ${status}`;
-    if (payload) {
-      if (payload.error === 'lease_conflict') {
-        const username = payload.activeLease?.username || '其他人';
-        return `${username} 正在编辑这条团队笔记，请稍后再试`;
-      }
-      if (payload.error === 'lease_missing') {
-        return '当前编辑状态已失效，请重新进入编辑';
-      }
-      if (payload.error === 'version_conflict') {
-        return `内容已被更新，请刷新后重试（当前版本 ${payload.version ?? '未知'}）`;
-      }
-      if (payload.error === 'forbidden') {
-        return '你没有权限执行这个操作';
-      }
-      if (payload.error === 'join_password_required') {
-        return '进入密码错误或未提供，请重新输入。';
-      }
-      if (payload.error === 'not_found') {
-        return '目标团队笔记不存在或已被删除';
-      }
-      if (payload.error === 'missing_identity') {
-        return '当前用户信息缺失，请重新登录后再试';
-      }
-      if (typeof payload.error === 'string' && payload.error.trim()) {
-        return payload.error;
-      }
+    if (payload.error === 'lease_conflict') {
+      const username = payload.activeLease?.username || '其他人';
+      return `${username} 正在编辑这条团队笔记，请稍后再试`;
     }
-    return fallbackText || `HTTP ${status}`;
+    if (payload.error === 'lease_missing') return '当前编辑状态已失效，请重新进入编辑';
+    if (payload.error === 'version_conflict') {
+      return `内容已被更新，请刷新后重试（当前版本 ${payload.version ?? '未知'}）`;
+    }
+    if (payload.error === 'forbidden') return '你没有权限执行这个操作';
+    if (payload.error === 'join_password_required') return '进入密码错误或未提供，请重新输入。';
+    if (payload.error === 'not_found') return '目标团队笔记不存在或已被删除';
+    if (payload.error === 'missing_identity') return '当前用户信息缺失，请重新登录后再试';
+    return payload.error?.trim() || fallbackText || `HTTP ${status}`;
   }
 
-  private async parseResponse<T>(response: Response): Promise<T> {
-    return parseCollaborationResponse<T, TeamNoteDocument>(response, {
+  private call<T>(run: () => Promise<{ data?: unknown }>, allowMissingLease = false) {
+    return callGeneratedCollaboration<T, TeamNoteDocument>(run, {
       remoteFieldNames: ['remoteNote'],
       messageFromPayload: this.messageFromPayload.bind(this),
-    });
+    }, allowMissingLease);
+  }
+
+  private options(user: UserProfile | null, campaignId: string, includeJson = false) {
+    return {
+      client: getGeneratedApiClient(),
+      headers: buildUserHeaders(user, { campaignId, includeJson }),
+    };
   }
 
   async getConfig(campaignId: string, user: UserProfile | null): Promise<CampaignConfig> {
-    try {
-      return unwrapGeneratedResponse(await getGeneratedCampaignConfig({
-        client: getGeneratedApiClient(),
-        headers: buildUserHeaders(user, { campaignId }),
-        path: { campaignId },
-      })) as CampaignConfig;
-    } catch (error) {
-      rethrowGeneratedCollaborationError<TeamNoteDocument>(error, {
-        remoteFieldNames: ['remoteNote'],
-        messageFromPayload: this.messageFromPayload.bind(this),
-      });
-    }
+    return this.call<CampaignConfig>(() => getGeneratedCampaignConfig({
+      ...this.options(user, campaignId),
+      path: { campaignId },
+    }));
   }
 
   async updateConfig(
@@ -87,20 +77,18 @@ class TeamNotesService {
       clearJoinPassword?: boolean;
     }
   ): Promise<CampaignConfig> {
-    const response = await fetch(`/api/campaigns/${campaignId}/config`, {
-      method: 'PUT',
-      headers: buildCollaborationHeaders(user, campaignId),
-      body: JSON.stringify(payload),
-    });
-    return this.parseResponse<CampaignConfig>(response);
+    return this.call<CampaignConfig>(() => updateGeneratedCampaignConfig({
+      ...this.options(user, campaignId, true),
+      path: { campaignId },
+      body: payload,
+    }));
   }
 
   async removeMember(campaignId: string, memberUserId: string, user: UserProfile | null): Promise<CampaignConfig> {
-    const response = await fetch(`/api/campaigns/${campaignId}/members/${memberUserId}`, {
-      method: 'DELETE',
-      headers: buildCollaborationHeaders(user, campaignId),
-    });
-    return this.parseResponse<CampaignConfig>(response);
+    return this.call<CampaignConfig>(() => removeGeneratedCampaignMember({
+      ...this.options(user, campaignId),
+      path: { campaignId, memberUserId },
+    }));
   }
 
   async updateMemberRole(
@@ -109,36 +97,26 @@ class TeamNotesService {
     role: CampaignMemberRole,
     user: UserProfile | null
   ): Promise<CampaignConfig> {
-    const response = await fetch(`/api/campaigns/${campaignId}/members/${memberUserId}/role`, {
-      method: 'PUT',
-      headers: buildCollaborationHeaders(user, campaignId),
-      body: JSON.stringify({ role }),
-    });
-    return this.parseResponse<CampaignConfig>(response);
+    return this.call<CampaignConfig>(() => updateGeneratedCampaignMemberRole({
+      ...this.options(user, campaignId, true),
+      path: { campaignId, memberUserId },
+      body: { role },
+    }));
   }
 
   async listTeamNotes(campaignId: string, user: UserProfile | null): Promise<TeamNoteDocument[]> {
-    try {
-      return (unwrapGeneratedResponse(await listGeneratedTeamNotes({
-        client: getGeneratedApiClient(),
-        headers: buildUserHeaders(user, { campaignId }),
-        path: { campaignId },
-      })) ?? []) as TeamNoteDocument[];
-    } catch (error) {
-      rethrowGeneratedCollaborationError<TeamNoteDocument>(error, {
-        remoteFieldNames: ['remoteNote'],
-        messageFromPayload: this.messageFromPayload.bind(this),
-      });
-    }
+    return (await this.call<TeamNoteDocument[]>(() => listGeneratedTeamNotes({
+      ...this.options(user, campaignId),
+      path: { campaignId },
+    }))) ?? [];
   }
 
   async createTeamNote(campaignId: string, user: UserProfile | null, title: string): Promise<TeamNoteDocument> {
-    const response = await fetch(`/api/campaigns/${campaignId}/team-notes`, {
-      method: 'POST',
-      headers: buildCollaborationHeaders(user, campaignId),
-      body: JSON.stringify({ title }),
-    });
-    return this.parseResponse<TeamNoteDocument>(response);
+    return this.call<TeamNoteDocument>(() => createGeneratedTeamNote({
+      ...this.options(user, campaignId, true),
+      path: { campaignId },
+      body: { title },
+    }));
   }
 
   async saveTeamNote(
@@ -148,13 +126,12 @@ class TeamNotesService {
     payload: { title: string; content: string; expectedVersion?: number; leaseStartedAt?: number | null },
     keepalive = false
   ): Promise<TeamNoteDocument> {
-    const response = await fetch(`/api/campaigns/${campaignId}/team-notes/${noteId}`, {
-      method: 'PUT',
+    return this.call<TeamNoteDocument>(() => updateGeneratedTeamNote({
+      ...this.options(user, campaignId, true),
+      path: { campaignId, noteId },
+      body: payload,
       keepalive,
-      headers: buildCollaborationHeaders(user, campaignId),
-      body: JSON.stringify(payload),
-    });
-    return this.parseResponse<TeamNoteDocument>(response);
+    }));
   }
 
   async setTeamNoteOrderLock(
@@ -163,12 +140,11 @@ class TeamNotesService {
     user: UserProfile | null,
     locked: boolean
   ): Promise<TeamNoteDocument> {
-    const response = await fetch(`/api/campaigns/${campaignId}/team-notes/${noteId}/order-lock`, {
-      method: 'PUT',
-      headers: buildCollaborationHeaders(user, campaignId),
-      body: JSON.stringify({ locked }),
-    });
-    return this.parseResponse<TeamNoteDocument>(response);
+    return this.call<TeamNoteDocument>(() => setGeneratedTeamNoteOrderLock({
+      ...this.options(user, campaignId, true),
+      path: { campaignId, noteId },
+      body: { locked },
+    }));
   }
 
   async reorderTeamNotes(
@@ -176,36 +152,32 @@ class TeamNotesService {
     user: UserProfile | null,
     orderedIds: string[]
   ): Promise<TeamNoteDocument[]> {
-    const response = await fetch(`/api/campaigns/${campaignId}/team-notes/order`, {
-      method: 'PUT',
-      headers: buildCollaborationHeaders(user, campaignId),
-      body: JSON.stringify({ orderedIds }),
-    });
-    return this.parseResponse<TeamNoteDocument[]>(response);
+    return this.call<TeamNoteDocument[]>(() => reorderGeneratedTeamNotes({
+      ...this.options(user, campaignId, true),
+      path: { campaignId },
+      body: { orderedIds },
+    }));
   }
 
-  async startLease(campaignId: string, noteId: string, user: UserProfile | null, role: CampaignMemberRole): Promise<TeamNoteDocument> {
-    const response = await fetch(`/api/campaigns/${campaignId}/team-notes/${noteId}/lease/start`, {
-      method: 'POST',
-      headers: buildCollaborationHeaders(user, campaignId),
-      body: JSON.stringify({ role }),
-    });
-    return this.parseResponse<TeamNoteDocument>(response);
+  async startLease(campaignId: string, noteId: string, user: UserProfile | null, _role: CampaignMemberRole): Promise<TeamNoteDocument> {
+    return this.call<TeamNoteDocument>(() => startGeneratedTeamNoteLease({
+      ...this.options(user, campaignId, true),
+      path: { campaignId, noteId },
+    }));
   }
 
   async refreshLease(
     campaignId: string,
     noteId: string,
     user: UserProfile | null,
-    role: CampaignMemberRole,
+    _role: CampaignMemberRole,
     leaseStartedAt?: number | null
   ): Promise<TeamNoteDocument> {
-    const response = await fetch(`/api/campaigns/${campaignId}/team-notes/${noteId}/lease/refresh`, {
-      method: 'POST',
-      headers: buildCollaborationHeaders(user, campaignId),
-      body: JSON.stringify({ role, leaseStartedAt }),
-    });
-    return this.parseResponse<TeamNoteDocument>(response);
+    return this.call<TeamNoteDocument>(() => refreshGeneratedTeamNoteLease({
+      ...this.options(user, campaignId, true),
+      path: { campaignId, noteId },
+      body: { leaseStartedAt },
+    }));
   }
 
   async endLease(
@@ -215,40 +187,26 @@ class TeamNotesService {
     leaseStartedAt?: number | null,
     keepalive = false
   ): Promise<void> {
-    const response = await fetch(`/api/campaigns/${campaignId}/team-notes/${noteId}/lease/end`, {
-      method: 'POST',
-      headers: buildCollaborationHeaders(user, campaignId),
-      body: JSON.stringify({ leaseStartedAt }),
+    await this.call<void>(() => endGeneratedTeamNoteLease({
+      ...this.options(user, campaignId, true),
+      path: { campaignId, noteId },
+      body: { leaseStartedAt },
       keepalive,
-    });
-    await checkLeaseRelease(response, this.messageFromPayload.bind(this));
+    }), true);
   }
 
   async deleteTeamNote(campaignId: string, noteId: string, user: UserProfile | null): Promise<void> {
-    const response = await fetch(`/api/campaigns/${campaignId}/team-notes/${noteId}`, {
-      method: 'DELETE',
-      headers: buildCollaborationHeaders(user, campaignId),
-    });
-    if (!response.ok) {
-      throw new Error(await readCollaborationErrorMessage<TeamNoteDocument>(response, {
-        remoteFieldNames: ['remoteNote'],
-        messageFromPayload: this.messageFromPayload.bind(this),
-      }));
-    }
+    await this.call<void>(() => deleteGeneratedTeamNote({
+      ...this.options(user, campaignId),
+      path: { campaignId, noteId },
+    }));
   }
 
   async listPublicCampaigns(user: UserProfile | null): Promise<PublicCampaignSummary[]> {
-    try {
-      return (unwrapGeneratedResponse(await listGeneratedPublicCampaigns({
-        client: getGeneratedApiClient(),
-        headers: buildUserHeaders(user),
-      })) ?? []) as PublicCampaignSummary[];
-    } catch (error) {
-      rethrowGeneratedCollaborationError<TeamNoteDocument>(error, {
-        remoteFieldNames: ['remoteNote'],
-        messageFromPayload: this.messageFromPayload.bind(this),
-      });
-    }
+    return (await this.call<PublicCampaignSummary[]>(() => listGeneratedPublicCampaigns({
+      client: getGeneratedApiClient(),
+      headers: buildUserHeaders(user),
+    }))) ?? [];
   }
 }
 

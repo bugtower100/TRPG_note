@@ -1,4 +1,3 @@
-import { isAndroidOffline } from '../utils/offlineMode';
 import {
   createCharacterSheet as createGeneratedCharacterSheet,
   deleteCharacterSheet as deleteGeneratedCharacterSheet,
@@ -32,6 +31,10 @@ const mapSheetError = (payload: { error?: string; sheet?: CharacterSheetDocument
       return '后端数据处理失败，请稍后重试。';
     case 'empty_text':
       return '请先输入要识别的角色卡文本。';
+    case 'invalid_sheet_system':
+      return '角色卡系统、模板或字段值不匹配，请核对原模板和字段类型。';
+    case 'invalid_payload':
+      return '角色卡数据格式错误，请检查后重试。';
     default:
       return payload?.error || `HTTP ${status}`;
   }
@@ -39,6 +42,7 @@ const mapSheetError = (payload: { error?: string; sheet?: CharacterSheetDocument
 
 const unwrapGeneratedResponse = <T>(result: { data?: T; error?: unknown }): T => {
   if (result.error) {
+    if (result.error instanceof Error) throw result.error;
     const payload = result.error as { error?: string; sheet?: CharacterSheetDocument; status?: number } | null;
     const status = typeof payload?.status === 'number' ? payload.status : 500;
     throw new Error(mapSheetError(payload, status));
@@ -46,29 +50,10 @@ const unwrapGeneratedResponse = <T>(result: { data?: T; error?: unknown }): T =>
   return result.data as T;
 };
 
-const serializeDebugError = (error: unknown) => {
-  if (error instanceof Error) {
-    const typed = error as Error & { cause?: unknown };
-    return {
-      type: error.name || 'Error',
-      message: error.message,
-      stack: error.stack || '',
-      cause: typed.cause ?? null,
-    };
-  }
-  if (typeof error === 'object' && error !== null) {
-    try {
-      return JSON.parse(JSON.stringify(error));
-    } catch {
-      return { value: String(error) };
-    }
-  }
-  return { value: String(error) };
-};
-
 export const characterSheetService = {
   async list(campaignId: string, user: UserProfile | null): Promise<CharacterSheetSummary[]> {
     return (unwrapGeneratedResponse(await listGeneratedCharacterSheets({
+      throwOnError: false,
       client: getGeneratedApiClient(),
       headers: buildUserHeaders(user, { campaignId }),
       path: { campaignId },
@@ -77,6 +62,7 @@ export const characterSheetService = {
 
   async get(campaignId: string, sheetId: string, user: UserProfile | null): Promise<CharacterSheetDocument> {
     return unwrapGeneratedResponse(await getGeneratedCharacterSheet({
+      throwOnError: false,
       client: getGeneratedApiClient(),
       headers: buildUserHeaders(user, { campaignId }),
       path: { campaignId, sheetId },
@@ -89,6 +75,7 @@ export const characterSheetService = {
     user: UserProfile | null
   ): Promise<CharacterSheetDocument> {
     return unwrapGeneratedResponse(await createGeneratedCharacterSheet({
+      throwOnError: false,
       client: getGeneratedApiClient(),
       headers: buildUserHeaders(user, { campaignId, includeJson: true }),
       path: { campaignId },
@@ -101,73 +88,13 @@ export const characterSheetService = {
     payload: CharacterSheetImportPreviewRequest,
     user: UserProfile | null
   ): Promise<CharacterSheetImportPreview> {
-    // #region debug-point B:service-request
-    if (!isAndroidOffline) fetch('http://127.0.0.1:7777/event', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        sessionId: 'import-preview-failure',
-        runId: 'pre-fix',
-        hypothesisId: 'B',
-        location: 'characterSheetService.ts:previewImport:before',
-        msg: '[DEBUG] characterSheetService previewImport start',
-        data: {
-          campaignId,
-          userId: user?.id || '',
-          systemHint: payload.systemHint || '',
-          textLength: payload.text?.length || 0,
-        },
-        ts: Date.now(),
-      }),
-    }).catch(() => {});
-    // #endregion
-    try {
-      const result = unwrapGeneratedResponse(await previewGeneratedCharacterSheetImport({
-        client: getGeneratedApiClient(),
-        headers: buildUserHeaders(user, { campaignId, includeJson: true }),
-        path: { campaignId },
-        body: payload,
-      })) as CharacterSheetImportPreview;
-      // #region debug-point B:service-success
-      if (!isAndroidOffline) fetch('http://127.0.0.1:7777/event', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          sessionId: 'import-preview-failure',
-          runId: 'pre-fix',
-          hypothesisId: 'B',
-          location: 'characterSheetService.ts:previewImport:success',
-          msg: '[DEBUG] characterSheetService previewImport success',
-          data: {
-            detectedSystem: result.detectedSystem,
-            system: result.system,
-            confidence: result.confidence,
-          },
-          ts: Date.now(),
-        }),
-      }).catch(() => {});
-      // #endregion
-      return result;
-    } catch (error) {
-      // #region debug-point B:service-error
-      if (!isAndroidOffline) fetch('http://127.0.0.1:7777/event', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          sessionId: 'import-preview-failure',
-          runId: 'pre-fix',
-          hypothesisId: 'B',
-          location: 'characterSheetService.ts:previewImport:error',
-          msg: '[DEBUG] characterSheetService previewImport error',
-          data: {
-            error: serializeDebugError(error),
-          },
-          ts: Date.now(),
-        }),
-      }).catch(() => {});
-      // #endregion
-      throw error;
-    }
+    return unwrapGeneratedResponse(await previewGeneratedCharacterSheetImport({
+      throwOnError: false,
+      client: getGeneratedApiClient(),
+      headers: buildUserHeaders(user, { campaignId, includeJson: true }),
+      path: { campaignId },
+      body: payload,
+    })) as CharacterSheetImportPreview;
   },
 
   async update(
@@ -176,6 +103,7 @@ export const characterSheetService = {
     user: UserProfile | null
   ): Promise<CharacterSheetDocument> {
     return unwrapGeneratedResponse(await updateGeneratedCharacterSheet({
+      throwOnError: false,
       client: getGeneratedApiClient(),
       headers: buildUserHeaders(user, { campaignId, includeJson: true }),
       path: { campaignId, sheetId: sheet.id },
@@ -188,6 +116,7 @@ export const characterSheetService = {
 
   async remove(campaignId: string, sheetId: string, user: UserProfile | null): Promise<void> {
     unwrapGeneratedResponse(await deleteGeneratedCharacterSheet({
+      throwOnError: false,
       client: getGeneratedApiClient(),
       headers: buildUserHeaders(user, { campaignId }),
       path: { campaignId, sheetId },

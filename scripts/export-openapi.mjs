@@ -10,11 +10,10 @@ fs.mkdirSync(path.dirname(outputPath), { recursive: true });
 
 const result = spawnSync(
   'go',
-  ['run', '.', '--export-openapi', '..\\openapi\\v2-phase1-openapi.json'],
+  ['run', '.', '--export-openapi', outputPath],
   {
     cwd: serverDir,
     stdio: 'inherit',
-    shell: process.platform === 'win32',
   }
 );
 

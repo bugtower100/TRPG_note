@@ -1,15 +1,11 @@
 package main
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
 	"math"
-	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
-	"time"
 )
 
 type CharacterSheetImportPreviewRequest struct {
@@ -134,45 +130,9 @@ var dndClassSpellAbility = map[string]string{
 	"工匠": "INT", "artificer": "INT",
 }
 
-func reportImportPreviewDebug(hypothesisID, location, msg string, data map[string]any) {
-	payload := map[string]any{
-		"sessionId":    "import-preview-failure",
-		"runId":        "pre-fix",
-		"hypothesisId": hypothesisID,
-		"location":     location,
-		"msg":          msg,
-		"data":         data,
-		"ts":           time.Now().UnixMilli(),
-	}
-	body, err := json.Marshal(payload)
-	if err != nil {
-		return
-	}
-	go func() {
-		req, err := http.NewRequest(http.MethodPost, "http://127.0.0.1:7777/event", bytes.NewReader(body))
-		if err != nil {
-			return
-		}
-		req.Header.Set("Content-Type", "application/json")
-		resp, err := http.DefaultClient.Do(req)
-		if err != nil {
-			return
-		}
-		_ = resp.Body.Close()
-	}()
-}
-
 func previewCharacterSheetImport(req CharacterSheetImportPreviewRequest) CharacterSheetImportPreview {
 	text := strings.TrimSpace(req.Text)
 	detectedSystem, confidence := detectCharacterSheetImportSystem(text, req.SystemHint)
-	// #region debug-point C:parser-entry
-	reportImportPreviewDebug("C", "character_sheet_import.go:previewCharacterSheetImport:start", "[DEBUG] previewCharacterSheetImport start", map[string]any{
-		"textLength":       len(text),
-		"systemHint":       req.SystemHint,
-		"detectedSystem":   detectedSystem,
-		"detectConfidence": confidence,
-	})
-	// #endregion
 	payload := defaultCharacterSheetPayload(detectedSystem)
 	preview := CharacterSheetImportPreview{
 		DetectedSystem: detectedSystem,
@@ -199,17 +159,6 @@ func previewCharacterSheetImport(req CharacterSheetImportPreviewRequest) Charact
 		}
 		preview.Warnings = append(preview.Warnings, "未识别到角色名称，已使用默认名称。")
 	}
-
-	// #region debug-point C:parser-result
-	reportImportPreviewDebug("C", "character_sheet_import.go:previewCharacterSheetImport:result", "[DEBUG] previewCharacterSheetImport result", map[string]any{
-		"system":             preview.System,
-		"detectedSystem":     preview.DetectedSystem,
-		"confidence":         preview.Confidence,
-		"name":               preview.Name,
-		"warningsCount":      len(preview.Warnings),
-		"missingFieldsCount": len(preview.MissingFields),
-	})
-	// #endregion
 
 	return preview
 }

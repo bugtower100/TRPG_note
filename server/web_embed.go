@@ -75,14 +75,5 @@ func readRuntimeWebAsset(webPath string) ([]byte, bool) {
 	}
 
 	data, err := os.ReadFile(cleanFull)
-	if err == nil {
-		return data, true
-	}
-	if ext := filepath.Ext(relativePath); ext == "" || ext == ".html" {
-		data, err = os.ReadFile(filepath.Join(root, "index.html"))
-		if err == nil {
-			return data, true
-		}
-	}
-	return nil, false
+	return data, err == nil
 }

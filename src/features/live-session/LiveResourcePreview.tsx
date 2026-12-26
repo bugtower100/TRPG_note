@@ -13,7 +13,8 @@ import { locationMapDrawingService } from '../../services/locationMapDrawingServ
 import { locationMapService } from '../../services/locationMapService';
 import type { CharacterSheetDocument, CharacterSheetSummary } from '../../generated/api';
 import type { BaseEntity, GameSessionResourceRef, LocationMapDocument } from '../../types';
-import { formatCharacterSheetSystem, getRecord } from '../character-sheets/utils';
+import { getRecord, isBuiltinSystem, sheetDataKey } from '../character-sheets/utils';
+import TemplateFields, { SheetTemplateLabel } from '../character-sheets/components/TemplateFields';
 import LocationMapDrawingLayer from '../location-maps/drawing/LocationMapDrawingLayer';
 
 interface PreviewProps {
@@ -163,25 +164,31 @@ function SheetPreview({ id }: { id: string }) {
   if (sheet.isError) return <button type="button" onClick={() => void sheet.refetch()}>角色卡读取失败，点击重试</button>;
   const { payload, summary, avatarAssetPath, system, name } = sheet.data;
   const avatar = avatarAssetPath || payload.base.avatarAssetPath;
-  const fields = getRecord(payload[system]);
+  const fields = getRecord(payload[sheetDataKey(system)]);
   const derived = getRecord(fields.derived);
   const stat = (key: string) => {
     const { current, max } = getRecord(derived[key]);
     return [current, max].filter(v => typeof v === 'number').join(' / ');
   };
-  const stats = system === 'dnd5e'
+  const stats = !isBuiltinSystem(system) ? null : system === 'dnd5e'
     ? { HP: stat('hp'), AC: derived.ac, 等级: fields.level }
     : { HP: stat('hp'), SAN: stat('san'), MP: stat('mp') };
   return <div className="w-full space-y-3 p-3">
     <div className="flex items-center gap-3">
       {avatar && <img className="h-14 w-14 rounded-lg object-cover" src={buildResourceFileUrl(avatar)} alt="" />}
-      <div><strong>{name}</strong><div className="text-xs text-[var(--live-muted)]">{[formatCharacterSheetSystem(system), fields.occupation, fields.race, fields.className].filter(Boolean).join(' · ')}</div></div>
+      <div className="min-w-0 break-words">
+        <strong>{name}</strong>
+        <div className="text-xs text-[var(--live-muted)]">
+          <SheetTemplateLabel sheet={sheet.data} />
+          {stats && [fields.occupation, fields.race, fields.className].filter(Boolean).map(value => ' · ' + value)}
+        </div>
+      </div>
     </div>
-    <dl className="grid grid-cols-3 gap-2 text-center">
+    {stats ? <dl className="grid grid-cols-3 gap-2 text-center">
       {Object.entries(stats).map(([key, value]) => <div key={key} className="rounded-md bg-[var(--live-paper)] p-2">
         <dt className="text-xs text-[var(--live-muted)]">{key}</dt><dd className="font-semibold">{String(value ?? '') || '—'}</dd>
       </div>)}
-    </dl>
+    </dl> : <TemplateFields sheet={sheet.data} />}
     <p className="whitespace-pre-wrap">{markdownToPreviewText(summary || payload.base.background || payload.base.notes)}</p>
   </div>;
 }

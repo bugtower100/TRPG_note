@@ -1,8 +1,10 @@
 import { isAndroidOffline } from '../utils/offlineMode';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useCampaignSession, useCampaignTheme } from '../context/CampaignContext';
 import { Download, Upload, Plus, ChevronDown, HardDrive, LogOut } from 'lucide-react';
-import { dataService } from '../services/dataService';
+import { getHealth } from '../generated/api';
+import { authError } from '../services/authService';
+import { getGeneratedApiClient } from '../services/generatedApiClient';
 import { GuideHelpButton, useGuide } from '../components/common/InteractiveGuide';
 import ReleaseUpdateButton from '../components/common/ReleaseUpdateButton';
 import { CampaignConfig } from '../types';
@@ -20,7 +22,7 @@ import { BUILTIN_THEME_OPTIONS } from '../features/themes/themeService';
 const LandingPage: React.FC = () => {
   const { openUpdates } = useGuide();
   const { 
-    user, login, logout, 
+    user, authStatus, login, logout, updateLoginPassword, updateAuthMode,
     campaignList, switchCampaign, createNewCampaign, 
     deleteCampaign,
     isCampaignLoading,
@@ -43,10 +45,9 @@ const LandingPage: React.FC = () => {
   const [loginError, setLoginError] = useState('');
   const [latency, setLatency] = useState<number | null>(null);
   const [onlinePreview, setOnlinePreview] = useState<boolean | null>(null);
-  const users = useMemo(() => {
-    const list = dataService.getUsers();
-    return [...list].sort((a, b) => (b.lastActive || 0) - (a.lastActive || 0));
-  }, []);
+  const shared = authStatus?.mode === 'shared';
+  const passwordRequired = shared || authStatus?.nextMode === 'shared';
+  const [working, setWorking] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const historyRef = useRef<HTMLDivElement>(null);
   const passwordMenuRef = useRef<HTMLDivElement>(null);
@@ -57,7 +58,6 @@ const LandingPage: React.FC = () => {
   const [newCampaignDesc, setNewCampaignDesc] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [confirmLoginPassword, setConfirmLoginPassword] = useState('');
-  const [passwordConfigured, setPasswordConfigured] = useState(false);
   const [passwordStatus, setPasswordStatus] = useState('');
   const [passwordMenuOpen, setPasswordMenuOpen] = useState(false);
   const [importAssistantOpen, setImportAssistantOpen] = useState(false);
@@ -78,28 +78,31 @@ const LandingPage: React.FC = () => {
     handleUpdateCampaignDescription,
   } = useLandingCampaigns({ user, campaignList, reloadCampaignList });
 
-  const handleLogin = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (username.trim()) {
-      const result = login(username.trim(), password);
-      if (!result.success) {
-        setLoginError(result.message || '登录失败');
-        return;
-      }
+  const handleLogin = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (working || !username.trim()) return;
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    const register = submitter?.getAttribute('name') === 'register';
+    const token = new FormData(event.currentTarget).get('adminToken')?.toString().trim();
+    setWorking(true);
+    setLoginError('');
+    try {
+      await login(username.trim(), password, register, token || undefined);
       setPassword('');
-      setLoginError('');
+      setUsername('');
+      setHistoryOpen(false);
+    } catch (error) {
+      setLoginError(authError(error, register ? '注册失败，请重试。' : '登录失败，请重试。'));
+    } finally {
+      setWorking(false);
     }
   };
-
-  useEffect(() => {
-    localStorage.removeItem('trpg_backend_mode');
-  }, []);
 
   const testLatency = useCallback(async () => {
     const t0 = Date.now();
     try {
-      const res = await fetch('/api/storage/health', { cache: 'no-store' });
-      if (!res.ok) throw new Error('bad');
+      const { data } = await getHealth({ client: getGeneratedApiClient(), cache: 'no-store' });
+      if (data?.status !== 'ok') throw new Error('health_check_failed');
       const dt = Date.now() - t0;
       setLatency(dt);
       setOnlinePreview(true);
@@ -114,12 +117,11 @@ const LandingPage: React.FC = () => {
   }, [testLatency]);
 
   useEffect(() => {
-    setPasswordConfigured(Boolean(user?.passwordConfigured));
     setLoginPassword('');
     setConfirmLoginPassword('');
     setPasswordStatus('');
     setPasswordMenuOpen(false);
-  }, [user]);
+  }, [user?.id]);
   
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -184,22 +186,36 @@ const LandingPage: React.FC = () => {
     await handleExportCampaignBackup(target.campaignId, includeAssets, documentIds);
   };
 
-  const handleSaveLoginPassword = () => {
-    if (!user) return;
+  const handleSaveLoginPassword = async () => {
     if (loginPassword !== confirmLoginPassword) {
       setPasswordStatus('两次输入的密码不一致。');
       return;
     }
-    const updated = dataService.updateUserPassword(user.id, loginPassword);
-    if (!updated) {
-      setPasswordStatus('密码保存失败，请重新登录后再试。');
-      return;
+    setWorking(true);
+    try {
+      await updateLoginPassword(loginPassword.trim());
+      setPasswordStatus(loginPassword.trim() ? '登录密码已更新。' : '已清除登录密码。');
+      setLoginPassword('');
+      setConfirmLoginPassword('');
+    } catch (error) {
+      setPasswordStatus(authError(error, '密码保存失败，请重试。'));
+    } finally {
+      setWorking(false);
     }
-    setPasswordConfigured(Boolean(updated.passwordConfigured));
-    setLoginPassword('');
-    setConfirmLoginPassword('');
-    setPasswordStatus(updated.passwordConfigured ? '登录密码已更新。' : '已清除登录密码，后续可直接空密码登录。');
-    setPasswordMenuOpen(false);
+  };
+
+  const changeMode = async () => {
+    if (!authStatus) return;
+    const next = authStatus.nextMode === 'shared' ? 'local' : 'shared';
+    setWorking(true);
+    setPasswordStatus('');
+    try {
+      await updateAuthMode(next);
+    } catch (error) {
+      setPasswordStatus(authError(error, '切换失败，请检查设置后重试。'));
+    } finally {
+      setWorking(false);
+    }
   };
 
   const handleEnterCampaign = async (
@@ -224,14 +240,27 @@ const LandingPage: React.FC = () => {
     await switchCampaign(campaign.id);
   };
 
+  if (!user && (!authStatus || isAndroidOffline)) {
+    return (
+      <main className="min-h-screen theme-page grid place-content-center gap-4 p-6 text-center">
+        <p role="alert">{sessionError || '无法打开本机档案，请重新启动后再试。'}</p>
+        <button onClick={() => window.location.reload()} className="text-primary underline">重新检查</button>
+      </main>
+    );
+  }
+
   if (!user) {
     return (
       <LandingLoginView
         appVersion={APP_VERSION}
         username={username}
         password={password}
-        loginError={loginError}
-        users={users}
+        loginError={loginError || sessionError || ''}
+        users={authStatus?.profiles || []}
+        shared={shared}
+        working={working}
+        adminTokenEnabled={Boolean(authStatus?.adminTokenEnabled)}
+        legacyPending={Boolean(localStorage.getItem('trpg_users'))}
         historyOpen={historyOpen}
         onlinePreview={onlinePreview}
         latency={latency}
@@ -241,6 +270,7 @@ const LandingPage: React.FC = () => {
         onToggleHistory={() => setHistoryOpen((prev) => !prev)}
         onSelectHistoryUser={(nextUsername) => {
           setUsername(nextUsername);
+          setPassword('');
           setHistoryOpen(false);
         }}
         onFocusUsername={() => setHistoryOpen(true)}
@@ -287,14 +317,14 @@ const LandingPage: React.FC = () => {
                 <Upload size={18} />
                 <span>导入模组</span>
             </button>
-            <button
+            {user.canManageBackups && <button
                 onClick={() => setAutomaticBackupOpen(true)}
                 className="flex gap-2 items-center text-sm theme-text-secondary"
                 title="设置数据库自动备份"
             >
                 <HardDrive size={18} />
                 <span>自动备份</span>
-            </button>
+            </button>}
             <button
                 onClick={() => setExportDialogTarget({ type: 'all' })}
                 className="flex gap-2 items-center text-sm theme-text-secondary"
@@ -308,6 +338,7 @@ const LandingPage: React.FC = () => {
             {!isAndroidOffline && <button
               type="button"
               onClick={logout}
+              disabled={working || isCampaignLoading || isCampaignSaving}
               className="inline-flex items-center gap-1.5 rounded-md border border-theme px-3 py-2 text-sm font-medium theme-text-secondary hover:bg-primary-light hover:text-primary"
             >
               <LogOut size={16} aria-hidden="true" />
@@ -332,17 +363,18 @@ const LandingPage: React.FC = () => {
                         setPasswordMenuOpen((prev) => !prev);
                         setPasswordStatus('');
                     }}
+                    aria-expanded={passwordMenuOpen}
                     className="px-3 py-1 text-sm border rounded theme-card theme-text-secondary border-theme hover:bg-primary-light inline-flex items-center gap-1"
                 >
-                    账号
+                    账号 · {shared ? '共享' : '本机'}
                     <ChevronDown size={16} className={`transition-transform ${passwordMenuOpen ? 'rotate-180' : ''}`} />
                 </button>
                 {passwordMenuOpen && (
-                    <div className="absolute right-0 z-40 mt-2 w-[300px] max-w-[calc(100vw-32px)] rounded-lg border border-theme theme-card shadow-lg p-3">
+                    <div className="fixed left-1/2 top-1/2 z-40 max-h-[90dvh] w-[300px] max-w-[calc(100vw-32px)] -translate-x-1/2 -translate-y-1/2 overflow-auto sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:translate-x-0 sm:translate-y-0 rounded-lg border border-theme theme-card shadow-lg p-3">
                         <div className="mb-2">
                             <div className="text-sm font-semibold">登录密码</div>
                             <div className="text-[11px] theme-text-secondary">
-                                {passwordConfigured ? '已设置，可修改或清除' : '未设置，留空即可登录'}
+                                {passwordRequired ? '共享模式下需要登录密码' : user.passwordConfigured ? '已设置，可修改或清除' : '未设置，留空即可登录'}
                             </div>
                         </div>
                         <div className="space-y-2">
@@ -351,7 +383,7 @@ const LandingPage: React.FC = () => {
                                 value={loginPassword}
                                 onChange={(e) => setLoginPassword(e.target.value)}
                                 className="w-full px-3 py-2 text-sm border border-theme rounded-md bg-transparent"
-                                placeholder="新密码，留空表示清除"
+                                placeholder={passwordRequired ? '新密码，至少 4 个字符' : '新密码，留空表示清除'}
                             />
                             <input
                                 type="password"
@@ -365,13 +397,38 @@ const LandingPage: React.FC = () => {
                                 <button
                                     type="button"
                                     onClick={handleSaveLoginPassword}
+                                    disabled={working || (passwordRequired && !loginPassword.trim())}
                                     className="px-3 py-1.5 text-sm bg-primary text-white rounded hover:bg-primary-dark"
                                 >
                                     保存
                                 </button>
                             </div>
-                            {passwordStatus && <div className="text-xs theme-text-secondary">{passwordStatus}</div>}
                         </div>
+                        {authStatus?.canManageMode && (
+                          <div className="mt-3 space-y-2 border-t border-theme pt-3">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-sm font-semibold">共享模式</span>
+                              <button
+                                type="button"
+                                role="switch"
+                                aria-label="重启后启用共享模式"
+                                aria-checked={authStatus.nextMode === 'shared'}
+                                disabled={working || (authStatus.nextMode === 'local' && !user.passwordConfigured && !shared)}
+                                onClick={changeMode}
+                                className={`flex h-6 w-11 items-center rounded-full p-1 disabled:opacity-50 ${authStatus.nextMode === 'shared' ? 'justify-end bg-primary' : 'justify-start bg-slate-400'}`}
+                              >
+                                <span className="h-4 w-4 rounded-full bg-white shadow-sm" />
+                              </button>
+                            </div>
+                            <p className="text-xs leading-relaxed theme-text-secondary" role="status">
+                              {authStatus.mode !== authStatus.nextMode
+                                ? `请退出托盘程序并重新启动，届时将切换到${shared ? '仅本机访问' : '共享模式'}。`
+                                : shared ? '其他设备可访问并注册账号。关闭后重启，仅限本机使用。'
+                                  : `${user.passwordConfigured ? '' : '请先设置登录密码。'}开启后重启程序，其他设备可通过网络访问并注册账号。`}
+                            </p>
+                          </div>
+                        )}
+                        {passwordStatus && <div role="status" className="mt-2 text-xs theme-text-secondary">{passwordStatus}</div>}
                     </div>
                 )}
             </div>}

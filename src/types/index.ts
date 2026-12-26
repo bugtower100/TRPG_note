@@ -305,7 +305,7 @@ export interface MindMapNode {
   updatedAt: number;
 }
 
-export interface MindMapDocument {
+export type MindMapDocument = {
   id: string;
   name: string;
   rootNodeId: string;
@@ -314,7 +314,7 @@ export interface MindMapDocument {
   layoutDirection: MindMapLayoutDirection;
   createdAt: number;
   updatedAt: number;
-}
+};
 
 export interface MindMapConnection {
   id: string;
@@ -455,6 +455,7 @@ export interface UserProfile {
   role: 'GM'; // Simplified to only GM
   lastActive: number;
   passwordConfigured?: boolean;
+  canManageBackups?: boolean;
 }
 
 export type CampaignVisibility = 'public' | 'private';

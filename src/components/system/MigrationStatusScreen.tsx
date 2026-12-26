@@ -6,7 +6,8 @@ interface MigrationStatusScreenProps {
   loading: boolean;
   error?: string | null;
   onRetry: () => void;
-  onStartMigration: () => void;
+  adminRequired: boolean;
+  onStartMigration: (adminToken?: string) => void;
   actionLoading: boolean;
   actionMessage?: string | null;
   backupPath?: string | null;
@@ -22,11 +23,13 @@ const MigrationStatusScreen: React.FC<MigrationStatusScreenProps> = ({
   loading,
   error,
   onRetry,
+  adminRequired,
   onStartMigration,
   actionLoading,
   actionMessage,
   backupPath,
 }) => {
+  const tokenRef = React.useRef<HTMLInputElement>(null);
   const canStartMigration =
     !!status &&
     !loading &&
@@ -110,10 +113,16 @@ const MigrationStatusScreen: React.FC<MigrationStatusScreenProps> = ({
           </div>
         )}
 
+        {adminRequired && (
+          <label className="mt-4 block text-sm">
+            服务器管理密钥
+            <input type="password" autoComplete="off" ref={tokenRef} className="mt-2 w-full rounded border border-theme bg-transparent px-3 py-2" />
+          </label>
+        )}
         <div className="mt-6 flex flex-wrap gap-3">
           <button
             type="button"
-            onClick={onStartMigration}
+            onClick={() => onStartMigration(tokenRef.current?.value.trim())}
             disabled={!canStartMigration}
             className="px-4 py-2 rounded bg-primary text-white hover:opacity-90 transition disabled:opacity-50 disabled:cursor-not-allowed"
           >

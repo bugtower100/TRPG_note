@@ -4,11 +4,199 @@ export type ClientOptions = {
     baseUrl: `${string}://${string}` | (string & {});
 };
 
+export type ApiError = {
+    activeLease?: TeamNoteLease;
+    bundle?: V2CampaignBundle;
+    error: string;
+    history?: MindMapHistoryDocument;
+    remoteDoc?: unknown;
+    remoteNote?: TeamNoteDoc;
+    remoteShare?: SharedEntityRecord;
+    sheet?: CharacterSheetDocument;
+    version?: number;
+};
+
+export type AttachmentRenameRequest = {
+    name: string;
+};
+
+export type AttachmentUploadRequest = {
+    name: string;
+    size: number;
+};
+
+export type AttachmentUploadStatus = {
+    chunkSize?: number;
+    document?: CampaignAttachment;
+    offset: number;
+};
+
+export type AuthLegacyImportRequest = {
+    adminToken?: string;
+    users: Array<AuthLegacyUser>;
+};
+
+export type AuthLegacyImportResponse = {
+    imported: number;
+};
+
+export type AuthLegacyUser = {
+    id: string;
+    passwordHash?: string;
+    username: string;
+};
+
+export type AuthLoginRequest = {
+    adminToken?: string;
+    password: string;
+    username: string;
+};
+
+export type AuthModeRequest = {
+    mode: 'local' | 'shared';
+};
+
+export type AuthPasswordRequest = {
+    password: string;
+};
+
+export type AuthProfile = {
+    hasPassword: boolean;
+    id: string;
+    username: string;
+};
+
+export type AuthStatusResponse = {
+    adminTokenEnabled: boolean;
+    canImportLegacy: boolean;
+    canManageMode: boolean;
+    mode: 'local' | 'shared';
+    nextMode: 'local' | 'shared';
+    profiles: Array<AuthProfile>;
+    user?: AuthUser;
+};
+
+export type AuthUser = {
+    canManageBackups: boolean;
+    id: string;
+    lastActive: number;
+    passwordConfigured: boolean;
+    role: string;
+    username: string;
+};
+
+export type AutomaticBackupFile = {
+    createdAt: number;
+    name: string;
+    sizeBytes: number;
+};
+
+export type AutomaticBackupSettings = {
+    enabled: boolean;
+    intervalMinutes: number;
+    maxBackups: number;
+    retentionDays: number;
+};
+
+export type AutomaticBackupStatus = {
+    backupDir: string;
+    files: Array<AutomaticBackupFile> | null;
+    lastBackupAt?: number;
+    lastError?: string;
+    nextBackupAt?: number;
+    settings: AutomaticBackupSettings;
+};
+
+export type BackupCampaignBundle = {
+    campaignData: unknown;
+    campaignDocuments?: BackupCampaignDocuments;
+    config?: CampaignConfigDoc;
+    documents?: Array<PackageDocument> | null;
+    originalCampaignId: string;
+    recycleBin?: RecycleBinDocument;
+    taskBoard?: SessionTaskBoardDoc;
+    teamNotes?: Array<TeamNoteDoc> | null;
+};
+
+export type BackupCampaignDocuments = {
+    characterSheets: Array<CharacterSheetDocument> | null;
+    locationMaps: Array<LocationMap> | null;
+    mapDrawings: Array<LocationMapDrawingDocument> | null;
+    shares: Array<SharedEntityRecord> | null;
+    versions: Array<VersionRecord> | null;
+};
+
+export type BackupExportRequest = {
+    campaigns: Array<BackupCampaignBundle> | null;
+    exportType: 'campaign' | 'all';
+    includeAssets?: boolean;
+};
+
+export type BackupImportResult = {
+    addedCount: number;
+    campaigns: Array<ImportedCampaign> | null;
+    importedAssetCount?: number;
+    importedCount: number;
+    importedCounts?: {
+        [key: string]: number;
+    };
+    missingAssetCount: number;
+    missingAssets: Array<string> | null;
+    overwrittenCount: number;
+    packageType: 'backup' | 'selective';
+    skippedCampaigns?: Array<SkippedCampaign> | null;
+    skippedCount: number;
+};
+
+export type BackupManifest = {
+    appVersion: string;
+    bundleSchemaVersion: number;
+    campaignCount: number;
+    containsAssets: boolean;
+    containsConfig: boolean;
+    containsTaskBoard: boolean;
+    containsTeamNotes: boolean;
+    exportType: string;
+    exportedAt: number;
+    exportedByUserId: string;
+    exportedByUsername: string;
+    format: string;
+};
+
+export type BackupPreviewCampaign = {
+    assetCount: number;
+    collectionCounts: {
+        [key: string]: number;
+    };
+    description: string;
+    documents?: Array<PackageDocument> | null;
+    matchedCampaignId?: string;
+    matchedCampaignName?: string;
+    missingDocumentCount?: number;
+    name: string;
+    originalCampaignId: string;
+    taskCount: number;
+    teamNoteCount: number;
+};
+
+export type BackupPreviewResponse = {
+    campaigns: Array<BackupPreviewCampaign> | null;
+    fileName: string;
+    manifest: BackupManifest;
+    packageType: string;
+    previewToken?: string;
+};
+
+export type CampaignAttachment = {
+    campaignId: string;
+    createdAt: number;
+    id: string;
+    name: string;
+    size: number;
+    type: string;
+};
+
 export type CampaignConfigDoc = {
-    /**
-     * A URL to the JSON Schema for this object.
-     */
-    readonly $schema?: string;
     campaignId: string;
     createdAt: number;
     description: string;
@@ -23,12 +211,55 @@ export type CampaignConfigDoc = {
     visibility: string;
 };
 
+export type CampaignConfigUpdateRequest = {
+    clearJoinPassword?: boolean;
+    description?: string;
+    joinPassword?: string;
+    lastModified?: number;
+    name?: string;
+    visibility?: 'public' | 'private';
+};
+
 export type CampaignMember = {
     joinedAt: number;
     lastActiveAt: number;
     role: string;
     userId: string;
     username: string;
+};
+
+export type CampaignMemberRoleRequest = {
+    role: string;
+};
+
+export type CampaignShareContentRequest = {
+    allSections?: Array<{
+        [key: string]: unknown;
+    }> | null;
+    content?: string;
+    details?: string;
+    expectedVersion?: number;
+    leaseStartedAt?: number | null;
+    sectionItems?: Array<{
+        [key: string]: unknown;
+    }> | null;
+    subItem?: {
+        [key: string]: unknown;
+    } | null;
+    timelineEvents?: Array<{
+        [key: string]: unknown;
+    }> | null;
+};
+
+export type CampaignShareCreateRequest = {
+    entityId: string;
+    entityName: string;
+    entityType: string;
+    permission: 'read' | 'edit';
+    scope: string;
+    scopeId?: string;
+    snapshot: SharedEntitySnapshot;
+    targetUserIds: Array<string> | null;
 };
 
 export type CharacterSheetBaseInfo = {
@@ -42,10 +273,6 @@ export type CharacterSheetBaseInfo = {
 };
 
 export type CharacterSheetCreateRequest = {
-    /**
-     * A URL to the JSON Schema for this object.
-     */
-    readonly $schema?: string;
     linkedEntityId?: string;
     name: string;
     payload?: CharacterSheetPayload;
@@ -54,10 +281,6 @@ export type CharacterSheetCreateRequest = {
 };
 
 export type CharacterSheetDocument = {
-    /**
-     * A URL to the JSON Schema for this object.
-     */
-    readonly $schema?: string;
     assignedUserIds?: Array<string> | null;
     avatarAssetPath?: string;
     campaignId: string;
@@ -80,10 +303,6 @@ export type CharacterSheetDocument = {
 };
 
 export type CharacterSheetImportPreview = {
-    /**
-     * A URL to the JSON Schema for this object.
-     */
-    readonly $schema?: string;
     confidence: number;
     detectedSystem: string;
     missingFields: Array<string> | null;
@@ -95,10 +314,6 @@ export type CharacterSheetImportPreview = {
 };
 
 export type CharacterSheetImportPreviewRequest = {
-    /**
-     * A URL to the JSON Schema for this object.
-     */
-    readonly $schema?: string;
     systemHint?: string;
     text: string;
 };
@@ -111,6 +326,9 @@ export type CharacterSheetMemberPermission = {
 export type CharacterSheetPayload = {
     base: CharacterSheetBaseInfo;
     coc7?: {
+        [key: string]: unknown;
+    };
+    custom?: {
         [key: string]: unknown;
     };
     dnd5e?: {
@@ -134,58 +352,30 @@ export type CharacterSheetSummary = {
 };
 
 export type CharacterSheetUpdateRequest = {
-    /**
-     * A URL to the JSON Schema for this object.
-     */
-    readonly $schema?: string;
     expectedVersion?: number;
     sheet: CharacterSheetDocument;
 };
 
-export type ErrorDetail = {
-    /**
-     * Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id'
-     */
-    location?: string;
-    /**
-     * Error message text
-     */
-    message?: string;
-    /**
-     * The value at the given location
-     */
-    value?: unknown;
+export type HealthStatus = {
+    status: 'ok';
 };
 
-export type ErrorModel = {
-    /**
-     * A URL to the JSON Schema for this object.
-     */
-    readonly $schema?: string;
-    /**
-     * A human-readable explanation specific to this occurrence of the problem.
-     */
-    detail?: string;
-    /**
-     * Optional list of individual error details
-     */
-    errors?: Array<ErrorDetail> | null;
-    /**
-     * A URI reference that identifies the specific occurrence of the problem.
-     */
-    instance?: string;
-    /**
-     * HTTP status code
-     */
-    status?: number;
-    /**
-     * A short, human-readable summary of the problem type. This value should not change between occurrences of the error.
-     */
-    title?: string;
-    /**
-     * A URI reference to human-readable documentation for the error.
-     */
-    type?: string;
+export type ImportedCampaign = {
+    description?: string;
+    id: string;
+    mode: string;
+    name: string;
+    originalId?: string;
+    sourceName?: string;
+};
+
+export type LeaseRefreshRequest = {
+    leaseStartedAt?: number | null;
+    role?: string;
+};
+
+export type LeaseRequest = {
+    leaseStartedAt?: number | null;
 };
 
 export type LocationMap = {
@@ -198,10 +388,6 @@ export type LocationMap = {
 };
 
 export type LocationMapDocument = {
-    /**
-     * A URL to the JSON Schema for this object.
-     */
-    readonly $schema?: string;
     campaignId: string;
     maps: Array<LocationMap> | null;
     updatedAt: number;
@@ -211,10 +397,6 @@ export type LocationMapDocument = {
 };
 
 export type LocationMapDrawingDocument = {
-    /**
-     * A URL to the JSON Schema for this object.
-     */
-    readonly $schema?: string;
     appliedOperationIds?: Array<string> | null;
     campaignId: string;
     mapId: string;
@@ -226,10 +408,6 @@ export type LocationMapDrawingDocument = {
 };
 
 export type LocationMapDrawingOperation = {
-    /**
-     * A URL to the JSON Schema for this object.
-     */
-    readonly $schema?: string;
     operationId: string;
     shape?: LocationMapDrawingShapeInput;
     shapeId?: string;
@@ -262,32 +440,34 @@ export type LocationMapDrawingShapeInput = {
 };
 
 export type LocationMapPoint = {
+    avatarRef?: string;
+    characterId?: string;
     iconId: number;
     id: string;
     introduction: string;
+    kind?: string;
     labelColor: string;
     labelStrokeColor: string;
     locationId?: string;
+    monsterId?: string;
     name: string;
+    size?: number;
+    tokenStyle?: string;
     visibleToPlayers: boolean;
     x: number;
     y: number;
 };
 
 export type LocationMapUpdateRequest = {
-    /**
-     * A URL to the JSON Schema for this object.
-     */
-    readonly $schema?: string;
     expectedVersion: number;
     maps: Array<LocationMap> | null;
 };
 
+export type LogoutResponse = {
+    ok: boolean;
+};
+
 export type MigrationStatusResponse = {
-    /**
-     * A URL to the JSON Schema for this object.
-     */
-    readonly $schema?: string;
     canEnterApp: boolean;
     currentSchemaVersion: number;
     lastError?: string;
@@ -300,10 +480,6 @@ export type MigrationStatusResponse = {
 };
 
 export type MindMapHistoryDocument = {
-    /**
-     * A URL to the JSON Schema for this object.
-     */
-    readonly $schema?: string;
     campaignId: string;
     histories: {
         [key: string]: MindMapHistoryState;
@@ -322,13 +498,47 @@ export type MindMapHistoryState = {
 };
 
 export type MindMapHistoryUpdateRequest = {
-    /**
-     * A URL to the JSON Schema for this object.
-     */
-    readonly $schema?: string;
     expectedVersion: number;
     histories: {
         [key: string]: MindMapHistoryState;
+    };
+};
+
+export type PackageDocument = {
+    id: string;
+    name: string;
+    sha256: string;
+    size: number;
+    type: string;
+};
+
+export type PrepCatalogCategory = {
+    items: Array<PrepCatalogItem> | null;
+    key: string;
+    label: string;
+};
+
+export type PrepCatalogItem = {
+    dependencies: Array<PrepDependency> | null;
+    documentIds?: Array<string> | null;
+    id: string;
+    name: string;
+};
+
+export type PrepDependency = {
+    id: string;
+    key: string;
+};
+
+export type PrepPackageCatalog = {
+    categories: Array<PrepCatalogCategory> | null;
+};
+
+export type PrepSelectionRequest = {
+    documentIds: Array<string> | null;
+    name: string;
+    selections: {
+        [key: string]: Array<string> | null;
     };
 };
 
@@ -345,11 +555,102 @@ export type PublicCampaignSummary = {
     visibility: string;
 };
 
+export type RecycleBinDocument = {
+    items: Array<RecycleBinItem> | null;
+    retentionDays: number;
+    version: number;
+};
+
+export type RecycleBinItem = {
+    deletedAt: number;
+    entity: {
+        [key: string]: unknown;
+    };
+    entityType: string;
+    id: string;
+    position: number;
+};
+
+export type RecycleBinRequest = {
+    action: 'restore' | 'delete' | 'settings';
+    expectedVersion: number;
+    itemId?: string;
+    retentionDays?: number;
+};
+
+export type ResourceDeleteFailures = {
+    blocked: Array<string> | null;
+    failed: Array<string> | null;
+};
+
+export type ResourceDeleteRequest = {
+    refs: Array<string> | null;
+};
+
+export type ResourceFolder = {
+    name: string;
+    parentPath: string;
+    path: string;
+    updatedAt: number;
+};
+
+export type ResourceFolderPath = {
+    path: string;
+};
+
+export type ResourceFolderRenameRequest = {
+    newName: string;
+    path: string;
+};
+
+export type ResourceInfo = {
+    displayName: string;
+    ref: string;
+    renameToken?: string;
+    url: string;
+};
+
+export type ResourceItem = {
+    displayName: string;
+    parentPath: string;
+    ref: string;
+    renameToken?: string;
+    size: number;
+    updatedAt: number;
+    url: string;
+};
+
+export type ResourceList = {
+    folders: Array<ResourceFolder> | null;
+    items: Array<ResourceItem> | null;
+};
+
+export type ResourceMove = {
+    from: string;
+    to: string;
+};
+
+export type ResourceMoveRequest = {
+    refs: Array<string> | null;
+    targetFolder: string;
+};
+
+export type ResourceMoveResult = {
+    failed: Array<string> | null;
+    moved: Array<ResourceMove> | null;
+};
+
+export type ResourceRenameRequest = {
+    name: string;
+    ref: string;
+    renameToken: string;
+};
+
+export type RestoreCopyResult = {
+    createdId: string;
+};
+
 export type SessionTaskBoardDoc = {
-    /**
-     * A URL to the JSON Schema for this object.
-     */
-    readonly $schema?: string;
     activeLease?: TeamNoteLease;
     campaignId: string;
     plCanEdit?: boolean;
@@ -361,6 +662,17 @@ export type SessionTaskBoardDoc = {
     version: number;
 };
 
+export type SessionTaskInput = {
+    assignee?: string;
+    createdAt?: number;
+    description?: string;
+    id?: string;
+    status?: string;
+    tags?: Array<string> | null;
+    title?: string;
+    updatedAt?: number;
+};
+
 export type SessionTaskItem = {
     assignee: string;
     createdAt: number;
@@ -370,6 +682,14 @@ export type SessionTaskItem = {
     tags?: Array<string> | null;
     title: string;
     updatedAt: number;
+};
+
+export type SessionTaskUpdateRequest = {
+    expectedVersion?: number;
+    leaseStartedAt?: number | null;
+    plCanEdit?: boolean;
+    plCanView?: boolean;
+    tasks: Array<SessionTaskInput> | null;
 };
 
 export type SharedEntityRecord = {
@@ -417,15 +737,21 @@ export type SharedEntitySnapshot = {
     }> | null;
 };
 
+export type SkippedCampaign = {
+    name: string;
+    originalCampaignId: string;
+    reason: string;
+};
+
 export type StartMigrationResponse = {
-    /**
-     * A URL to the JSON Schema for this object.
-     */
-    readonly $schema?: string;
     backupPath?: string;
     message: string;
     started: boolean;
     status: MigrationStatusResponse;
+};
+
+export type TeamNoteCreateRequest = {
+    title: string;
 };
 
 export type TeamNoteDoc = {
@@ -451,6 +777,21 @@ export type TeamNoteLease = {
     startedAt: number;
     userId: string;
     username: string;
+};
+
+export type TeamNoteOrderLockRequest = {
+    locked: boolean;
+};
+
+export type TeamNoteOrderRequest = {
+    orderedIds: Array<string> | null;
+};
+
+export type TeamNoteUpdateRequest = {
+    content: string;
+    expectedVersion?: number;
+    leaseStartedAt?: number | null;
+    title: string;
 };
 
 export type V2CampaignBundle = {
@@ -495,10 +836,6 @@ export type V2CampaignBundle = {
 };
 
 export type V2CampaignBundleResponse = {
-    /**
-     * A URL to the JSON Schema for this object.
-     */
-    readonly $schema?: string;
     bundle: V2CampaignBundle;
     campaignId: string;
     redacted: boolean;
@@ -507,10 +844,6 @@ export type V2CampaignBundleResponse = {
 };
 
 export type V2CampaignBundleUpdateRequest = {
-    /**
-     * A URL to the JSON Schema for this object.
-     */
-    readonly $schema?: string;
     bundle: V2CampaignBundle;
     expectedVersion: number;
     writeToken: string;
@@ -527,19 +860,11 @@ export type V2CampaignSummary = {
 };
 
 export type V2CreateCampaignRequest = {
-    /**
-     * A URL to the JSON Schema for this object.
-     */
-    readonly $schema?: string;
     description: string;
     name: string;
 };
 
 export type V2CreateCampaignResponse = {
-    /**
-     * A URL to the JSON Schema for this object.
-     */
-    readonly $schema?: string;
     bundle: V2CampaignBundleResponse;
     summary: V2CampaignSummary;
 };
@@ -562,213 +887,769 @@ export type VersionRecord = {
     summary: string;
 };
 
-export type CampaignConfigDocWritable = {
-    campaignId: string;
-    createdAt: number;
-    description: string;
-    joinPasswordConfigured?: boolean;
-    joinPasswordHash?: string;
-    lastModified: number;
-    members: Array<CampaignMember> | null;
-    name: string;
-    ownerUserId: string;
-    schemaVersion: number;
-    updatedAt: number;
-    visibility: string;
+export type ImportLegacyUsersData = {
+    body: AuthLegacyImportRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/import-legacy';
 };
 
-export type CharacterSheetCreateRequestWritable = {
-    linkedEntityId?: string;
-    name: string;
-    payload?: CharacterSheetPayload;
-    summary: string;
-    system: string;
-};
-
-export type CharacterSheetDocumentWritable = {
-    assignedUserIds?: Array<string> | null;
-    avatarAssetPath?: string;
-    campaignId: string;
-    createdAt: number;
-    id: string;
-    linkedEntityId?: string;
-    linkedEntityType?: string;
-    memberPermissions?: Array<CharacterSheetMemberPermission> | null;
-    name: string;
-    ownerUserId: string;
-    ownerUsername: string;
-    payload: CharacterSheetPayload;
-    summary?: string;
-    system: string;
-    updatedAt: number;
-    updatedBy: string;
-    updatedByName: string;
-    version: number;
-    visibility: string;
-};
-
-export type CharacterSheetImportPreviewWritable = {
-    confidence: number;
-    detectedSystem: string;
-    missingFields: Array<string> | null;
-    name: string;
-    payload: CharacterSheetPayload;
-    summary?: string;
-    system: string;
-    warnings: Array<string> | null;
-};
-
-export type CharacterSheetImportPreviewRequestWritable = {
-    systemHint?: string;
-    text: string;
-};
-
-export type CharacterSheetUpdateRequestWritable = {
-    expectedVersion?: number;
-    sheet: CharacterSheetDocumentWritable;
-};
-
-export type ErrorModelWritable = {
+export type ImportLegacyUsersErrors = {
     /**
-     * A human-readable explanation specific to this occurrence of the problem.
+     * Bad Request
      */
-    detail?: string;
+    400: ApiError;
     /**
-     * Optional list of individual error details
+     * Forbidden
      */
-    errors?: Array<ErrorDetail> | null;
+    403: ApiError;
     /**
-     * A URI reference that identifies the specific occurrence of the problem.
+     * Conflict
      */
-    instance?: string;
+    409: ApiError;
     /**
-     * HTTP status code
+     * Too Many Requests
      */
-    status?: number;
+    429: ApiError;
     /**
-     * A short, human-readable summary of the problem type. This value should not change between occurrences of the error.
+     * Internal Server Error
      */
-    title?: string;
+    500: ApiError;
+};
+
+export type ImportLegacyUsersError = ImportLegacyUsersErrors[keyof ImportLegacyUsersErrors];
+
+export type ImportLegacyUsersResponses = {
     /**
-     * A URI reference to human-readable documentation for the error.
+     * OK
      */
-    type?: string;
+    200: AuthLegacyImportResponse;
 };
 
-export type LocationMapDocumentWritable = {
-    campaignId: string;
-    maps: Array<LocationMap> | null;
-    updatedAt: number;
-    updatedBy: string;
-    updatedByName: string;
-    version: number;
+export type ImportLegacyUsersResponse = ImportLegacyUsersResponses[keyof ImportLegacyUsersResponses];
+
+export type LoginData = {
+    body: AuthLoginRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/login';
 };
 
-export type LocationMapDrawingDocumentWritable = {
-    appliedOperationIds?: Array<string> | null;
-    campaignId: string;
-    mapId: string;
-    shapes: Array<LocationMapDrawingShape> | null;
-    updatedAt: number;
-    updatedBy: string;
-    updatedByName: string;
-    version: number;
+export type LoginErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Too Many Requests
+     */
+    429: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
 };
 
-export type LocationMapDrawingOperationWritable = {
-    operationId: string;
-    shape?: LocationMapDrawingShapeInput;
-    shapeId?: string;
-    type: string;
+export type LoginError = LoginErrors[keyof LoginErrors];
+
+export type LoginResponses = {
+    /**
+     * OK
+     */
+    200: AuthUser;
 };
 
-export type LocationMapUpdateRequestWritable = {
-    expectedVersion: number;
-    maps: Array<LocationMap> | null;
+export type LoginResponse = LoginResponses[keyof LoginResponses];
+
+export type LogoutData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/auth/logout';
 };
 
-export type MigrationStatusResponseWritable = {
-    canEnterApp: boolean;
-    currentSchemaVersion: number;
-    lastError?: string;
-    lastFinishedAt?: number;
-    lastStartedAt?: number;
-    message: string;
-    requiresMigration: boolean;
-    state: string;
-    targetSchemaVersion: number;
+export type LogoutErrors = {
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
 };
 
-export type MindMapHistoryDocumentWritable = {
-    campaignId: string;
-    histories: {
-        [key: string]: MindMapHistoryState;
+export type LogoutError = LogoutErrors[keyof LogoutErrors];
+
+export type LogoutResponses = {
+    /**
+     * OK
+     */
+    200: LogoutResponse;
+};
+
+export type LogoutResponse2 = LogoutResponses[keyof LogoutResponses];
+
+export type GetAuthMeData = {
+    body?: never;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
     };
-    updatedAt: number;
-    version: number;
+    path?: never;
+    query?: never;
+    url: '/api/auth/me';
 };
 
-export type MindMapHistoryUpdateRequestWritable = {
-    expectedVersion: number;
-    histories: {
-        [key: string]: MindMapHistoryState;
+export type GetAuthMeErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+};
+
+export type GetAuthMeError = GetAuthMeErrors[keyof GetAuthMeErrors];
+
+export type GetAuthMeResponses = {
+    /**
+     * OK
+     */
+    200: AuthUser;
+};
+
+export type GetAuthMeResponse = GetAuthMeResponses[keyof GetAuthMeResponses];
+
+export type UpdateAuthModeData = {
+    body: AuthModeRequest;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
     };
+    path?: never;
+    query?: never;
+    url: '/api/auth/mode';
 };
 
-export type SessionTaskBoardDocWritable = {
-    activeLease?: TeamNoteLease;
-    campaignId: string;
-    plCanEdit?: boolean;
-    plCanView?: boolean;
-    tasks: Array<SessionTaskItem> | null;
-    updatedAt: number;
-    updatedBy: string;
-    updatedByName: string;
-    version: number;
+export type UpdateAuthModeErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
 };
 
-export type StartMigrationResponseWritable = {
-    backupPath?: string;
-    message: string;
-    started: boolean;
-    status: MigrationStatusResponseWritable;
+export type UpdateAuthModeError = UpdateAuthModeErrors[keyof UpdateAuthModeErrors];
+
+export type UpdateAuthModeResponses = {
+    /**
+     * OK
+     */
+    200: AuthStatusResponse;
 };
 
-export type V2CampaignBundleResponseWritable = {
-    bundle: V2CampaignBundle;
-    campaignId: string;
-    redacted: boolean;
-    version: number;
-    writeToken?: string;
+export type UpdateAuthModeResponse = UpdateAuthModeResponses[keyof UpdateAuthModeResponses];
+
+export type UpdateAuthPasswordData = {
+    body: AuthPasswordRequest;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/auth/password';
 };
 
-export type V2CampaignBundleUpdateRequestWritable = {
-    bundle: V2CampaignBundle;
-    expectedVersion: number;
-    writeToken: string;
+export type UpdateAuthPasswordErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
 };
 
-export type V2CreateCampaignRequestWritable = {
-    description: string;
-    name: string;
+export type UpdateAuthPasswordError = UpdateAuthPasswordErrors[keyof UpdateAuthPasswordErrors];
+
+export type UpdateAuthPasswordResponses = {
+    /**
+     * OK
+     */
+    200: AuthUser;
 };
 
-export type V2CreateCampaignResponseWritable = {
-    bundle: V2CampaignBundleResponseWritable;
-    summary: V2CampaignSummary;
+export type UpdateAuthPasswordResponse = UpdateAuthPasswordResponses[keyof UpdateAuthPasswordResponses];
+
+export type RegisterData = {
+    body: AuthLoginRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/register';
 };
+
+export type RegisterErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Too Many Requests
+     */
+    429: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type RegisterError = RegisterErrors[keyof RegisterErrors];
+
+export type RegisterResponses = {
+    /**
+     * OK
+     */
+    200: AuthUser;
+};
+
+export type RegisterResponse = RegisterResponses[keyof RegisterResponses];
+
+export type GetAuthStatusData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/auth/status';
+};
+
+export type GetAuthStatusErrors = {
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type GetAuthStatusError = GetAuthStatusErrors[keyof GetAuthStatusErrors];
+
+export type GetAuthStatusResponses = {
+    /**
+     * OK
+     */
+    200: AuthStatusResponse;
+};
+
+export type GetAuthStatusResponse = GetAuthStatusResponses[keyof GetAuthStatusResponses];
+
+export type GetAutomaticBackupStatusData = {
+    body?: never;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/backups/automatic';
+};
+
+export type GetAutomaticBackupStatusErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type GetAutomaticBackupStatusError = GetAutomaticBackupStatusErrors[keyof GetAutomaticBackupStatusErrors];
+
+export type GetAutomaticBackupStatusResponses = {
+    /**
+     * OK
+     */
+    200: AutomaticBackupStatus;
+};
+
+export type GetAutomaticBackupStatusResponse = GetAutomaticBackupStatusResponses[keyof GetAutomaticBackupStatusResponses];
+
+export type RunAutomaticBackupNowData = {
+    body?: never;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/backups/automatic/run';
+};
+
+export type RunAutomaticBackupNowErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type RunAutomaticBackupNowError = RunAutomaticBackupNowErrors[keyof RunAutomaticBackupNowErrors];
+
+export type RunAutomaticBackupNowResponses = {
+    /**
+     * OK
+     */
+    200: AutomaticBackupFile;
+};
+
+export type RunAutomaticBackupNowResponse = RunAutomaticBackupNowResponses[keyof RunAutomaticBackupNowResponses];
+
+export type UpdateAutomaticBackupSettingsData = {
+    body: AutomaticBackupSettings;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/backups/automatic/settings';
+};
+
+export type UpdateAutomaticBackupSettingsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type UpdateAutomaticBackupSettingsError = UpdateAutomaticBackupSettingsErrors[keyof UpdateAutomaticBackupSettingsErrors];
+
+export type UpdateAutomaticBackupSettingsResponses = {
+    /**
+     * OK
+     */
+    200: AutomaticBackupStatus;
+};
+
+export type UpdateAutomaticBackupSettingsResponse = UpdateAutomaticBackupSettingsResponses[keyof UpdateAutomaticBackupSettingsResponses];
+
+export type ExportCampaignBackupData = {
+    body?: never;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+    };
+    path: {
+        campaignId: string;
+    };
+    query?: {
+        /**
+         * 是否随包导出图片（1 或 0）
+         */
+        includeAssets?: string;
+        /**
+         * 用逗号分隔的原文 ID
+         */
+        documentIds?: string;
+    };
+    url: '/api/backups/campaigns/{campaignId}/export';
+};
+
+export type ExportCampaignBackupErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Not Found
+     */
+    404: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type ExportCampaignBackupError = ExportCampaignBackupErrors[keyof ExportCampaignBackupErrors];
+
+export type ExportCampaignBackupResponses = {
+    /**
+     * OK
+     */
+    200: Blob | File;
+};
+
+export type ExportCampaignBackupResponse = ExportCampaignBackupResponses[keyof ExportCampaignBackupResponses];
+
+export type ListBackupDocumentsData = {
+    body?: never;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/backups/documents';
+};
+
+export type ListBackupDocumentsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type ListBackupDocumentsError = ListBackupDocumentsErrors[keyof ListBackupDocumentsErrors];
+
+export type ListBackupDocumentsResponses = {
+    /**
+     * OK
+     */
+    200: Array<CampaignAttachment> | null;
+};
+
+export type ListBackupDocumentsResponse = ListBackupDocumentsResponses[keyof ListBackupDocumentsResponses];
+
+export type ExportAllBackupData = {
+    body?: never;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+    };
+    path?: never;
+    query?: {
+        /**
+         * 是否随包导出图片（1 或 0）
+         */
+        includeAssets?: string;
+        /**
+         * 用逗号分隔的原文 ID
+         */
+        documentIds?: string;
+    };
+    url: '/api/backups/export-all';
+};
+
+export type ExportAllBackupErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type ExportAllBackupError = ExportAllBackupErrors[keyof ExportAllBackupErrors];
+
+export type ExportAllBackupResponses = {
+    /**
+     * OK
+     */
+    200: Blob | File;
+};
+
+export type ExportAllBackupResponse = ExportAllBackupResponses[keyof ExportAllBackupResponses];
+
+export type ExportClientBackupData = {
+    body: BackupExportRequest;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/backups/export-client';
+};
+
+export type ExportClientBackupErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type ExportClientBackupError = ExportClientBackupErrors[keyof ExportClientBackupErrors];
+
+export type ExportClientBackupResponses = {
+    /**
+     * OK
+     */
+    200: Blob | File;
+};
+
+export type ExportClientBackupResponse = ExportClientBackupResponses[keyof ExportClientBackupResponses];
+
+export type ImportBackupData = {
+    body: unknown & {
+        file?: Blob | File;
+        mode?: string;
+        previewToken?: string;
+        targetCampaignId?: string;
+    };
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/backups/import';
+};
+
+export type ImportBackupErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Gone
+     */
+    410: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type ImportBackupError = ImportBackupErrors[keyof ImportBackupErrors];
+
+export type ImportBackupResponses = {
+    /**
+     * OK
+     */
+    200: BackupImportResult;
+};
+
+export type ImportBackupResponse = ImportBackupResponses[keyof ImportBackupResponses];
+
+export type PreviewBackupImportData = {
+    body: {
+        file: Blob | File;
+    };
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/backups/preview';
+};
+
+export type PreviewBackupImportErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type PreviewBackupImportError = PreviewBackupImportErrors[keyof PreviewBackupImportErrors];
+
+export type PreviewBackupImportResponses = {
+    /**
+     * OK
+     */
+    200: BackupPreviewResponse;
+};
+
+export type PreviewBackupImportResponse = PreviewBackupImportResponses[keyof PreviewBackupImportResponses];
 
 export type ListPublicCampaignsData = {
     body?: never;
     headers?: {
         /**
-         * 当前用户 ID
+         * 检测其他页面是否切换了登录账号
          */
-        'X-TRPG-User-Id'?: string;
-        /**
-         * 当前用户名
-         */
-        'X-TRPG-Username'?: string;
+        'X-TRPG-Expected-User'?: string;
     };
     path?: never;
     query?: never;
@@ -777,13 +1658,21 @@ export type ListPublicCampaignsData = {
 
 export type ListPublicCampaignsErrors = {
     /**
-     * Unprocessable Entity
+     * Unauthorized
      */
-    422: ErrorModel;
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
     /**
      * Internal Server Error
      */
-    500: ErrorModel;
+    500: ApiError;
 };
 
 export type ListPublicCampaignsError = ListPublicCampaignsErrors[keyof ListPublicCampaignsErrors];
@@ -797,26 +1686,548 @@ export type ListPublicCampaignsResponses = {
 
 export type ListPublicCampaignsResponse = ListPublicCampaignsResponses[keyof ListPublicCampaignsResponses];
 
-export type ListCharacterSheetsData = {
+export type ListCampaignAttachmentsData = {
     body?: never;
     headers?: {
         /**
-         * 当前用户 ID
+         * 检测其他页面是否切换了登录账号
          */
-        'X-TRPG-User-Id'?: string;
+        'X-TRPG-Expected-User'?: string;
         /**
-         * 当前用户名
+         * 经 encodeURIComponent 编码的公开模组进入密码
          */
-        'X-TRPG-Username'?: string;
+        'X-TRPG-Campaign-Password-Encoded'?: string;
         /**
-         * 公开模组进入密码，只有需要时才传
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
          */
         'X-TRPG-Campaign-Password'?: string;
     };
     path: {
+        campaignId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/attachments';
+};
+
+export type ListCampaignAttachmentsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type ListCampaignAttachmentsError = ListCampaignAttachmentsErrors[keyof ListCampaignAttachmentsErrors];
+
+export type ListCampaignAttachmentsResponses = {
+    /**
+     * OK
+     */
+    200: Array<CampaignAttachment> | null;
+};
+
+export type ListCampaignAttachmentsResponse = ListCampaignAttachmentsResponses[keyof ListCampaignAttachmentsResponses];
+
+export type CreateCampaignAttachmentData = {
+    body: Blob | File;
+    headers?: {
         /**
-         * 模组 ID
+         * 检测其他页面是否切换了登录账号
          */
+        'X-TRPG-Expected-User'?: string;
+        /**
+         * 经 encodeURIComponent 编码的公开模组进入密码
+         */
+        'X-TRPG-Campaign-Password-Encoded'?: string;
+        /**
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
+         */
+        'X-TRPG-Campaign-Password'?: string;
+    };
+    path: {
+        campaignId: string;
+    };
+    query: {
+        name: string;
+    };
+    url: '/api/campaigns/{campaignId}/attachments';
+};
+
+export type CreateCampaignAttachmentErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Request Entity Too Large
+     */
+    413: ApiError;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type CreateCampaignAttachmentError = CreateCampaignAttachmentErrors[keyof CreateCampaignAttachmentErrors];
+
+export type CreateCampaignAttachmentResponses = {
+    /**
+     * OK
+     */
+    200: CampaignAttachment;
+    /**
+     * Created
+     */
+    201: CampaignAttachment;
+};
+
+export type CreateCampaignAttachmentResponse = CreateCampaignAttachmentResponses[keyof CreateCampaignAttachmentResponses];
+
+export type CancelCampaignAttachmentUploadData = {
+    body?: never;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+        /**
+         * 经 encodeURIComponent 编码的公开模组进入密码
+         */
+        'X-TRPG-Campaign-Password-Encoded'?: string;
+        /**
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
+         */
+        'X-TRPG-Campaign-Password'?: string;
+    };
+    path: {
+        campaignId: string;
+        digest: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/attachments/uploads/{digest}';
+};
+
+export type CancelCampaignAttachmentUploadErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type CancelCampaignAttachmentUploadError = CancelCampaignAttachmentUploadErrors[keyof CancelCampaignAttachmentUploadErrors];
+
+export type CancelCampaignAttachmentUploadResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type CancelCampaignAttachmentUploadResponse = CancelCampaignAttachmentUploadResponses[keyof CancelCampaignAttachmentUploadResponses];
+
+export type SyncCampaignAttachmentUploadData = {
+    body: AttachmentUploadRequest;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+        /**
+         * 经 encodeURIComponent 编码的公开模组进入密码
+         */
+        'X-TRPG-Campaign-Password-Encoded'?: string;
+        /**
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
+         */
+        'X-TRPG-Campaign-Password'?: string;
+    };
+    path: {
+        campaignId: string;
+        digest: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/attachments/uploads/{digest}';
+};
+
+export type SyncCampaignAttachmentUploadErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Request Entity Too Large
+     */
+    413: ApiError;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type SyncCampaignAttachmentUploadError = SyncCampaignAttachmentUploadErrors[keyof SyncCampaignAttachmentUploadErrors];
+
+export type SyncCampaignAttachmentUploadResponses = {
+    /**
+     * OK
+     */
+    200: AttachmentUploadStatus;
+    /**
+     * Created
+     */
+    201: AttachmentUploadStatus;
+};
+
+export type SyncCampaignAttachmentUploadResponse = SyncCampaignAttachmentUploadResponses[keyof SyncCampaignAttachmentUploadResponses];
+
+export type AppendCampaignAttachmentChunkData = {
+    body: Blob | File;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+        /**
+         * 经 encodeURIComponent 编码的公开模组进入密码
+         */
+        'X-TRPG-Campaign-Password-Encoded'?: string;
+        /**
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
+         */
+        'X-TRPG-Campaign-Password'?: string;
+    };
+    path: {
+        campaignId: string;
+        digest: string;
+    };
+    query: {
+        offset: number;
+        size: number;
+    };
+    url: '/api/campaigns/{campaignId}/attachments/uploads/{digest}';
+};
+
+export type AppendCampaignAttachmentChunkErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Request Entity Too Large
+     */
+    413: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type AppendCampaignAttachmentChunkError = AppendCampaignAttachmentChunkErrors[keyof AppendCampaignAttachmentChunkErrors];
+
+export type AppendCampaignAttachmentChunkResponses = {
+    /**
+     * OK
+     */
+    200: AttachmentUploadStatus;
+};
+
+export type AppendCampaignAttachmentChunkResponse = AppendCampaignAttachmentChunkResponses[keyof AppendCampaignAttachmentChunkResponses];
+
+export type DeleteCampaignAttachmentData = {
+    body?: never;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+        /**
+         * 经 encodeURIComponent 编码的公开模组进入密码
+         */
+        'X-TRPG-Campaign-Password-Encoded'?: string;
+        /**
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
+         */
+        'X-TRPG-Campaign-Password'?: string;
+    };
+    path: {
+        campaignId: string;
+        attachmentId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/attachments/{attachmentId}';
+};
+
+export type DeleteCampaignAttachmentErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Not Found
+     */
+    404: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type DeleteCampaignAttachmentError = DeleteCampaignAttachmentErrors[keyof DeleteCampaignAttachmentErrors];
+
+export type DeleteCampaignAttachmentResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteCampaignAttachmentResponse = DeleteCampaignAttachmentResponses[keyof DeleteCampaignAttachmentResponses];
+
+export type DownloadCampaignAttachmentData = {
+    body?: never;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+        /**
+         * 经 encodeURIComponent 编码的公开模组进入密码
+         */
+        'X-TRPG-Campaign-Password-Encoded'?: string;
+        /**
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
+         */
+        'X-TRPG-Campaign-Password'?: string;
+    };
+    path: {
+        campaignId: string;
+        attachmentId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/attachments/{attachmentId}';
+};
+
+export type DownloadCampaignAttachmentErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Not Found
+     */
+    404: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type DownloadCampaignAttachmentError = DownloadCampaignAttachmentErrors[keyof DownloadCampaignAttachmentErrors];
+
+export type DownloadCampaignAttachmentResponses = {
+    /**
+     * OK
+     */
+    200: Blob | File;
+};
+
+export type DownloadCampaignAttachmentResponse = DownloadCampaignAttachmentResponses[keyof DownloadCampaignAttachmentResponses];
+
+export type RenameCampaignAttachmentData = {
+    body: AttachmentRenameRequest;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+        /**
+         * 经 encodeURIComponent 编码的公开模组进入密码
+         */
+        'X-TRPG-Campaign-Password-Encoded'?: string;
+        /**
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
+         */
+        'X-TRPG-Campaign-Password'?: string;
+    };
+    path: {
+        campaignId: string;
+        attachmentId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/attachments/{attachmentId}';
+};
+
+export type RenameCampaignAttachmentErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Not Found
+     */
+    404: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type RenameCampaignAttachmentError = RenameCampaignAttachmentErrors[keyof RenameCampaignAttachmentErrors];
+
+export type RenameCampaignAttachmentResponses = {
+    /**
+     * OK
+     */
+    200: CampaignAttachment;
+};
+
+export type RenameCampaignAttachmentResponse = RenameCampaignAttachmentResponses[keyof RenameCampaignAttachmentResponses];
+
+export type ListCharacterSheetsData = {
+    body?: never;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+        /**
+         * 经 encodeURIComponent 编码的公开模组进入密码
+         */
+        'X-TRPG-Campaign-Password-Encoded'?: string;
+        /**
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
+         */
+        'X-TRPG-Campaign-Password'?: string;
+    };
+    path: {
         campaignId: string;
     };
     query?: never;
@@ -827,19 +2238,23 @@ export type ListCharacterSheetsErrors = {
     /**
      * Bad Request
      */
-    400: ErrorModel;
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
     /**
      * Forbidden
      */
-    403: ErrorModel;
+    403: ApiError;
     /**
-     * Unprocessable Entity
+     * Conflict
      */
-    422: ErrorModel;
+    409: ApiError;
     /**
      * Internal Server Error
      */
-    500: ErrorModel;
+    500: ApiError;
 };
 
 export type ListCharacterSheetsError = ListCharacterSheetsErrors[keyof ListCharacterSheetsErrors];
@@ -854,25 +2269,24 @@ export type ListCharacterSheetsResponses = {
 export type ListCharacterSheetsResponse = ListCharacterSheetsResponses[keyof ListCharacterSheetsResponses];
 
 export type CreateCharacterSheetData = {
-    body: CharacterSheetCreateRequestWritable;
+    body: CharacterSheetCreateRequest;
     headers?: {
         /**
-         * 当前用户 ID
+         * 检测其他页面是否切换了登录账号
          */
-        'X-TRPG-User-Id'?: string;
+        'X-TRPG-Expected-User'?: string;
         /**
-         * 当前用户名
+         * 经 encodeURIComponent 编码的公开模组进入密码
          */
-        'X-TRPG-Username'?: string;
+        'X-TRPG-Campaign-Password-Encoded'?: string;
         /**
-         * 公开模组进入密码，只有需要时才传
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
          */
         'X-TRPG-Campaign-Password'?: string;
     };
     path: {
-        /**
-         * 模组 ID
-         */
         campaignId: string;
     };
     query?: never;
@@ -883,19 +2297,23 @@ export type CreateCharacterSheetErrors = {
     /**
      * Bad Request
      */
-    400: ErrorModel;
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
     /**
      * Forbidden
      */
-    403: ErrorModel;
+    403: ApiError;
     /**
-     * Unprocessable Entity
+     * Conflict
      */
-    422: ErrorModel;
+    409: ApiError;
     /**
      * Internal Server Error
      */
-    500: ErrorModel;
+    500: ApiError;
 };
 
 export type CreateCharacterSheetError = CreateCharacterSheetErrors[keyof CreateCharacterSheetErrors];
@@ -910,25 +2328,24 @@ export type CreateCharacterSheetResponses = {
 export type CreateCharacterSheetResponse = CreateCharacterSheetResponses[keyof CreateCharacterSheetResponses];
 
 export type PreviewCharacterSheetImportData = {
-    body: CharacterSheetImportPreviewRequestWritable;
+    body: CharacterSheetImportPreviewRequest;
     headers?: {
         /**
-         * 当前用户 ID
+         * 检测其他页面是否切换了登录账号
          */
-        'X-TRPG-User-Id'?: string;
+        'X-TRPG-Expected-User'?: string;
         /**
-         * 当前用户名
+         * 经 encodeURIComponent 编码的公开模组进入密码
          */
-        'X-TRPG-Username'?: string;
+        'X-TRPG-Campaign-Password-Encoded'?: string;
         /**
-         * 公开模组进入密码，只有需要时才传
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
          */
         'X-TRPG-Campaign-Password'?: string;
     };
     path: {
-        /**
-         * 模组 ID
-         */
         campaignId: string;
     };
     query?: never;
@@ -939,19 +2356,23 @@ export type PreviewCharacterSheetImportErrors = {
     /**
      * Bad Request
      */
-    400: ErrorModel;
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
     /**
      * Forbidden
      */
-    403: ErrorModel;
+    403: ApiError;
     /**
-     * Unprocessable Entity
+     * Conflict
      */
-    422: ErrorModel;
+    409: ApiError;
     /**
      * Internal Server Error
      */
-    500: ErrorModel;
+    500: ApiError;
 };
 
 export type PreviewCharacterSheetImportError = PreviewCharacterSheetImportErrors[keyof PreviewCharacterSheetImportErrors];
@@ -969,26 +2390,22 @@ export type DeleteCharacterSheetData = {
     body?: never;
     headers?: {
         /**
-         * 当前用户 ID
+         * 检测其他页面是否切换了登录账号
          */
-        'X-TRPG-User-Id'?: string;
+        'X-TRPG-Expected-User'?: string;
         /**
-         * 当前用户名
+         * 经 encodeURIComponent 编码的公开模组进入密码
          */
-        'X-TRPG-Username'?: string;
+        'X-TRPG-Campaign-Password-Encoded'?: string;
         /**
-         * 公开模组进入密码，只有需要时才传
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
          */
         'X-TRPG-Campaign-Password'?: string;
     };
     path: {
-        /**
-         * 模组 ID
-         */
         campaignId: string;
-        /**
-         * 角色卡 ID
-         */
         sheetId: string;
     };
     query?: never;
@@ -999,23 +2416,27 @@ export type DeleteCharacterSheetErrors = {
     /**
      * Bad Request
      */
-    400: ErrorModel;
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
     /**
      * Forbidden
      */
-    403: ErrorModel;
+    403: ApiError;
     /**
      * Not Found
      */
-    404: ErrorModel;
+    404: ApiError;
     /**
-     * Unprocessable Entity
+     * Conflict
      */
-    422: ErrorModel;
+    409: ApiError;
     /**
      * Internal Server Error
      */
-    500: ErrorModel;
+    500: ApiError;
 };
 
 export type DeleteCharacterSheetError = DeleteCharacterSheetErrors[keyof DeleteCharacterSheetErrors];
@@ -1033,26 +2454,22 @@ export type GetCharacterSheetData = {
     body?: never;
     headers?: {
         /**
-         * 当前用户 ID
+         * 检测其他页面是否切换了登录账号
          */
-        'X-TRPG-User-Id'?: string;
+        'X-TRPG-Expected-User'?: string;
         /**
-         * 当前用户名
+         * 经 encodeURIComponent 编码的公开模组进入密码
          */
-        'X-TRPG-Username'?: string;
+        'X-TRPG-Campaign-Password-Encoded'?: string;
         /**
-         * 公开模组进入密码，只有需要时才传
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
          */
         'X-TRPG-Campaign-Password'?: string;
     };
     path: {
-        /**
-         * 模组 ID
-         */
         campaignId: string;
-        /**
-         * 角色卡 ID
-         */
         sheetId: string;
     };
     query?: never;
@@ -1063,23 +2480,27 @@ export type GetCharacterSheetErrors = {
     /**
      * Bad Request
      */
-    400: ErrorModel;
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
     /**
      * Forbidden
      */
-    403: ErrorModel;
+    403: ApiError;
     /**
      * Not Found
      */
-    404: ErrorModel;
+    404: ApiError;
     /**
-     * Unprocessable Entity
+     * Conflict
      */
-    422: ErrorModel;
+    409: ApiError;
     /**
      * Internal Server Error
      */
-    500: ErrorModel;
+    500: ApiError;
 };
 
 export type GetCharacterSheetError = GetCharacterSheetErrors[keyof GetCharacterSheetErrors];
@@ -1094,29 +2515,25 @@ export type GetCharacterSheetResponses = {
 export type GetCharacterSheetResponse = GetCharacterSheetResponses[keyof GetCharacterSheetResponses];
 
 export type UpdateCharacterSheetData = {
-    body: CharacterSheetUpdateRequestWritable;
+    body: CharacterSheetUpdateRequest;
     headers?: {
         /**
-         * 当前用户 ID
+         * 检测其他页面是否切换了登录账号
          */
-        'X-TRPG-User-Id'?: string;
+        'X-TRPG-Expected-User'?: string;
         /**
-         * 当前用户名
+         * 经 encodeURIComponent 编码的公开模组进入密码
          */
-        'X-TRPG-Username'?: string;
+        'X-TRPG-Campaign-Password-Encoded'?: string;
         /**
-         * 公开模组进入密码，只有需要时才传
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
          */
         'X-TRPG-Campaign-Password'?: string;
     };
     path: {
-        /**
-         * 模组 ID
-         */
         campaignId: string;
-        /**
-         * 角色卡 ID
-         */
         sheetId: string;
     };
     query?: never;
@@ -1127,27 +2544,27 @@ export type UpdateCharacterSheetErrors = {
     /**
      * Bad Request
      */
-    400: ErrorModel;
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
     /**
      * Forbidden
      */
-    403: ErrorModel;
+    403: ApiError;
     /**
      * Not Found
      */
-    404: ErrorModel;
+    404: ApiError;
     /**
      * Conflict
      */
-    409: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
+    409: ApiError;
     /**
      * Internal Server Error
      */
-    500: ErrorModel;
+    500: ApiError;
 };
 
 export type UpdateCharacterSheetError = UpdateCharacterSheetErrors[keyof UpdateCharacterSheetErrors];
@@ -1165,22 +2582,21 @@ export type GetCampaignConfigData = {
     body?: never;
     headers?: {
         /**
-         * 当前用户 ID
+         * 检测其他页面是否切换了登录账号
          */
-        'X-TRPG-User-Id'?: string;
+        'X-TRPG-Expected-User'?: string;
         /**
-         * 当前用户名
+         * 经 encodeURIComponent 编码的公开模组进入密码
          */
-        'X-TRPG-Username'?: string;
+        'X-TRPG-Campaign-Password-Encoded'?: string;
         /**
-         * 公开模组进入密码，只有需要时才传
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
          */
         'X-TRPG-Campaign-Password'?: string;
     };
     path: {
-        /**
-         * 模组 ID
-         */
         campaignId: string;
     };
     query?: never;
@@ -1191,19 +2607,23 @@ export type GetCampaignConfigErrors = {
     /**
      * Bad Request
      */
-    400: ErrorModel;
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
     /**
      * Forbidden
      */
-    403: ErrorModel;
+    403: ApiError;
     /**
-     * Unprocessable Entity
+     * Conflict
      */
-    422: ErrorModel;
+    409: ApiError;
     /**
      * Internal Server Error
      */
-    500: ErrorModel;
+    500: ApiError;
 };
 
 export type GetCampaignConfigError = GetCampaignConfigErrors[keyof GetCampaignConfigErrors];
@@ -1217,26 +2637,84 @@ export type GetCampaignConfigResponses = {
 
 export type GetCampaignConfigResponse = GetCampaignConfigResponses[keyof GetCampaignConfigResponses];
 
-export type GetLocationMapsData = {
-    body?: never;
+export type UpdateCampaignConfigData = {
+    body: CampaignConfigUpdateRequest;
     headers?: {
         /**
-         * 当前用户 ID
+         * 检测其他页面是否切换了登录账号
          */
-        'X-TRPG-User-Id'?: string;
+        'X-TRPG-Expected-User'?: string;
         /**
-         * 当前用户名
+         * 经 encodeURIComponent 编码的公开模组进入密码
          */
-        'X-TRPG-Username'?: string;
+        'X-TRPG-Campaign-Password-Encoded'?: string;
         /**
-         * 公开模组进入密码，仅在需要时传递
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
          */
         'X-TRPG-Campaign-Password'?: string;
     };
     path: {
+        campaignId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/config';
+};
+
+export type UpdateCampaignConfigErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type UpdateCampaignConfigError = UpdateCampaignConfigErrors[keyof UpdateCampaignConfigErrors];
+
+export type UpdateCampaignConfigResponses = {
+    /**
+     * OK
+     */
+    200: CampaignConfigDoc;
+};
+
+export type UpdateCampaignConfigResponse = UpdateCampaignConfigResponses[keyof UpdateCampaignConfigResponses];
+
+export type GetLocationMapsData = {
+    body?: never;
+    headers?: {
         /**
-         * 模组 ID
+         * 检测其他页面是否切换了登录账号
          */
+        'X-TRPG-Expected-User'?: string;
+        /**
+         * 经 encodeURIComponent 编码的公开模组进入密码
+         */
+        'X-TRPG-Campaign-Password-Encoded'?: string;
+        /**
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
+         */
+        'X-TRPG-Campaign-Password'?: string;
+    };
+    path: {
         campaignId: string;
     };
     query?: never;
@@ -1247,19 +2725,23 @@ export type GetLocationMapsErrors = {
     /**
      * Bad Request
      */
-    400: ErrorModel;
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
     /**
      * Forbidden
      */
-    403: ErrorModel;
+    403: ApiError;
     /**
-     * Unprocessable Entity
+     * Conflict
      */
-    422: ErrorModel;
+    409: ApiError;
     /**
      * Internal Server Error
      */
-    500: ErrorModel;
+    500: ApiError;
 };
 
 export type GetLocationMapsError = GetLocationMapsErrors[keyof GetLocationMapsErrors];
@@ -1274,25 +2756,24 @@ export type GetLocationMapsResponses = {
 export type GetLocationMapsResponse = GetLocationMapsResponses[keyof GetLocationMapsResponses];
 
 export type UpdateLocationMapsData = {
-    body: LocationMapUpdateRequestWritable;
+    body: LocationMapUpdateRequest;
     headers?: {
         /**
-         * 当前用户 ID
+         * 检测其他页面是否切换了登录账号
          */
-        'X-TRPG-User-Id'?: string;
+        'X-TRPG-Expected-User'?: string;
         /**
-         * 当前用户名
+         * 经 encodeURIComponent 编码的公开模组进入密码
          */
-        'X-TRPG-Username'?: string;
+        'X-TRPG-Campaign-Password-Encoded'?: string;
         /**
-         * 公开模组进入密码，仅在需要时传递
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
          */
         'X-TRPG-Campaign-Password'?: string;
     };
     path: {
-        /**
-         * 模组 ID
-         */
         campaignId: string;
     };
     query?: never;
@@ -1303,23 +2784,23 @@ export type UpdateLocationMapsErrors = {
     /**
      * Bad Request
      */
-    400: ErrorModel;
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
     /**
      * Forbidden
      */
-    403: ErrorModel;
+    403: ApiError;
     /**
      * Conflict
      */
-    409: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
+    409: ApiError;
     /**
      * Internal Server Error
      */
-    500: ErrorModel;
+    500: ApiError;
 };
 
 export type UpdateLocationMapsError = UpdateLocationMapsErrors[keyof UpdateLocationMapsErrors];
@@ -1337,26 +2818,22 @@ export type GetLocationMapDrawingData = {
     body?: never;
     headers?: {
         /**
-         * 当前用户 ID
+         * 检测其他页面是否切换了登录账号
          */
-        'X-TRPG-User-Id'?: string;
+        'X-TRPG-Expected-User'?: string;
         /**
-         * 当前用户名
+         * 经 encodeURIComponent 编码的公开模组进入密码
          */
-        'X-TRPG-Username'?: string;
+        'X-TRPG-Campaign-Password-Encoded'?: string;
         /**
-         * 公开模组进入密码，仅在需要时传递
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
          */
         'X-TRPG-Campaign-Password'?: string;
     };
     path: {
-        /**
-         * 模组 ID
-         */
         campaignId: string;
-        /**
-         * 地图 ID
-         */
         mapId: string;
     };
     query?: never;
@@ -1367,23 +2844,27 @@ export type GetLocationMapDrawingErrors = {
     /**
      * Bad Request
      */
-    400: ErrorModel;
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
     /**
      * Forbidden
      */
-    403: ErrorModel;
+    403: ApiError;
     /**
      * Not Found
      */
-    404: ErrorModel;
+    404: ApiError;
     /**
-     * Unprocessable Entity
+     * Conflict
      */
-    422: ErrorModel;
+    409: ApiError;
     /**
      * Internal Server Error
      */
-    500: ErrorModel;
+    500: ApiError;
 };
 
 export type GetLocationMapDrawingError = GetLocationMapDrawingErrors[keyof GetLocationMapDrawingErrors];
@@ -1398,29 +2879,25 @@ export type GetLocationMapDrawingResponses = {
 export type GetLocationMapDrawingResponse = GetLocationMapDrawingResponses[keyof GetLocationMapDrawingResponses];
 
 export type ApplyLocationMapDrawingOperationData = {
-    body: LocationMapDrawingOperationWritable;
+    body: LocationMapDrawingOperation;
     headers?: {
         /**
-         * 当前用户 ID
+         * 检测其他页面是否切换了登录账号
          */
-        'X-TRPG-User-Id'?: string;
+        'X-TRPG-Expected-User'?: string;
         /**
-         * 当前用户名
+         * 经 encodeURIComponent 编码的公开模组进入密码
          */
-        'X-TRPG-Username'?: string;
+        'X-TRPG-Campaign-Password-Encoded'?: string;
         /**
-         * 公开模组进入密码，仅在需要时传递
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
          */
         'X-TRPG-Campaign-Password'?: string;
     };
     path: {
-        /**
-         * 模组 ID
-         */
         campaignId: string;
-        /**
-         * 地图 ID
-         */
         mapId: string;
     };
     query?: never;
@@ -1431,27 +2908,27 @@ export type ApplyLocationMapDrawingOperationErrors = {
     /**
      * Bad Request
      */
-    400: ErrorModel;
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
     /**
      * Forbidden
      */
-    403: ErrorModel;
+    403: ApiError;
     /**
      * Not Found
      */
-    404: ErrorModel;
+    404: ApiError;
     /**
      * Conflict
      */
-    409: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
+    409: ApiError;
     /**
      * Internal Server Error
      */
-    500: ErrorModel;
+    500: ApiError;
 };
 
 export type ApplyLocationMapDrawingOperationError = ApplyLocationMapDrawingOperationErrors[keyof ApplyLocationMapDrawingOperationErrors];
@@ -1465,26 +2942,267 @@ export type ApplyLocationMapDrawingOperationResponses = {
 
 export type ApplyLocationMapDrawingOperationResponse = ApplyLocationMapDrawingOperationResponses[keyof ApplyLocationMapDrawingOperationResponses];
 
-export type GetSessionTasksData = {
+export type RemoveCampaignMemberData = {
     body?: never;
     headers?: {
         /**
-         * 当前用户 ID
+         * 检测其他页面是否切换了登录账号
          */
-        'X-TRPG-User-Id'?: string;
+        'X-TRPG-Expected-User'?: string;
         /**
-         * 当前用户名
+         * 经 encodeURIComponent 编码的公开模组进入密码
          */
-        'X-TRPG-Username'?: string;
+        'X-TRPG-Campaign-Password-Encoded'?: string;
         /**
-         * 公开模组进入密码，只有需要时才传
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
          */
         'X-TRPG-Campaign-Password'?: string;
     };
     path: {
+        campaignId: string;
+        memberUserId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/members/{memberUserId}';
+};
+
+export type RemoveCampaignMemberErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type RemoveCampaignMemberError = RemoveCampaignMemberErrors[keyof RemoveCampaignMemberErrors];
+
+export type RemoveCampaignMemberResponses = {
+    /**
+     * OK
+     */
+    200: CampaignConfigDoc;
+};
+
+export type RemoveCampaignMemberResponse = RemoveCampaignMemberResponses[keyof RemoveCampaignMemberResponses];
+
+export type UpdateCampaignMemberRoleData = {
+    body: CampaignMemberRoleRequest;
+    headers?: {
         /**
-         * 模组 ID
+         * 检测其他页面是否切换了登录账号
          */
+        'X-TRPG-Expected-User'?: string;
+        /**
+         * 经 encodeURIComponent 编码的公开模组进入密码
+         */
+        'X-TRPG-Campaign-Password-Encoded'?: string;
+        /**
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
+         */
+        'X-TRPG-Campaign-Password'?: string;
+    };
+    path: {
+        campaignId: string;
+        memberUserId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/members/{memberUserId}/role';
+};
+
+export type UpdateCampaignMemberRoleErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Not Found
+     */
+    404: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type UpdateCampaignMemberRoleError = UpdateCampaignMemberRoleErrors[keyof UpdateCampaignMemberRoleErrors];
+
+export type UpdateCampaignMemberRoleResponses = {
+    /**
+     * OK
+     */
+    200: CampaignConfigDoc;
+};
+
+export type UpdateCampaignMemberRoleResponse = UpdateCampaignMemberRoleResponses[keyof UpdateCampaignMemberRoleResponses];
+
+export type GetRecycleBinData = {
+    body?: never;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+        /**
+         * 经 encodeURIComponent 编码的公开模组进入密码
+         */
+        'X-TRPG-Campaign-Password-Encoded'?: string;
+        /**
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
+         */
+        'X-TRPG-Campaign-Password'?: string;
+    };
+    path: {
+        campaignId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/recycle-bin';
+};
+
+export type GetRecycleBinErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type GetRecycleBinError = GetRecycleBinErrors[keyof GetRecycleBinErrors];
+
+export type GetRecycleBinResponses = {
+    /**
+     * OK
+     */
+    200: RecycleBinDocument;
+};
+
+export type GetRecycleBinResponse = GetRecycleBinResponses[keyof GetRecycleBinResponses];
+
+export type RestoreRecycleBinItemData = {
+    body: RecycleBinRequest;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+        /**
+         * 经 encodeURIComponent 编码的公开模组进入密码
+         */
+        'X-TRPG-Campaign-Password-Encoded'?: string;
+        /**
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
+         */
+        'X-TRPG-Campaign-Password'?: string;
+    };
+    path: {
+        campaignId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/recycle-bin';
+};
+
+export type RestoreRecycleBinItemErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type RestoreRecycleBinItemError = RestoreRecycleBinItemErrors[keyof RestoreRecycleBinItemErrors];
+
+export type RestoreRecycleBinItemResponses = {
+    /**
+     * OK
+     */
+    200: RecycleBinDocument;
+};
+
+export type RestoreRecycleBinItemResponse = RestoreRecycleBinItemResponses[keyof RestoreRecycleBinItemResponses];
+
+export type GetSessionTasksData = {
+    body?: never;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+        /**
+         * 经 encodeURIComponent 编码的公开模组进入密码
+         */
+        'X-TRPG-Campaign-Password-Encoded'?: string;
+        /**
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
+         */
+        'X-TRPG-Campaign-Password'?: string;
+    };
+    path: {
         campaignId: string;
     };
     query?: never;
@@ -1495,19 +3213,23 @@ export type GetSessionTasksErrors = {
     /**
      * Bad Request
      */
-    400: ErrorModel;
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
     /**
      * Forbidden
      */
-    403: ErrorModel;
+    403: ApiError;
     /**
-     * Unprocessable Entity
+     * Conflict
      */
-    422: ErrorModel;
+    409: ApiError;
     /**
      * Internal Server Error
      */
-    500: ErrorModel;
+    500: ApiError;
 };
 
 export type GetSessionTasksError = GetSessionTasksErrors[keyof GetSessionTasksErrors];
@@ -1521,33 +3243,272 @@ export type GetSessionTasksResponses = {
 
 export type GetSessionTasksResponse = GetSessionTasksResponses[keyof GetSessionTasksResponses];
 
-export type ListCampaignSharesData = {
-    body?: never;
+export type UpdateSessionTasksData = {
+    body: SessionTaskUpdateRequest;
     headers?: {
         /**
-         * 当前用户 ID
+         * 检测其他页面是否切换了登录账号
          */
-        'X-TRPG-User-Id'?: string;
+        'X-TRPG-Expected-User'?: string;
         /**
-         * 当前用户名
+         * 经 encodeURIComponent 编码的公开模组进入密码
          */
-        'X-TRPG-Username'?: string;
+        'X-TRPG-Campaign-Password-Encoded'?: string;
         /**
-         * 公开模组进入密码，只有需要时才传
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
          */
         'X-TRPG-Campaign-Password'?: string;
     };
     path: {
+        campaignId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/session-tasks';
+};
+
+export type UpdateSessionTasksErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type UpdateSessionTasksError = UpdateSessionTasksErrors[keyof UpdateSessionTasksErrors];
+
+export type UpdateSessionTasksResponses = {
+    /**
+     * OK
+     */
+    200: SessionTaskBoardDoc;
+};
+
+export type UpdateSessionTasksResponse = UpdateSessionTasksResponses[keyof UpdateSessionTasksResponses];
+
+export type EndSessionTaskLeaseData = {
+    body: LeaseRequest;
+    headers?: {
         /**
-         * 模组 ID
+         * 检测其他页面是否切换了登录账号
          */
+        'X-TRPG-Expected-User'?: string;
+        /**
+         * 经 encodeURIComponent 编码的公开模组进入密码
+         */
+        'X-TRPG-Campaign-Password-Encoded'?: string;
+        /**
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
+         */
+        'X-TRPG-Campaign-Password'?: string;
+    };
+    path: {
+        campaignId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/session-tasks/lease/end';
+};
+
+export type EndSessionTaskLeaseErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type EndSessionTaskLeaseError = EndSessionTaskLeaseErrors[keyof EndSessionTaskLeaseErrors];
+
+export type EndSessionTaskLeaseResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type EndSessionTaskLeaseResponse = EndSessionTaskLeaseResponses[keyof EndSessionTaskLeaseResponses];
+
+export type RefreshSessionTaskLeaseData = {
+    body: LeaseRefreshRequest;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+        /**
+         * 经 encodeURIComponent 编码的公开模组进入密码
+         */
+        'X-TRPG-Campaign-Password-Encoded'?: string;
+        /**
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
+         */
+        'X-TRPG-Campaign-Password'?: string;
+    };
+    path: {
+        campaignId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/session-tasks/lease/refresh';
+};
+
+export type RefreshSessionTaskLeaseErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Not Found
+     */
+    404: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type RefreshSessionTaskLeaseError = RefreshSessionTaskLeaseErrors[keyof RefreshSessionTaskLeaseErrors];
+
+export type RefreshSessionTaskLeaseResponses = {
+    /**
+     * OK
+     */
+    200: SessionTaskBoardDoc;
+};
+
+export type RefreshSessionTaskLeaseResponse = RefreshSessionTaskLeaseResponses[keyof RefreshSessionTaskLeaseResponses];
+
+export type StartSessionTaskLeaseData = {
+    body?: never;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+        /**
+         * 经 encodeURIComponent 编码的公开模组进入密码
+         */
+        'X-TRPG-Campaign-Password-Encoded'?: string;
+        /**
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
+         */
+        'X-TRPG-Campaign-Password'?: string;
+    };
+    path: {
+        campaignId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/session-tasks/lease/start';
+};
+
+export type StartSessionTaskLeaseErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type StartSessionTaskLeaseError = StartSessionTaskLeaseErrors[keyof StartSessionTaskLeaseErrors];
+
+export type StartSessionTaskLeaseResponses = {
+    /**
+     * OK
+     */
+    200: SessionTaskBoardDoc;
+};
+
+export type StartSessionTaskLeaseResponse = StartSessionTaskLeaseResponses[keyof StartSessionTaskLeaseResponses];
+
+export type ListCampaignSharesData = {
+    body?: never;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+        /**
+         * 经 encodeURIComponent 编码的公开模组进入密码
+         */
+        'X-TRPG-Campaign-Password-Encoded'?: string;
+        /**
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
+         */
+        'X-TRPG-Campaign-Password'?: string;
+    };
+    path: {
         campaignId: string;
     };
     query?: {
         /**
-         * 读取视图，received 为收到的分享，managed 为 GM 管理视图
+         * received 为收到的分享，managed 为管理视图
          */
-        view?: string;
+        view?: 'received' | 'managed';
     };
     url: '/api/campaigns/{campaignId}/shares';
 };
@@ -1556,19 +3517,23 @@ export type ListCampaignSharesErrors = {
     /**
      * Bad Request
      */
-    400: ErrorModel;
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
     /**
      * Forbidden
      */
-    403: ErrorModel;
+    403: ApiError;
     /**
-     * Unprocessable Entity
+     * Conflict
      */
-    422: ErrorModel;
+    409: ApiError;
     /**
      * Internal Server Error
      */
-    500: ErrorModel;
+    500: ApiError;
 };
 
 export type ListCampaignSharesError = ListCampaignSharesErrors[keyof ListCampaignSharesErrors];
@@ -1582,26 +3547,396 @@ export type ListCampaignSharesResponses = {
 
 export type ListCampaignSharesResponse = ListCampaignSharesResponses[keyof ListCampaignSharesResponses];
 
-export type ListTeamNotesData = {
-    body?: never;
+export type CreateCampaignShareData = {
+    body: CampaignShareCreateRequest;
     headers?: {
         /**
-         * 当前用户 ID
+         * 检测其他页面是否切换了登录账号
          */
-        'X-TRPG-User-Id'?: string;
+        'X-TRPG-Expected-User'?: string;
         /**
-         * 当前用户名
+         * 经 encodeURIComponent 编码的公开模组进入密码
          */
-        'X-TRPG-Username'?: string;
+        'X-TRPG-Campaign-Password-Encoded'?: string;
         /**
-         * 公开模组进入密码，只有需要时才传
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
          */
         'X-TRPG-Campaign-Password'?: string;
     };
     path: {
+        campaignId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/shares';
+};
+
+export type CreateCampaignShareErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type CreateCampaignShareError = CreateCampaignShareErrors[keyof CreateCampaignShareErrors];
+
+export type CreateCampaignShareResponses = {
+    /**
+     * OK
+     */
+    200: Array<SharedEntityRecord> | null;
+};
+
+export type CreateCampaignShareResponse = CreateCampaignShareResponses[keyof CreateCampaignShareResponses];
+
+export type DeleteCampaignShareData = {
+    body?: never;
+    headers?: {
         /**
-         * 模组 ID
+         * 检测其他页面是否切换了登录账号
          */
+        'X-TRPG-Expected-User'?: string;
+        /**
+         * 经 encodeURIComponent 编码的公开模组进入密码
+         */
+        'X-TRPG-Campaign-Password-Encoded'?: string;
+        /**
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
+         */
+        'X-TRPG-Campaign-Password'?: string;
+    };
+    path: {
+        campaignId: string;
+        shareId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/shares/{shareId}';
+};
+
+export type DeleteCampaignShareErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type DeleteCampaignShareError = DeleteCampaignShareErrors[keyof DeleteCampaignShareErrors];
+
+export type DeleteCampaignShareResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteCampaignShareResponse = DeleteCampaignShareResponses[keyof DeleteCampaignShareResponses];
+
+export type UpdateCampaignShareContentData = {
+    body: CampaignShareContentRequest;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+        /**
+         * 经 encodeURIComponent 编码的公开模组进入密码
+         */
+        'X-TRPG-Campaign-Password-Encoded'?: string;
+        /**
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
+         */
+        'X-TRPG-Campaign-Password'?: string;
+    };
+    path: {
+        campaignId: string;
+        shareId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/shares/{shareId}/content';
+};
+
+export type UpdateCampaignShareContentErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Not Found
+     */
+    404: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type UpdateCampaignShareContentError = UpdateCampaignShareContentErrors[keyof UpdateCampaignShareContentErrors];
+
+export type UpdateCampaignShareContentResponses = {
+    /**
+     * OK
+     */
+    200: SharedEntityRecord;
+};
+
+export type UpdateCampaignShareContentResponse = UpdateCampaignShareContentResponses[keyof UpdateCampaignShareContentResponses];
+
+export type EndCampaignShareLeaseData = {
+    body: LeaseRequest;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+        /**
+         * 经 encodeURIComponent 编码的公开模组进入密码
+         */
+        'X-TRPG-Campaign-Password-Encoded'?: string;
+        /**
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
+         */
+        'X-TRPG-Campaign-Password'?: string;
+    };
+    path: {
+        campaignId: string;
+        shareId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/shares/{shareId}/lease/end';
+};
+
+export type EndCampaignShareLeaseErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type EndCampaignShareLeaseError = EndCampaignShareLeaseErrors[keyof EndCampaignShareLeaseErrors];
+
+export type EndCampaignShareLeaseResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type EndCampaignShareLeaseResponse = EndCampaignShareLeaseResponses[keyof EndCampaignShareLeaseResponses];
+
+export type RefreshCampaignShareLeaseData = {
+    body: LeaseRequest;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+        /**
+         * 经 encodeURIComponent 编码的公开模组进入密码
+         */
+        'X-TRPG-Campaign-Password-Encoded'?: string;
+        /**
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
+         */
+        'X-TRPG-Campaign-Password'?: string;
+    };
+    path: {
+        campaignId: string;
+        shareId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/shares/{shareId}/lease/refresh';
+};
+
+export type RefreshCampaignShareLeaseErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Not Found
+     */
+    404: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type RefreshCampaignShareLeaseError = RefreshCampaignShareLeaseErrors[keyof RefreshCampaignShareLeaseErrors];
+
+export type RefreshCampaignShareLeaseResponses = {
+    /**
+     * OK
+     */
+    200: SharedEntityRecord;
+};
+
+export type RefreshCampaignShareLeaseResponse = RefreshCampaignShareLeaseResponses[keyof RefreshCampaignShareLeaseResponses];
+
+export type StartCampaignShareLeaseData = {
+    body?: never;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+        /**
+         * 经 encodeURIComponent 编码的公开模组进入密码
+         */
+        'X-TRPG-Campaign-Password-Encoded'?: string;
+        /**
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
+         */
+        'X-TRPG-Campaign-Password'?: string;
+    };
+    path: {
+        campaignId: string;
+        shareId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/shares/{shareId}/lease/start';
+};
+
+export type StartCampaignShareLeaseErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Not Found
+     */
+    404: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type StartCampaignShareLeaseError = StartCampaignShareLeaseErrors[keyof StartCampaignShareLeaseErrors];
+
+export type StartCampaignShareLeaseResponses = {
+    /**
+     * OK
+     */
+    200: SharedEntityRecord;
+};
+
+export type StartCampaignShareLeaseResponse = StartCampaignShareLeaseResponses[keyof StartCampaignShareLeaseResponses];
+
+export type ListTeamNotesData = {
+    body?: never;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+        /**
+         * 经 encodeURIComponent 编码的公开模组进入密码
+         */
+        'X-TRPG-Campaign-Password-Encoded'?: string;
+        /**
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
+         */
+        'X-TRPG-Campaign-Password'?: string;
+    };
+    path: {
         campaignId: string;
     };
     query?: never;
@@ -1612,19 +3947,23 @@ export type ListTeamNotesErrors = {
     /**
      * Bad Request
      */
-    400: ErrorModel;
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
     /**
      * Forbidden
      */
-    403: ErrorModel;
+    403: ApiError;
     /**
-     * Unprocessable Entity
+     * Conflict
      */
-    422: ErrorModel;
+    409: ApiError;
     /**
      * Internal Server Error
      */
-    500: ErrorModel;
+    500: ApiError;
 };
 
 export type ListTeamNotesError = ListTeamNotesErrors[keyof ListTeamNotesErrors];
@@ -1638,26 +3977,523 @@ export type ListTeamNotesResponses = {
 
 export type ListTeamNotesResponse = ListTeamNotesResponses[keyof ListTeamNotesResponses];
 
-export type ListCampaignVersionsData = {
-    body?: never;
+export type CreateTeamNoteData = {
+    body: TeamNoteCreateRequest;
     headers?: {
         /**
-         * 当前用户 ID
+         * 检测其他页面是否切换了登录账号
          */
-        'X-TRPG-User-Id'?: string;
+        'X-TRPG-Expected-User'?: string;
         /**
-         * 当前用户名
+         * 经 encodeURIComponent 编码的公开模组进入密码
          */
-        'X-TRPG-Username'?: string;
+        'X-TRPG-Campaign-Password-Encoded'?: string;
         /**
-         * 公开模组进入密码，只有需要时才传
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
          */
         'X-TRPG-Campaign-Password'?: string;
     };
     path: {
+        campaignId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/team-notes';
+};
+
+export type CreateTeamNoteErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type CreateTeamNoteError = CreateTeamNoteErrors[keyof CreateTeamNoteErrors];
+
+export type CreateTeamNoteResponses = {
+    /**
+     * OK
+     */
+    200: TeamNoteDoc;
+};
+
+export type CreateTeamNoteResponse = CreateTeamNoteResponses[keyof CreateTeamNoteResponses];
+
+export type ReorderTeamNotesData = {
+    body: TeamNoteOrderRequest;
+    headers?: {
         /**
-         * 模组 ID
+         * 检测其他页面是否切换了登录账号
          */
+        'X-TRPG-Expected-User'?: string;
+        /**
+         * 经 encodeURIComponent 编码的公开模组进入密码
+         */
+        'X-TRPG-Campaign-Password-Encoded'?: string;
+        /**
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
+         */
+        'X-TRPG-Campaign-Password'?: string;
+    };
+    path: {
+        campaignId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/team-notes/order';
+};
+
+export type ReorderTeamNotesErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Not Found
+     */
+    404: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type ReorderTeamNotesError = ReorderTeamNotesErrors[keyof ReorderTeamNotesErrors];
+
+export type ReorderTeamNotesResponses = {
+    /**
+     * OK
+     */
+    200: Array<TeamNoteDoc> | null;
+};
+
+export type ReorderTeamNotesResponse = ReorderTeamNotesResponses[keyof ReorderTeamNotesResponses];
+
+export type DeleteTeamNoteData = {
+    body?: never;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+        /**
+         * 经 encodeURIComponent 编码的公开模组进入密码
+         */
+        'X-TRPG-Campaign-Password-Encoded'?: string;
+        /**
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
+         */
+        'X-TRPG-Campaign-Password'?: string;
+    };
+    path: {
+        campaignId: string;
+        noteId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/team-notes/{noteId}';
+};
+
+export type DeleteTeamNoteErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type DeleteTeamNoteError = DeleteTeamNoteErrors[keyof DeleteTeamNoteErrors];
+
+export type DeleteTeamNoteResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteTeamNoteResponse = DeleteTeamNoteResponses[keyof DeleteTeamNoteResponses];
+
+export type UpdateTeamNoteData = {
+    body: TeamNoteUpdateRequest;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+        /**
+         * 经 encodeURIComponent 编码的公开模组进入密码
+         */
+        'X-TRPG-Campaign-Password-Encoded'?: string;
+        /**
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
+         */
+        'X-TRPG-Campaign-Password'?: string;
+    };
+    path: {
+        campaignId: string;
+        noteId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/team-notes/{noteId}';
+};
+
+export type UpdateTeamNoteErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Not Found
+     */
+    404: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type UpdateTeamNoteError = UpdateTeamNoteErrors[keyof UpdateTeamNoteErrors];
+
+export type UpdateTeamNoteResponses = {
+    /**
+     * OK
+     */
+    200: TeamNoteDoc;
+};
+
+export type UpdateTeamNoteResponse = UpdateTeamNoteResponses[keyof UpdateTeamNoteResponses];
+
+export type EndTeamNoteLeaseData = {
+    body: LeaseRequest;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+        /**
+         * 经 encodeURIComponent 编码的公开模组进入密码
+         */
+        'X-TRPG-Campaign-Password-Encoded'?: string;
+        /**
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
+         */
+        'X-TRPG-Campaign-Password'?: string;
+    };
+    path: {
+        campaignId: string;
+        noteId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/team-notes/{noteId}/lease/end';
+};
+
+export type EndTeamNoteLeaseErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type EndTeamNoteLeaseError = EndTeamNoteLeaseErrors[keyof EndTeamNoteLeaseErrors];
+
+export type EndTeamNoteLeaseResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type EndTeamNoteLeaseResponse = EndTeamNoteLeaseResponses[keyof EndTeamNoteLeaseResponses];
+
+export type RefreshTeamNoteLeaseData = {
+    body: LeaseRefreshRequest;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+        /**
+         * 经 encodeURIComponent 编码的公开模组进入密码
+         */
+        'X-TRPG-Campaign-Password-Encoded'?: string;
+        /**
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
+         */
+        'X-TRPG-Campaign-Password'?: string;
+    };
+    path: {
+        campaignId: string;
+        noteId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/team-notes/{noteId}/lease/refresh';
+};
+
+export type RefreshTeamNoteLeaseErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Not Found
+     */
+    404: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type RefreshTeamNoteLeaseError = RefreshTeamNoteLeaseErrors[keyof RefreshTeamNoteLeaseErrors];
+
+export type RefreshTeamNoteLeaseResponses = {
+    /**
+     * OK
+     */
+    200: TeamNoteDoc;
+};
+
+export type RefreshTeamNoteLeaseResponse = RefreshTeamNoteLeaseResponses[keyof RefreshTeamNoteLeaseResponses];
+
+export type StartTeamNoteLeaseData = {
+    body?: never;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+        /**
+         * 经 encodeURIComponent 编码的公开模组进入密码
+         */
+        'X-TRPG-Campaign-Password-Encoded'?: string;
+        /**
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
+         */
+        'X-TRPG-Campaign-Password'?: string;
+    };
+    path: {
+        campaignId: string;
+        noteId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/team-notes/{noteId}/lease/start';
+};
+
+export type StartTeamNoteLeaseErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Not Found
+     */
+    404: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type StartTeamNoteLeaseError = StartTeamNoteLeaseErrors[keyof StartTeamNoteLeaseErrors];
+
+export type StartTeamNoteLeaseResponses = {
+    /**
+     * OK
+     */
+    200: TeamNoteDoc;
+};
+
+export type StartTeamNoteLeaseResponse = StartTeamNoteLeaseResponses[keyof StartTeamNoteLeaseResponses];
+
+export type SetTeamNoteOrderLockData = {
+    body: TeamNoteOrderLockRequest;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+        /**
+         * 经 encodeURIComponent 编码的公开模组进入密码
+         */
+        'X-TRPG-Campaign-Password-Encoded'?: string;
+        /**
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
+         */
+        'X-TRPG-Campaign-Password'?: string;
+    };
+    path: {
+        campaignId: string;
+        noteId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/team-notes/{noteId}/order-lock';
+};
+
+export type SetTeamNoteOrderLockErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Not Found
+     */
+    404: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type SetTeamNoteOrderLockError = SetTeamNoteOrderLockErrors[keyof SetTeamNoteOrderLockErrors];
+
+export type SetTeamNoteOrderLockResponses = {
+    /**
+     * OK
+     */
+    200: TeamNoteDoc;
+};
+
+export type SetTeamNoteOrderLockResponse = SetTeamNoteOrderLockResponses[keyof SetTeamNoteOrderLockResponses];
+
+export type ListCampaignVersionsData = {
+    body?: never;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+        /**
+         * 经 encodeURIComponent 编码的公开模组进入密码
+         */
+        'X-TRPG-Campaign-Password-Encoded'?: string;
+        /**
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
+         */
+        'X-TRPG-Campaign-Password'?: string;
+    };
+    path: {
         campaignId: string;
     };
     query?: never;
@@ -1668,19 +4504,23 @@ export type ListCampaignVersionsErrors = {
     /**
      * Bad Request
      */
-    400: ErrorModel;
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
     /**
      * Forbidden
      */
-    403: ErrorModel;
+    403: ApiError;
     /**
-     * Unprocessable Entity
+     * Conflict
      */
-    422: ErrorModel;
+    409: ApiError;
     /**
      * Internal Server Error
      */
-    500: ErrorModel;
+    500: ApiError;
 };
 
 export type ListCampaignVersionsError = ListCampaignVersionsErrors[keyof ListCampaignVersionsErrors];
@@ -1694,8 +4534,684 @@ export type ListCampaignVersionsResponses = {
 
 export type ListCampaignVersionsResponse = ListCampaignVersionsResponses[keyof ListCampaignVersionsResponses];
 
+export type RestoreCampaignVersionCopyData = {
+    body?: never;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+        /**
+         * 经 encodeURIComponent 编码的公开模组进入密码
+         */
+        'X-TRPG-Campaign-Password-Encoded'?: string;
+        /**
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
+         */
+        'X-TRPG-Campaign-Password'?: string;
+    };
+    path: {
+        campaignId: string;
+        versionId: string;
+    };
+    query?: never;
+    url: '/api/campaigns/{campaignId}/versions/{versionId}/restore-copy';
+};
+
+export type RestoreCampaignVersionCopyErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Not Found
+     */
+    404: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type RestoreCampaignVersionCopyError = RestoreCampaignVersionCopyErrors[keyof RestoreCampaignVersionCopyErrors];
+
+export type RestoreCampaignVersionCopyResponses = {
+    /**
+     * OK
+     */
+    200: RestoreCopyResult;
+};
+
+export type RestoreCampaignVersionCopyResponse = RestoreCampaignVersionCopyResponses[keyof RestoreCampaignVersionCopyResponses];
+
+export type GetPrepPackageCatalogData = {
+    body?: never;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+    };
+    path: {
+        campaignId: string;
+    };
+    query?: never;
+    url: '/api/prep-packages/campaigns/{campaignId}/catalog';
+};
+
+export type GetPrepPackageCatalogErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type GetPrepPackageCatalogError = GetPrepPackageCatalogErrors[keyof GetPrepPackageCatalogErrors];
+
+export type GetPrepPackageCatalogResponses = {
+    /**
+     * OK
+     */
+    200: PrepPackageCatalog;
+};
+
+export type GetPrepPackageCatalogResponse = GetPrepPackageCatalogResponses[keyof GetPrepPackageCatalogResponses];
+
+export type ExportPrepPackageData = {
+    body: PrepSelectionRequest;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+    };
+    path: {
+        campaignId: string;
+    };
+    query?: never;
+    url: '/api/prep-packages/campaigns/{campaignId}/export';
+};
+
+export type ExportPrepPackageErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type ExportPrepPackageError = ExportPrepPackageErrors[keyof ExportPrepPackageErrors];
+
+export type ExportPrepPackageResponses = {
+    /**
+     * OK
+     */
+    200: Blob | File;
+};
+
+export type ExportPrepPackageResponse = ExportPrepPackageResponses[keyof ExportPrepPackageResponses];
+
+export type DeleteResourcesBatchData = {
+    body: ResourceDeleteRequest;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/resources/delete-batch';
+};
+
+export type DeleteResourcesBatchErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type DeleteResourcesBatchError = DeleteResourcesBatchErrors[keyof DeleteResourcesBatchErrors];
+
+export type DeleteResourcesBatchResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+    /**
+     * 部分资源删除失败或仍被引用
+     */
+    207: ResourceDeleteFailures;
+};
+
+export type DeleteResourcesBatchResponse = DeleteResourcesBatchResponses[keyof DeleteResourcesBatchResponses];
+
+export type DeleteResourceFileData = {
+    body?: never;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+    };
+    path: {
+        filepath: string;
+    };
+    query?: never;
+    url: '/api/resources/file/{filepath}';
+};
+
+export type DeleteResourceFileErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type DeleteResourceFileError = DeleteResourceFileErrors[keyof DeleteResourceFileErrors];
+
+export type DeleteResourceFileResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteResourceFileResponse = DeleteResourceFileResponses[keyof DeleteResourceFileResponses];
+
+export type GetResourceFileData = {
+    body?: never;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+    };
+    path: {
+        filepath: string;
+    };
+    query?: never;
+    url: '/api/resources/file/{filepath}';
+};
+
+export type GetResourceFileErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Not Found
+     */
+    404: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+};
+
+export type GetResourceFileError = GetResourceFileErrors[keyof GetResourceFileErrors];
+
+export type GetResourceFileResponses = {
+    /**
+     * OK
+     */
+    200: Blob | File;
+};
+
+export type GetResourceFileResponse = GetResourceFileResponses[keyof GetResourceFileResponses];
+
+export type CreateResourceFolderData = {
+    body: ResourceFolderPath;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/resources/folders';
+};
+
+export type CreateResourceFolderErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type CreateResourceFolderError = CreateResourceFolderErrors[keyof CreateResourceFolderErrors];
+
+export type CreateResourceFolderResponses = {
+    /**
+     * OK
+     */
+    200: ResourceFolderPath;
+};
+
+export type CreateResourceFolderResponse = CreateResourceFolderResponses[keyof CreateResourceFolderResponses];
+
+export type RenameResourceFolderData = {
+    body: ResourceFolderRenameRequest;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/resources/folders/rename';
+};
+
+export type RenameResourceFolderErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Not Found
+     */
+    404: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type RenameResourceFolderError = RenameResourceFolderErrors[keyof RenameResourceFolderErrors];
+
+export type RenameResourceFolderResponses = {
+    /**
+     * OK
+     */
+    200: ResourceFolderPath;
+};
+
+export type RenameResourceFolderResponse = RenameResourceFolderResponses[keyof RenameResourceFolderResponses];
+
+export type DeleteResourceFolderData = {
+    body?: never;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+    };
+    path: {
+        filepath: string;
+    };
+    query?: never;
+    url: '/api/resources/folders/{filepath}';
+};
+
+export type DeleteResourceFolderErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type DeleteResourceFolderError = DeleteResourceFolderErrors[keyof DeleteResourceFolderErrors];
+
+export type DeleteResourceFolderResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteResourceFolderResponse = DeleteResourceFolderResponses[keyof DeleteResourceFolderResponses];
+
+export type ListResourcesData = {
+    body?: never;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/resources/list';
+};
+
+export type ListResourcesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type ListResourcesError = ListResourcesErrors[keyof ListResourcesErrors];
+
+export type ListResourcesResponses = {
+    /**
+     * OK
+     */
+    200: ResourceList;
+};
+
+export type ListResourcesResponse = ListResourcesResponses[keyof ListResourcesResponses];
+
+export type MoveResourceData = {
+    body: ResourceMoveRequest;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/resources/move';
+};
+
+export type MoveResourceErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type MoveResourceError = MoveResourceErrors[keyof MoveResourceErrors];
+
+export type MoveResourceResponses = {
+    /**
+     * OK
+     */
+    200: ResourceMoveResult;
+    /**
+     * 部分资源移动失败
+     */
+    207: ResourceMoveResult;
+};
+
+export type MoveResourceResponse = MoveResourceResponses[keyof MoveResourceResponses];
+
+export type RenameResourceData = {
+    body: ResourceRenameRequest;
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/resources/rename';
+};
+
+export type RenameResourceErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Not Found
+     */
+    404: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type RenameResourceError = RenameResourceErrors[keyof RenameResourceErrors];
+
+export type RenameResourceResponses = {
+    /**
+     * OK
+     */
+    200: ResourceInfo;
+};
+
+export type RenameResourceResponse = RenameResourceResponses[keyof RenameResourceResponses];
+
+export type UploadResourceData = {
+    body: {
+        file: Blob | File;
+        folderPath?: string;
+        pastePrefix?: string;
+    };
+    headers?: {
+        /**
+         * 检测其他页面是否切换了登录账号
+         */
+        'X-TRPG-Expected-User'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/resources/upload';
+};
+
+export type UploadResourceErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
+     * Request Entity Too Large
+     */
+    413: ApiError;
+    /**
+     * Internal Server Error
+     */
+    500: ApiError;
+};
+
+export type UploadResourceError = UploadResourceErrors[keyof UploadResourceErrors];
+
+export type UploadResourceResponses = {
+    /**
+     * OK
+     */
+    200: ResourceInfo;
+};
+
+export type UploadResourceResponse = UploadResourceResponses[keyof UploadResourceResponses];
+
+export type GetHealthData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/system/health';
+};
+
+export type GetHealthResponses = {
+    /**
+     * OK
+     */
+    200: HealthStatus;
+};
+
+export type GetHealthResponse = GetHealthResponses[keyof GetHealthResponses];
+
 export type StartMigrationData = {
     body?: never;
+    headers?: {
+        /**
+         * 远程启动迁移所需的管理密钥
+         */
+        'X-TRPG-Admin-Token'?: string;
+    };
     path?: never;
     query?: never;
     url: '/api/system/migration/start';
@@ -1703,13 +5219,17 @@ export type StartMigrationData = {
 
 export type StartMigrationErrors = {
     /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
      * Conflict
      */
-    409: ErrorModel;
+    409: ApiError;
     /**
      * Internal Server Error
      */
-    500: ErrorModel;
+    500: ApiError;
 };
 
 export type StartMigrationError = StartMigrationErrors[keyof StartMigrationErrors];
@@ -1734,7 +5254,7 @@ export type GetMigrationStatusErrors = {
     /**
      * Internal Server Error
      */
-    500: ErrorModel;
+    500: ApiError;
 };
 
 export type GetMigrationStatusError = GetMigrationStatusErrors[keyof GetMigrationStatusErrors];
@@ -1752,13 +5272,9 @@ export type ListV2CampaignsData = {
     body?: never;
     headers?: {
         /**
-         * 当前用户 ID
+         * 检测其他页面是否切换了登录账号
          */
-        'X-TRPG-User-Id'?: string;
-        /**
-         * 当前用户名
-         */
-        'X-TRPG-Username'?: string;
+        'X-TRPG-Expected-User'?: string;
     };
     path?: never;
     query?: never;
@@ -1769,15 +5285,23 @@ export type ListV2CampaignsErrors = {
     /**
      * Bad Request
      */
-    400: ErrorModel;
+    400: ApiError;
     /**
-     * Unprocessable Entity
+     * Unauthorized
      */
-    422: ErrorModel;
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
     /**
      * Internal Server Error
      */
-    500: ErrorModel;
+    500: ApiError;
 };
 
 export type ListV2CampaignsError = ListV2CampaignsErrors[keyof ListV2CampaignsErrors];
@@ -1792,16 +5316,12 @@ export type ListV2CampaignsResponses = {
 export type ListV2CampaignsResponse = ListV2CampaignsResponses[keyof ListV2CampaignsResponses];
 
 export type CreateV2CampaignData = {
-    body: V2CreateCampaignRequestWritable;
+    body: V2CreateCampaignRequest;
     headers?: {
         /**
-         * 当前用户 ID
+         * 检测其他页面是否切换了登录账号
          */
-        'X-TRPG-User-Id'?: string;
-        /**
-         * 当前用户名
-         */
-        'X-TRPG-Username'?: string;
+        'X-TRPG-Expected-User'?: string;
     };
     path?: never;
     query?: never;
@@ -1812,15 +5332,23 @@ export type CreateV2CampaignErrors = {
     /**
      * Bad Request
      */
-    400: ErrorModel;
+    400: ApiError;
     /**
-     * Unprocessable Entity
+     * Unauthorized
      */
-    422: ErrorModel;
+    401: ApiError;
+    /**
+     * Forbidden
+     */
+    403: ApiError;
+    /**
+     * Conflict
+     */
+    409: ApiError;
     /**
      * Internal Server Error
      */
-    500: ErrorModel;
+    500: ApiError;
 };
 
 export type CreateV2CampaignError = CreateV2CampaignErrors[keyof CreateV2CampaignErrors];
@@ -1838,18 +5366,21 @@ export type DeleteV2CampaignData = {
     body?: never;
     headers?: {
         /**
-         * 当前用户 ID
+         * 检测其他页面是否切换了登录账号
          */
-        'X-TRPG-User-Id'?: string;
+        'X-TRPG-Expected-User'?: string;
         /**
-         * 当前用户名
+         * 经 encodeURIComponent 编码的公开模组进入密码
          */
-        'X-TRPG-Username'?: string;
+        'X-TRPG-Campaign-Password-Encoded'?: string;
+        /**
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
+         */
+        'X-TRPG-Campaign-Password'?: string;
     };
     path: {
-        /**
-         * 模组 ID
-         */
         campaignId: string;
     };
     query?: never;
@@ -1860,19 +5391,23 @@ export type DeleteV2CampaignErrors = {
     /**
      * Bad Request
      */
-    400: ErrorModel;
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
     /**
      * Forbidden
      */
-    403: ErrorModel;
+    403: ApiError;
     /**
-     * Unprocessable Entity
+     * Conflict
      */
-    422: ErrorModel;
+    409: ApiError;
     /**
      * Internal Server Error
      */
-    500: ErrorModel;
+    500: ApiError;
 };
 
 export type DeleteV2CampaignError = DeleteV2CampaignErrors[keyof DeleteV2CampaignErrors];
@@ -1890,22 +5425,21 @@ export type GetV2CampaignBundleData = {
     body?: never;
     headers?: {
         /**
-         * 当前用户 ID
+         * 检测其他页面是否切换了登录账号
          */
-        'X-TRPG-User-Id'?: string;
+        'X-TRPG-Expected-User'?: string;
         /**
-         * 当前用户名
+         * 经 encodeURIComponent 编码的公开模组进入密码
          */
-        'X-TRPG-Username'?: string;
+        'X-TRPG-Campaign-Password-Encoded'?: string;
         /**
-         * 公开模组进入密码，只有需要时才传
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
          */
         'X-TRPG-Campaign-Password'?: string;
     };
     path: {
-        /**
-         * 模组 ID
-         */
         campaignId: string;
     };
     query?: never;
@@ -1916,19 +5450,23 @@ export type GetV2CampaignBundleErrors = {
     /**
      * Bad Request
      */
-    400: ErrorModel;
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
     /**
      * Forbidden
      */
-    403: ErrorModel;
+    403: ApiError;
     /**
-     * Unprocessable Entity
+     * Conflict
      */
-    422: ErrorModel;
+    409: ApiError;
     /**
      * Internal Server Error
      */
-    500: ErrorModel;
+    500: ApiError;
 };
 
 export type GetV2CampaignBundleError = GetV2CampaignBundleErrors[keyof GetV2CampaignBundleErrors];
@@ -1943,25 +5481,24 @@ export type GetV2CampaignBundleResponses = {
 export type GetV2CampaignBundleResponse = GetV2CampaignBundleResponses[keyof GetV2CampaignBundleResponses];
 
 export type UpdateV2CampaignBundleData = {
-    body: V2CampaignBundleUpdateRequestWritable;
+    body: V2CampaignBundleUpdateRequest;
     headers?: {
         /**
-         * 当前用户 ID
+         * 检测其他页面是否切换了登录账号
          */
-        'X-TRPG-User-Id'?: string;
+        'X-TRPG-Expected-User'?: string;
         /**
-         * 当前用户名
+         * 经 encodeURIComponent 编码的公开模组进入密码
          */
-        'X-TRPG-Username'?: string;
+        'X-TRPG-Campaign-Password-Encoded'?: string;
         /**
-         * 公开模组进入密码，只有需要时才传
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
          */
         'X-TRPG-Campaign-Password'?: string;
     };
     path: {
-        /**
-         * 模组 ID
-         */
         campaignId: string;
     };
     query?: never;
@@ -1972,23 +5509,23 @@ export type UpdateV2CampaignBundleErrors = {
     /**
      * Bad Request
      */
-    400: ErrorModel;
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
     /**
      * Forbidden
      */
-    403: ErrorModel;
+    403: ApiError;
     /**
      * Conflict
      */
-    409: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
+    409: ApiError;
     /**
      * Internal Server Error
      */
-    500: ErrorModel;
+    500: ApiError;
 };
 
 export type UpdateV2CampaignBundleError = UpdateV2CampaignBundleErrors[keyof UpdateV2CampaignBundleErrors];
@@ -2006,22 +5543,21 @@ export type GetMindMapHistoryData = {
     body?: never;
     headers?: {
         /**
-         * 当前用户 ID
+         * 检测其他页面是否切换了登录账号
          */
-        'X-TRPG-User-Id'?: string;
+        'X-TRPG-Expected-User'?: string;
         /**
-         * 当前用户名
+         * 经 encodeURIComponent 编码的公开模组进入密码
          */
-        'X-TRPG-Username'?: string;
+        'X-TRPG-Campaign-Password-Encoded'?: string;
         /**
-         * 公开模组进入密码，只有需要时才传
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
          */
         'X-TRPG-Campaign-Password'?: string;
     };
     path: {
-        /**
-         * 模组 ID
-         */
         campaignId: string;
     };
     query?: never;
@@ -2032,19 +5568,23 @@ export type GetMindMapHistoryErrors = {
     /**
      * Bad Request
      */
-    400: ErrorModel;
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
     /**
      * Forbidden
      */
-    403: ErrorModel;
+    403: ApiError;
     /**
-     * Unprocessable Entity
+     * Conflict
      */
-    422: ErrorModel;
+    409: ApiError;
     /**
      * Internal Server Error
      */
-    500: ErrorModel;
+    500: ApiError;
 };
 
 export type GetMindMapHistoryError = GetMindMapHistoryErrors[keyof GetMindMapHistoryErrors];
@@ -2059,25 +5599,24 @@ export type GetMindMapHistoryResponses = {
 export type GetMindMapHistoryResponse = GetMindMapHistoryResponses[keyof GetMindMapHistoryResponses];
 
 export type UpdateMindMapHistoryData = {
-    body: MindMapHistoryUpdateRequestWritable;
+    body: MindMapHistoryUpdateRequest;
     headers?: {
         /**
-         * 当前用户 ID
+         * 检测其他页面是否切换了登录账号
          */
-        'X-TRPG-User-Id'?: string;
+        'X-TRPG-Expected-User'?: string;
         /**
-         * 当前用户名
+         * 经 encodeURIComponent 编码的公开模组进入密码
          */
-        'X-TRPG-Username'?: string;
+        'X-TRPG-Campaign-Password-Encoded'?: string;
         /**
-         * 公开模组进入密码，只有需要时才传
+         * 旧版未编码的公开模组进入密码
+         *
+         * @deprecated
          */
         'X-TRPG-Campaign-Password'?: string;
     };
     path: {
-        /**
-         * 模组 ID
-         */
         campaignId: string;
     };
     query?: never;
@@ -2088,23 +5627,23 @@ export type UpdateMindMapHistoryErrors = {
     /**
      * Bad Request
      */
-    400: ErrorModel;
+    400: ApiError;
+    /**
+     * Unauthorized
+     */
+    401: ApiError;
     /**
      * Forbidden
      */
-    403: ErrorModel;
+    403: ApiError;
     /**
      * Conflict
      */
-    409: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
+    409: ApiError;
     /**
      * Internal Server Error
      */
-    500: ErrorModel;
+    500: ApiError;
 };
 
 export type UpdateMindMapHistoryError = UpdateMindMapHistoryErrors[keyof UpdateMindMapHistoryErrors];

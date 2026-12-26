@@ -19,6 +19,7 @@ func collaborationTestServer(t *testing.T, lease *TeamNoteLease) (*gorm.DB, *gin
 	sqlDB, _ := db.DB()
 	t.Cleanup(func() { sqlDB.Close() })
 	router := gin.New()
+	router.Use(testIdentity)
 	group := router.Group("/api/campaigns")
 	registerTeamNoteRoutes(group, db)
 	registerSessionTaskRoutes(group, db)

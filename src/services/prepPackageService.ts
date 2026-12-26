@@ -1,3 +1,5 @@
+import { getPrepPackageCatalog } from '../generated/api';
+import { getGeneratedApiClient } from './generatedApiClient';
 import type { UserProfile } from '../types';
 import { downloadResponse } from '../utils/fileDownload';
 import { buildUserHeaders, readApiPayload } from './apiClient';
@@ -30,12 +32,14 @@ const readError = async (response: Response, fallback: string) => {
 
 export const prepPackageService = {
   async getCatalog(campaignId: string, user: UserProfile | null) {
-    const response = await fetch(`/api/prep-packages/campaigns/${encodeURIComponent(campaignId)}/catalog`, {
+    const { data, error } = await getPrepPackageCatalog({
+      client: getGeneratedApiClient(),
+      path: { campaignId },
       headers: buildUserHeaders(user, { campaignId }),
+      throwOnError: false,
     });
-    if (!response.ok) throw new Error(await readError(response, '读取可导出内容失败。'));
-    const payload = await response.json() as { categories: PrepPackageCatalogCategory[] };
-    return payload.categories;
+    if (error) throw new Error(error.error === 'forbidden' ? '只有 GM 和副 GM 可以导入或导出备团包。' : '读取可导出内容失败。');
+    return data.categories ?? [];
   },
 
   async exportPackage(campaignId: string, user: UserProfile | null, name: string, selections: Record<string, string[]>, documentIds: string[]) {

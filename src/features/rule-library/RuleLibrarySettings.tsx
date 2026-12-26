@@ -1,13 +1,16 @@
 import { useState } from 'react';
-import { Download, Trash2, Upload } from 'lucide-react';
+import { BookOpen, Download, Plus, Trash2, Upload } from 'lucide-react';
+import { useGuide } from '../../components/common/InteractiveGuide';
 import { defaultDisabled, isBuiltin, removePack, saveLibrary, setActive, useRuleLibrary } from './library';
 import { categoriesFor, readRuleFile, type RulePack } from './rulePack';
-import RuleImportDialog from './RuleImportDialog';
+import { starshipExample } from './customExample';
+import RuleImportDialog, { type RuleDialogMode } from './RuleImportDialog';
 import './settings.css';
 
 export default function RuleLibrarySettings({ campaignId }: { campaignId: string | null }) {
+  const { openManual } = useGuide();
   const { settings, packs, active, error } = useRuleLibrary();
-  const [dialog, setDialog] = useState<{ pack: RulePack; mode: 'import' | 'export' | 'template' }>();
+  const [dialog, setDialog] = useState<{ pack: RulePack; mode: RuleDialogMode }>();
   const [message, setMessage] = useState('');
   const system = campaignId && settings.campaigns[campaignId];
   const updateSystem = (value: string) => {
@@ -53,15 +56,25 @@ export default function RuleLibrarySettings({ campaignId }: { campaignId: string
         <details className="border-t border-theme pt-3">
           <summary className="cursor-pointer font-medium">本机规则包
             <span className="ml-3 text-xs font-normal theme-text-secondary">已启用 {active.length} / {packs.length}</span>
+            <button type="button" className="ml-3 inline-flex items-center gap-1 py-1 align-middle text-sm text-primary hover:underline"
+              aria-haspopup="dialog" onClick={() => openManual('rules')}>
+              <BookOpen size={15} />规则与角色卡模板制作教程
+            </button>
           </summary>
           <div className="my-3 flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs theme-text-secondary">同一系统同时启用一份识别规则。建卡时可选用任意已安装模板。</p>
-            <label className="rule-control cursor-pointer"><Upload size={15} />导入规则包
-              <input type="file" className="sr-only" accept=".json,application/json" onChange={e => {
-                void load(e.target.files?.[0]);
-                e.target.value = '';
-              }} />
-            </label>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="rule-control" aria-haspopup="dialog" onClick={() => {
+                setMessage('');
+                setDialog({ pack: starshipExample, mode: 'create' });
+              }}><Plus size={15} />新建规则模板</button>
+              <label className="rule-control cursor-pointer"><Upload size={15} />导入规则包
+                <input type="file" className="sr-only" accept=".json,application/json" onChange={e => {
+                  void load(e.target.files?.[0]);
+                  e.target.value = '';
+                }} />
+              </label>
+            </div>
           </div>
           {packs.map(pack => {
             const builtin = isBuiltin(pack.id);

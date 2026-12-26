@@ -1,23 +1,28 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { v4 as uuid } from 'uuid';
+import { isBuiltinSystem, isValidSystemId } from '../character-sheets/utils';
 import { compilePack, recognize } from './recognition';
 import { importedDisabled, installPack, isBuiltin, useRuleLibrary } from './library';
 import { attributeKey, categoriesFor, downloadJson, parseRulePack, type RulePack } from './rulePack';
 import { extractAttributes } from './extractAttributes';
 
+export type RuleDialogMode = 'import' | 'export' | 'template' | 'create';
+
 export default function RuleImportDialog({ pack, mode, onClose }: {
-  pack: RulePack; mode: 'import' | 'export' | 'template'; onClose: (name?: string) => void;
+  pack: RulePack; mode: RuleDialogMode; onClose: (name?: string) => void;
 }) {
   const exporting = mode === 'export';
-  const editing = mode === 'template';
+  const creating = mode === 'create';
+  const editing = creating || mode === 'template';
   const modal = useRef<HTMLDialogElement>(null);
   const { packs, active, settings, error } = useRuleLibrary();
-  const existing = packs.find(item => item.id === pack.id);
+  const existing = creating ? undefined : packs.find(item => item.id === pack.id);
   const current = active.find(item => item.system === pack.system);
   const canUpdate = existing && !isBuiltin(pack.id) && existing.system === pack.system;
   const [update, setUpdate] = useState(false);
-  const [name, setName] = useState(pack.name);
+  const [name, setName] = useState(creating ? '星航船员' : pack.name);
+  const [system, setSystem] = useState(pack.system);
   const [checks, setChecks] = useState(!editing && !!pack.recognition);
   const [templateJson, setTemplateJson] = useState(() => editing ? JSON.stringify(pack.template, null, 2) : '');
   const [revision, setRevision] = useState(pack.revision);
@@ -42,8 +47,12 @@ export default function RuleImportDialog({ pack, mode, onClose }: {
 
   function transfer(enable: boolean) {
     if (!checks && !sheet) return;
+    if (creating && (!isValidSystemId(system.trim()) || isBuiltinSystem(system.trim()))) {
+      setNotice('请填写有效的自定义系统标识。coc7 和 dnd5e 由内置系统使用。');
+      return;
+    }
     const selected = {
-      format: pack.format, version: pack.version, id: pack.id, system: pack.system, name: pack.name,
+      format: pack.format, version: pack.version, id: pack.id, system: system.trim(), name: pack.name,
       revision, author: pack.author, description: pack.description,
       recognition: checks ? pack.recognition : undefined,
       attributes: checks ? pack.attributes : undefined,
@@ -61,9 +70,13 @@ export default function RuleImportDialog({ pack, mode, onClose }: {
       }
       if (!sheet) selected.template = existing.template;
     }
-    const id = copying ? uuid() : pack.id;
+    const id = creating || copying ? uuid() : pack.id;
+    if (!update && packs.some(item => item.id === id)) {
+      setNotice('规则包标识重复，请重新保存。');
+      return;
+    }
     if (!suggested || packs.some(item => item.name === suggested && item.id !== id)) {
-      setNotice('请填写一个未使用的规则包名称。');
+      setNotice(creating ? '请填写一个未使用的模板名称。' : '请填写一个未使用的规则包名称。');
       return;
     }
     try {
@@ -81,16 +94,24 @@ export default function RuleImportDialog({ pack, mode, onClose }: {
     <dialog ref={modal} className="rule-dialog" aria-labelledby="rule-dialog-title"
       onCancel={e => { e.preventDefault(); onClose(); }}>
       <div className="flex items-center justify-between gap-2">
-        <h3 id="rule-dialog-title" className="text-base font-semibold">{editing ? '编辑角色卡模板' : exporting ? '导出规则包' : '导入规则包'}</h3>
+        <h3 id="rule-dialog-title" className="text-base font-semibold">{creating ? '新建规则模板' : editing ? '编辑角色卡模板' : exporting ? '导出规则包' : '导入规则包'}</h3>
         <button type="button" aria-label="关闭" onClick={() => onClose()}><X size={18} /></button>
       </div>
-      {exporting ? <p>{pack.name}</p> : <label className="block">规则包名称
+      {creating && <>
+        <p className="text-xs theme-text-secondary">已填入星航船员示例，可直接保存或改成自己的系统。这里只创建空白角色卡模板，识别规则可另行导入。</p>
+        <label className="block">自定义系统标识
+          <input className="rule-control mt-1 w-full" maxLength={64} autoCapitalize="none" spellCheck={false}
+            value={system} onChange={e => { setSystem(e.target.value); setNotice(''); }} />
+        </label>
+        <p className="text-xs theme-text-secondary">用英文字母或数字开头，最多 64 位，可含短横线和下划线。与识别规则配套时，系统标识须相同。</p>
+      </>}
+      {exporting ? <p>{pack.name}</p> : <label className="block">{creating ? '模板名称' : '规则包名称'}
         <input className="rule-control mt-1 w-full" maxLength={64} value={name}
           onChange={e => { setName(e.target.value); setNotice(''); }} />
       </label>}
-      <p className="break-words text-xs theme-text-secondary">
+      {!creating && <p className="break-words text-xs theme-text-secondary">
         {[pack.system, pack.revision, pack.author, pack.description].filter(Boolean).join(' · ')}
-      </p>
+      </p>}
       {!exporting && canUpdate && <div className="flex flex-wrap gap-4">
         <label><input type="radio" checked={!update} onChange={() => setUpdate(false)} /> 另存副本</label>
         <label><input type="radio" checked={update} onChange={() => setUpdate(true)} /> 更新「{existing.name}」</label>
@@ -99,13 +120,16 @@ export default function RuleImportDialog({ pack, mode, onClose }: {
       {update && <p className="text-xs theme-text-secondary">仅更新所选内容，保留已有分类开关和已创建的角色卡。</p>}
       {editing ? <>
         <label className="flex items-center gap-3">版本
-          <input className="rule-control min-w-0 flex-1" maxLength={32} value={revision} onChange={event => setRevision(event.target.value)} />
+          <input className="rule-control min-w-0 flex-1" maxLength={32} value={revision}
+            onChange={event => { setRevision(event.target.value); setNotice(''); }} />
         </label>
         <label className="block">模板 JSON
           <textarea spellCheck={false} className="rule-control mt-1 w-full font-mono text-xs" rows={12}
             value={templateJson} onChange={event => { setTemplateJson(event.target.value); setNotice(''); }} />
         </label>
-        <p className="text-xs theme-text-secondary">bindings 对应提取的属性，defaults 设置初始值，groups 定义扩展分组。修改后只影响新建的卡片。</p>
+        <p className="text-xs theme-text-secondary">bindings 对应提取的属性，defaults 设置初始值，groups 定义分组。
+          {!isBuiltinSystem(pack.system) && '自定义模板用 extra.字段标识 引用录入项，计算字段只能引用数字录入项。'}
+          修改后只影响新建的卡片。</p>
       </> : <div className="space-y-3 rounded-md border border-theme p-3">
         {pack.recognition && <label className="flex items-start gap-2">
           <input type="checkbox" className="mt-0.5" checked={checks} onChange={e => setChecks(e.target.checked)} />

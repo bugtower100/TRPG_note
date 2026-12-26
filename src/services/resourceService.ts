@@ -1,3 +1,7 @@
+import {
+  createResourceFolder, deleteResourcesBatch, listResources, moveResource, renameResource, renameResourceFolder,
+} from '../generated/api';
+import { getGeneratedApiClient } from './generatedApiClient';
 import { parseJsonResponse } from './apiClient';
 
 export interface UploadedResource {
@@ -216,18 +220,17 @@ export const resourceService = {
   },
 
   async list(): Promise<ResourceListResult> {
-    const res = await fetch('/api/resources/list');
-    const data = await parseJsonResponse<Record<string, unknown>>(res, 'list_failed');
+    const { data } = await listResources({ client: getGeneratedApiClient() });
     const folders = Array.isArray(data?.folders) ? data.folders : [];
     const items = Array.isArray(data?.items) ? data.items : [];
     return {
-      folders: folders.map((folder: any) => ({
+      folders: folders.map((folder) => ({
         path: normalizeFolderPath(folder.path),
         name: String(folder.name || normalizeFolderPath(folder.path).split('/').pop() || ''),
         parentPath: normalizeFolderPath(folder.parentPath),
         updatedAt: Number(folder.updatedAt || Date.now()),
       })),
-      items: items.map((item: any) => ({
+      items: items.map((item) => ({
         ref: String(item.ref || ''),
         url: String(item.url || ''),
         displayName: String(item.displayName || fallbackDisplayName(String(item.ref || ''))),
@@ -254,16 +257,17 @@ export const resourceService = {
   },
 
   async renameImage({ ref, renameToken }: UploadedResource, name: string): Promise<UploadedResource> {
-    const res = await fetch('/api/resources/rename', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ref, renameToken, name }),
+    const { response, data } = await renameResource({
+      client: getGeneratedApiClient(),
+      body: { ref, renameToken, name },
+      throwOnError: false,
     });
-    if (res.status === 409) throw new Error('已有同名图片，请换个名称。');
-    if (res.status === 400) throw new Error('名称过长或包含无效字符。');
-    if (res.status === 403 || res.status === 404) throw new Error('图片已变更或改名已失效。');
-    if (!res.ok) throw new Error('保存失败，请稍后重试。');
-    return parseJsonResponse<UploadedResource>(res, '保存失败，请稍后重试。');
+    if (!response) throw new Error('无法连接服务器，请稍后重试。');
+    if (response.status === 409) throw new Error('已有同名图片，请换个名称。');
+    if (response.status === 400) throw new Error('名称过长或包含无效字符。');
+    if (response.status === 403 || response.status === 404) throw new Error('图片已变更或改名已失效。');
+    if (!response.ok || !data) throw new Error('保存失败，请稍后重试。');
+    return data;
   },
 
   async deleteOne(ref: string): Promise<void> {
@@ -272,46 +276,27 @@ export const resourceService = {
   },
 
   async deleteMany(refs: string[]): Promise<{ failed: string[]; blocked: string[] }> {
-    const res = await fetch('/api/resources/delete-batch', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refs }),
-    });
-    if (res.status === 204) return { failed: [], blocked: [] };
-    return parseJsonResponse(res, '资源删除失败');
+    const { data } = await deleteResourcesBatch({ client: getGeneratedApiClient(), body: { refs } });
+    return data ? { failed: data.failed ?? [], blocked: data.blocked ?? [] } : { failed: [], blocked: [] };
   },
 
   async createFolder(path: string): Promise<void> {
-    const res = await fetch('/api/resources/folders', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path: normalizeFolderPath(path) }),
-    });
-    if (!res.ok) throw new Error('create_folder_failed');
+    await createResourceFolder({ client: getGeneratedApiClient(), body: { path: normalizeFolderPath(path) } });
   },
 
-  async moveMany(refs: string[], targetFolder: string): Promise<{ moved: Array<{ from: string; to: string }>; failed: string[] }> {
-    const res = await fetch('/api/resources/move', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        refs,
-        targetFolder: normalizeFolderPath(targetFolder),
-      }),
+  async moveMany(refs: string[], targetFolder: string) {
+    const { data } = await moveResource({
+      client: getGeneratedApiClient(),
+      body: { refs, targetFolder: normalizeFolderPath(targetFolder) },
     });
-    return parseJsonResponse(res, '资源移动失败');
+    return { moved: data.moved ?? [], failed: data.failed ?? [] };
   },
 
   async renameFolder(path: string, newName: string): Promise<void> {
-    const res = await fetch('/api/resources/folders/rename', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        path: normalizeFolderPath(path),
-        newName: String(newName || '').trim(),
-      }),
+    await renameResourceFolder({
+      client: getGeneratedApiClient(),
+      body: { path: normalizeFolderPath(path), newName: newName.trim() },
     });
-    if (!res.ok) throw new Error('rename_folder_failed');
   },
 
   async deleteFolder(path: string): Promise<void> {

@@ -1,5 +1,7 @@
 import type { Dispatch, SetStateAction } from 'react';
 import { CampaignData, CampaignSummary, CampaignTheme, UserProfile } from '../../types';
+import type { GetAuthStatusResponse } from '../../generated/api';
+import type { AuthMode } from '../../services/authService';
 import { CustomThemeConfig } from '../../features/themes/themeService';
 
 export interface Tab {
@@ -24,8 +26,11 @@ export interface CampaignSessionContextValue {
   saveCampaign: () => Promise<void>;
   saveToFileSystem: () => Promise<void>;
   user: UserProfile | null;
-  login: (username: string, password?: string) => { success: boolean; message?: string };
-  logout: () => void;
+  authStatus: GetAuthStatusResponse | null;
+  login: (username: string, password: string, createAccount: boolean, adminToken?: string) => Promise<void>;
+  logout: () => Promise<void>;
+  updateLoginPassword: (password: string) => Promise<void>;
+  updateAuthMode: (mode: AuthMode) => Promise<void>;
   currentCampaignId: string | null;
   campaignList: CampaignSummary[];
   isSessionBootstrapping: boolean;

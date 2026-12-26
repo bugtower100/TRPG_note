@@ -1,3 +1,4 @@
+import type { SharedEntitySnapshot as ApiSnapshot } from '../generated/api';
 import { BaseEntity, CustomSubItem, GraphEntityType, SharedEntitySnapshot, ShareScope, Timeline } from '../types';
 
 const cloneItems = (items: CustomSubItem[]) => items.map((item) => ({ ...item }));
@@ -7,7 +8,7 @@ export const buildSharedSnapshot = (
   entity: BaseEntity,
   scope: ShareScope,
   scopeId?: string
-): SharedEntitySnapshot => {
+): SharedEntitySnapshot & ApiSnapshot => {
   const timeline = entityType === 'timelines' ? (entity as Timeline) : null;
   const sectionTitles = entity.sectionTitles || {};
   const sectionSubItems = entity.sectionSubItems || {};
