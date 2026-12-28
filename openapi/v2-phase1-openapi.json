@@ -149,24 +149,7 @@
           }
         },
         "required": [
-          "username",
-          "password"
-        ],
-        "type": "object"
-      },
-      "AuthModeRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "mode": {
-            "enum": [
-              "local",
-              "shared"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "mode"
+          "username"
         ],
         "type": "object"
       },
@@ -211,17 +194,7 @@
           "canImportLegacy": {
             "type": "boolean"
           },
-          "canManageMode": {
-            "type": "boolean"
-          },
           "mode": {
-            "enum": [
-              "local",
-              "shared"
-            ],
-            "type": "string"
-          },
-          "nextMode": {
             "enum": [
               "local",
               "shared"
@@ -240,8 +213,6 @@
         },
         "required": [
           "mode",
-          "nextMode",
-          "canManageMode",
           "canImportLegacy",
           "adminTokenEnabled",
           "profiles"
@@ -3348,7 +3319,7 @@
   "info": {
     "description": "TRPG 模组笔记 API。登录后浏览器自动携带会话 Cookie。",
     "title": "TRPG Module Notes API",
-    "version": "v1.7.6"
+    "version": "v1.7.7"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -3487,6 +3458,16 @@
             },
             "description": "Forbidden"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
           "429": {
             "content": {
               "application/json": {
@@ -3508,7 +3489,7 @@
             "description": "Internal Server Error"
           }
         },
-        "summary": "登录",
+        "summary": "登录或创建新昵称档案",
         "tags": [
           "auth"
         ]
@@ -3612,102 +3593,6 @@
           }
         ],
         "summary": "获取当前用户",
-        "tags": [
-          "auth"
-        ]
-      }
-    },
-    "/api/auth/mode": {
-      "put": {
-        "operationId": "updateAuthMode",
-        "parameters": [
-          {
-            "description": "检测其他页面是否切换了登录账号",
-            "in": "header",
-            "name": "X-TRPG-Expected-User",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AuthModeRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AuthStatusResponse"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/APIError"
-                }
-              }
-            },
-            "description": "Bad Request"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/APIError"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/APIError"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/APIError"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/APIError"
-                }
-              }
-            },
-            "description": "Internal Server Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          }
-        ],
-        "summary": "设置重启后的登录模式",
         "tags": [
           "auth"
         ]

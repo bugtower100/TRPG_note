@@ -3,8 +3,6 @@ import {
   importLegacyUsers,
   login,
   logout,
-  register,
-  updateAuthMode,
   updateAuthPassword,
   type GetAuthStatusResponse,
   type LoginResponse,
@@ -13,14 +11,12 @@ import type { UserProfile } from '../types';
 import { getGeneratedApiClient } from './generatedApiClient';
 import { buildUserHeaders } from './apiClient';
 
-export type AuthMode = 'local' | 'shared';
-
 const authErrors: Record<string, string> = {
   invalid_credentials: '用户名或密码不正确。',
   username_exists: '这个用户名已被使用，请直接登录或更换用户名。',
   invalid_username: '用户名应为 1 到 50 个字符。',
   weak_password: '密码至少需要 4 个字符，最多 72 个 UTF-8 字节。',
-  password_required: '共享模式需要密码。旧免密档案请在服务器本机或使用管理密钥设置密码。',
+  password_required: '这个昵称已设置密码，请输入密码或换一个昵称。',
   unauthorized: '登录状态已失效，请重新登录。',
   rate_limited: '尝试次数过多，请稍后再试。',
   cross_site_request: '请求来源校验失败，请检查访问地址。',
@@ -82,10 +78,9 @@ export const authService = {
     return data;
   },
 
-  async login(username: string, password: string, createAccount = false, adminToken?: string) {
+  async login(username: string, password: string, adminToken?: string) {
     if (adminToken) await importLegacyProfiles(adminToken);
-    const authenticate = createAccount ? register : login;
-    const { data } = await authenticate({ ...options(), body: { username, password, adminToken } });
+    const { data } = await login({ ...options(), body: { username, password, adminToken } });
     return userProfile(data);
   },
 
@@ -96,10 +91,5 @@ export const authService = {
   async updatePassword(user: UserProfile, password: string) {
     const { data } = await updateAuthPassword({ ...options(), headers: buildUserHeaders(user), body: { password } });
     return userProfile(data);
-  },
-
-  async updateMode(user: UserProfile, mode: AuthMode) {
-    const { data } = await updateAuthMode({ ...options(), headers: buildUserHeaders(user), body: { mode } });
-    return data;
   },
 };

@@ -21,8 +21,6 @@
   background: var(--live-paper);
 }
 
-.live-notes-editor > .space-y-0 > :first-child > .relative { position: static; }
-.live-notes-editor > .space-y-0 > :first-child > .relative > .absolute { left: 8px; max-width: calc(100% - 16px); }
 .live-notes-editor .milkdown-theme-bridge { flex: 1 1 auto; resize: none; scrollbar-width: thin; }
 .live-notes-editor .milkdown-editor-shell { background: var(--live-paper); }
 .live-notes-editor [data-milkdown-root], .live-notes-editor .milkdown { min-height: inherit; }

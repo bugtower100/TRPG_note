@@ -132,11 +132,10 @@ func buildOpenAPISpec() ([]byte, error) {
 
 	add("GET", "/api/auth/status", "getAuthStatus", "获取登录状态和可用档案", nil, auth.Status{}, 500)
 	add("GET", "/api/auth/me", "getAuthMe", "获取当前用户", nil, auth.User{})
-	add("POST", "/api/auth/login", "login", "登录", auth.LoginRequest{}, auth.User{}, 400, 401, 403, 429, 500)
+	add("POST", "/api/auth/login", "login", "登录或创建新昵称档案", auth.LoginRequest{}, auth.User{}, 400, 401, 403, 409, 429, 500)
 	add("POST", "/api/auth/register", "register", "注册账号", auth.LoginRequest{}, auth.User{}, 400, 403, 409, 429, 500)
 	add("POST", "/api/auth/logout", "logout", "退出登录", nil, LogoutResponse{}, 500)
 	add("PUT", "/api/auth/password", "updateAuthPassword", "修改登录密码", auth.PasswordRequest{}, auth.User{}, 400, 500)
-	add("PUT", "/api/auth/mode", "updateAuthMode", "设置重启后的登录模式", auth.ModeRequest{}, auth.Status{}, 400, 409, 500)
 	add("POST", "/api/auth/import-legacy", "importLegacyUsers", "导入旧版账号", auth.LegacyImportRequest{}, auth.LegacyImportResponse{}, 400, 403, 409, 429, 500)
 
 	const campaigns = "/api/v2/campaigns"

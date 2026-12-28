@@ -3,15 +3,13 @@ package auth
 import "gorm.io/gorm"
 
 const (
-	Local   = "local"
-	Shared  = "shared"
-	ModeKey = "auth_mode"
+	Local  = "local"
+	Shared = "shared"
 )
 
 type Service struct {
 	DB             *gorm.DB
 	Mode           string
-	ModeLocked     bool
 	AdminToken     string
 	AndroidOffline bool
 }
@@ -33,8 +31,6 @@ type Profile struct {
 
 type Status struct {
 	Mode              string    `json:"mode" enum:"local,shared"`
-	NextMode          string    `json:"nextMode" enum:"local,shared"`
-	CanManageMode     bool      `json:"canManageMode"`
 	CanImportLegacy   bool      `json:"canImportLegacy"`
 	AdminTokenEnabled bool      `json:"adminTokenEnabled"`
 	Profiles          []Profile `json:"profiles" nullable:"false"`
@@ -43,16 +39,12 @@ type Status struct {
 
 type LoginRequest struct {
 	Username   string `json:"username"`
-	Password   string `json:"password"`
+	Password   string `json:"password,omitempty"`
 	AdminToken string `json:"adminToken,omitempty"`
 }
 
 type PasswordRequest struct {
 	Password string `json:"password"`
-}
-
-type ModeRequest struct {
-	Mode string `json:"mode" enum:"local,shared"`
 }
 
 type LegacyUser struct {

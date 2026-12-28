@@ -1,7 +1,7 @@
 {
   "name": "bugtower-project",
   "private": true,
-  "version": "1.7.6",
+  "version": "1.7.7",
   "description": "TRPG 模组笔记桌面版",
   "author": "TRPG Module Notes Team",
   "type": "module",

@@ -104,7 +104,7 @@ func (s Service) loadSession(c *gin.Context) {
 		Joins("JOIN users ON users.id = sessions.user_id").
 		Where("sessions.token_hash = ? AND sessions.mode = ? AND sessions.expires_at > ?", cookieHash(token), s.Mode, time.Now().UnixMilli()).
 		Scan(&result)
-	if tx.Error != nil || tx.RowsAffected != 1 || (s.Mode == Shared && result.PasswordHash == "") {
+	if tx.Error != nil || tx.RowsAffected != 1 {
 		return
 	}
 	c.Set("authUserID", result.ID)

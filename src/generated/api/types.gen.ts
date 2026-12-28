@@ -48,12 +48,8 @@ export type AuthLegacyUser = {
 
 export type AuthLoginRequest = {
     adminToken?: string;
-    password: string;
+    password?: string;
     username: string;
-};
-
-export type AuthModeRequest = {
-    mode: 'local' | 'shared';
 };
 
 export type AuthPasswordRequest = {
@@ -69,9 +65,7 @@ export type AuthProfile = {
 export type AuthStatusResponse = {
     adminTokenEnabled: boolean;
     canImportLegacy: boolean;
-    canManageMode: boolean;
     mode: 'local' | 'shared';
-    nextMode: 'local' | 'shared';
     profiles: Array<AuthProfile>;
     user?: AuthUser;
 };
@@ -949,6 +943,10 @@ export type LoginErrors = {
      */
     403: ApiError;
     /**
+     * Conflict
+     */
+    409: ApiError;
+    /**
      * Too Many Requests
      */
     429: ApiError;
@@ -1032,53 +1030,6 @@ export type GetAuthMeResponses = {
 };
 
 export type GetAuthMeResponse = GetAuthMeResponses[keyof GetAuthMeResponses];
-
-export type UpdateAuthModeData = {
-    body: AuthModeRequest;
-    headers?: {
-        /**
-         * 检测其他页面是否切换了登录账号
-         */
-        'X-TRPG-Expected-User'?: string;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/auth/mode';
-};
-
-export type UpdateAuthModeErrors = {
-    /**
-     * Bad Request
-     */
-    400: ApiError;
-    /**
-     * Unauthorized
-     */
-    401: ApiError;
-    /**
-     * Forbidden
-     */
-    403: ApiError;
-    /**
-     * Conflict
-     */
-    409: ApiError;
-    /**
-     * Internal Server Error
-     */
-    500: ApiError;
-};
-
-export type UpdateAuthModeError = UpdateAuthModeErrors[keyof UpdateAuthModeErrors];
-
-export type UpdateAuthModeResponses = {
-    /**
-     * OK
-     */
-    200: AuthStatusResponse;
-};
-
-export type UpdateAuthModeResponse = UpdateAuthModeResponses[keyof UpdateAuthModeResponses];
 
 export type UpdateAuthPasswordData = {
     body: AuthPasswordRequest;

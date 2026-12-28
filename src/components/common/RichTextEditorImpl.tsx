@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Image as ImageIcon, Link, Bold, Italic, List, Eye, Edit, Underline, Palette, Highlighter } from 'lucide-react';
+import { Image as ImageIcon, Link, Bold, Italic, List, Eye, Edit, Underline } from 'lucide-react';
 import { Editor, defaultValueCtx, editorViewCtx, remarkStringifyOptionsCtx, rootCtx, serializerCtx } from '@milkdown/core';
 import { commonmark, insertImageCommand, toggleEmphasisCommand, toggleLinkCommand, toggleStrongCommand, wrapInBulletListCommand } from '@milkdown/preset-commonmark';
 import { gfm } from '@milkdown/preset-gfm';
@@ -31,6 +31,7 @@ import {
   RESOURCE_ROOT_PATH,
 } from '../../services/resourceService';
 import RichTextDisplay from './RichTextDisplay';
+import RichTextColorPicker, { isValidTextColor, type ColorKind } from './RichTextColorPicker';
 import KeywordPreviewSheet from './KeywordPreviewSheet';
 import ResourceTreeView from './ResourceTreeView';
 import {
@@ -75,10 +76,6 @@ const UNDERLINE_CLOSE_TAG = '</u>';
 const SPAN_CLOSE_TAG = '</span>';
 const COLOR_OPEN_TAG_REGEX = /^<span data-rte-color="(#[0-9a-fA-F]{6})">$/;
 const BG_OPEN_TAG_REGEX = /^<span data-rte-bg="(#[0-9a-fA-F]{6})">$/;
-const TEXT_COLOR_PALETTE = ['#b91c1c', '#ea580c', '#ca8a04', '#15803d', '#0f766e', '#1d4ed8', '#7c3aed', '#be185d'];
-const TEXT_BG_PALETTE = ['#fda4af', '#fdba74', '#fde047', '#86efac', '#5eead4', '#93c5fd', '#c4b5fd', '#f9a8d4'];
-
-const isValidTextColor = (value: string) => /^#[0-9a-fA-F]{6}$/.test(value);
 const buildStyleOpenTag = (attribute: 'data-rte-color' | 'data-rte-bg', color: string) => `<span ${attribute}="${color.toLowerCase()}">`;
 
 type RichStyleType = 'underline' | 'color' | 'bg';
@@ -363,8 +360,6 @@ const MilkdownEditorInner: React.FC<MilkdownEditorInnerProps> = ({
 }) => {
   const editorHostRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const colorPanelRef = useRef<HTMLDivElement>(null);
-  const bgColorPanelRef = useRef<HTMLDivElement>(null);
   const keywordDataRef = useRef(keywordData);
   const imagePrefixRef = useRef(imageNamePrefix);
   const [imagePaste, setImagePaste] = useState<ImagePasteResult>({ images: [] });
@@ -384,10 +379,6 @@ const MilkdownEditorInner: React.FC<MilkdownEditorInnerProps> = ({
   const [resourceKeyword, setResourceKeyword] = useState('');
   const [resourceExpandedFolders, setResourceExpandedFolders] = useState<string[]>([RESOURCE_ROOT_PATH]);
   const [resourceSelectedFolderPath, setResourceSelectedFolderPath] = useState(RESOURCE_ROOT_PATH);
-  const [isColorPanelOpen, setIsColorPanelOpen] = useState(false);
-  const [isBgColorPanelOpen, setIsBgColorPanelOpen] = useState(false);
-  const [customTextColor, setCustomTextColor] = useState('#1d4ed8');
-  const [customTextBgColor, setCustomTextBgColor] = useState('#fef3c7');
   const [tooltip, setTooltip] = useState<TooltipState>({
     visible: false,
     x: 0,
@@ -686,18 +677,19 @@ const MilkdownEditorInner: React.FC<MilkdownEditorInnerProps> = ({
     open: (value: string) => boolean;
     close: (value: string) => boolean;
   }) => {
-    if (loading) return;
+    if (loading) return false;
     const editor = getEditor();
-    if (!editor) return;
+    if (!editor) return false;
 
-    editor.action((ctx) => {
+    return editor.action((ctx) => {
       const view = ctx.get(editorViewCtx);
       const htmlType = view.state.schema.nodes.html;
-      if (!htmlType) return;
+      if (!htmlType) return false;
 
       const { from, to, empty } = view.state.selection;
-      if (empty) return;
+      if (empty) return false;
 
+      let applied = false;
       const selectedRanges = getSelectedTextblockRanges(view.state, from, to)
         .sort((a, b) => b.from - a.from);
 
@@ -760,11 +752,13 @@ const MilkdownEditorInner: React.FC<MilkdownEditorInnerProps> = ({
 
         if (tr.docChanged) {
           view.dispatch(tr);
+          if (openTag && openTag !== range?.openValue) applied = true;
         }
       });
 
       view.dispatch(view.state.tr.scrollIntoView());
       view.focus();
+      return applied;
     });
   }, [loading, getEditor]);
 
@@ -775,28 +769,14 @@ const MilkdownEditorInner: React.FC<MilkdownEditorInnerProps> = ({
     });
   };
 
-  const handleApplyTextColor = (color: string | null) => {
-    applyHtmlWrapper(
-      color && isValidTextColor(color) ? buildStyleOpenTag('data-rte-color', color) : null,
-      color && isValidTextColor(color) ? SPAN_CLOSE_TAG : null,
-      {
-        open: (value) => COLOR_OPEN_TAG_REGEX.test(value),
-        close: (value) => value === SPAN_CLOSE_TAG,
-      }
-    );
-    setIsColorPanelOpen(false);
-  };
-
-  const handleApplyTextBgColor = (color: string | null) => {
-    applyHtmlWrapper(
-      color && isValidTextColor(color) ? buildStyleOpenTag('data-rte-bg', color) : null,
-      color && isValidTextColor(color) ? SPAN_CLOSE_TAG : null,
-      {
-        open: (value) => BG_OPEN_TAG_REGEX.test(value),
-        close: (value) => value === SPAN_CLOSE_TAG,
-      }
-    );
-    setIsBgColorPanelOpen(false);
+  const handleApplyTextColor = (kind: ColorKind, color: string | null) => {
+    const attribute = kind === 'color' ? 'data-rte-color' : 'data-rte-bg';
+    const pattern = kind === 'color' ? COLOR_OPEN_TAG_REGEX : BG_OPEN_TAG_REGEX;
+    const openTag = isValidTextColor(color) ? buildStyleOpenTag(attribute, color) : null;
+    return applyHtmlWrapper(openTag, openTag ? SPAN_CLOSE_TAG : null, {
+      open: (value) => pattern.test(value),
+      close: (value) => value === SPAN_CLOSE_TAG,
+    });
   };
 
   const focusEditor = useCallback(() => {
@@ -913,27 +893,9 @@ const MilkdownEditorInner: React.FC<MilkdownEditorInnerProps> = ({
     };
   }, [uploadAndInsertImages]);
 
-  useEffect(() => {
-    const handlePointerDown = (event: MouseEvent) => {
-      const target = event.target as Node | null;
-      if (!target) return;
-
-      if (isColorPanelOpen && colorPanelRef.current && !colorPanelRef.current.contains(target)) {
-        setIsColorPanelOpen(false);
-      }
-
-      if (isBgColorPanelOpen && bgColorPanelRef.current && !bgColorPanelRef.current.contains(target)) {
-        setIsBgColorPanelOpen(false);
-      }
-    };
-
-    document.addEventListener('mousedown', handlePointerDown);
-    return () => document.removeEventListener('mousedown', handlePointerDown);
-  }, [isColorPanelOpen, isBgColorPanelOpen]);
-
   return (
     <div className="space-y-0">
-      <div className="flex flex-wrap items-center gap-1 p-2 border-b border-theme bg-theme-card/50 overflow-visible">
+      <div className="relative flex flex-wrap items-center gap-1 p-2 border-b border-theme bg-theme-card/50 overflow-visible">
         <button type="button" onClick={() => runCommand(toggleStrongCommand)} className="p-1.5 theme-text-secondary hover:bg-primary-light hover:text-primary rounded" title="加粗">
           <Bold size={16} />
         </button>
@@ -947,118 +909,7 @@ const MilkdownEditorInner: React.FC<MilkdownEditorInnerProps> = ({
           <List size={16} />
         </button>
         <div className="w-px h-4 bg-[var(--border-color)] mx-1" />
-        <div className="relative shrink-0" ref={colorPanelRef}>
-          <button
-            type="button"
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => {
-              setIsColorPanelOpen((prev) => !prev);
-              setIsBgColorPanelOpen(false);
-            }}
-            className="p-1.5 theme-text-secondary hover:bg-primary-light hover:text-primary rounded"
-            title="文字颜色"
-          >
-            <Palette size={16} />
-          </button>
-          {isColorPanelOpen && (
-            <div className="absolute left-0 top-full mt-2 z-30 bg-theme-card border border-theme rounded shadow-lg p-2 w-72">
-              <div className="grid grid-cols-8 gap-2">
-                {TEXT_COLOR_PALETTE.map((color) => (
-                  <button
-                    key={color}
-                    type="button"
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => handleApplyTextColor(color)}
-                    className="w-6 h-6 rounded border border-theme"
-                    style={{ backgroundColor: color }}
-                    title={color}
-                  />
-                ))}
-              </div>
-              <div className="mt-3 flex items-center gap-2">
-                <input
-                  type="color"
-                  value={customTextColor}
-                  onChange={(e) => setCustomTextColor(e.target.value)}
-                  className="h-8 w-10 rounded border border-theme bg-transparent p-0"
-                  title="自定义颜色"
-                />
-                <button
-                  type="button"
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => handleApplyTextColor(customTextColor)}
-                  className="flex-1 px-2 py-1 text-xs rounded border border-theme hover:bg-primary-light"
-                >
-                  使用自定义颜色
-                </button>
-              </div>
-              <button
-                type="button"
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => handleApplyTextColor(null)}
-                className="mt-2 w-full px-2 py-1 text-xs rounded border border-theme hover:bg-primary-light"
-              >
-                清除颜色
-              </button>
-            </div>
-          )}
-        </div>
-        <div className="relative shrink-0" ref={bgColorPanelRef}>
-          <button
-            type="button"
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => {
-              setIsBgColorPanelOpen((prev) => !prev);
-              setIsColorPanelOpen(false);
-            }}
-            className="p-1.5 theme-text-secondary hover:bg-primary-light hover:text-primary rounded"
-            title="文字底色"
-          >
-            <Highlighter size={16} />
-          </button>
-          {isBgColorPanelOpen && (
-            <div className="absolute left-0 top-full mt-2 z-30 bg-theme-card border border-theme rounded shadow-lg p-2 w-72">
-              <div className="grid grid-cols-4 gap-2">
-                {TEXT_BG_PALETTE.map((color) => (
-                  <button
-                    key={color}
-                    type="button"
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => handleApplyTextBgColor(color)}
-                    className="w-full h-8 rounded border border-theme"
-                    style={{ backgroundColor: color }}
-                    title={color}
-                  />
-                ))}
-              </div>
-              <div className="mt-3 flex items-center gap-2">
-                <input
-                  type="color"
-                  value={customTextBgColor}
-                  onChange={(e) => setCustomTextBgColor(e.target.value)}
-                  className="h-8 w-10 rounded border border-theme bg-transparent p-0"
-                  title="自定义底色"
-                />
-                <button
-                  type="button"
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => handleApplyTextBgColor(customTextBgColor)}
-                  className="flex-1 px-2 py-1 text-xs rounded border border-theme hover:bg-primary-light"
-                >
-                  使用自定义底色
-                </button>
-              </div>
-              <button
-                type="button"
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => handleApplyTextBgColor(null)}
-                className="mt-2 w-full px-2 py-1 text-xs rounded border border-theme hover:bg-primary-light"
-              >
-                清除底色
-              </button>
-            </div>
-          )}
-        </div>
+        <RichTextColorPicker onApply={handleApplyTextColor} />
         <button type="button" onClick={handleInsertLink} className="p-1.5 theme-text-secondary hover:bg-primary-light hover:text-primary rounded" title="链接">
           <Link size={16} />
         </button>

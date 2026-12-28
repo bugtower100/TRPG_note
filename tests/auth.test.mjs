@@ -60,7 +60,31 @@ test('部分导入、拒绝、断线、其他标签页写入或旧档案格式�
   assert.equal(storage.trpg_users, '{');
 });
 
-test('远程登录不自动提交旧档案，模式切换沿用会话，退出错误可见', async t => {
+test('新昵称可直接免密进入，设置和清除密码沿用当前会话', async t => {
+  browser([]);
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async request => {
+    const path = new URL(request.url).pathname;
+    const body = await request.json();
+    calls.push([request.method, path, body]);
+    if (path === '/api/auth/password') {
+      assert.equal(request.headers.get('X-TRPG-Expected-User'), 'p1');
+    }
+    return Response.json({ id: 'p1', username: '玩家', passwordConfigured: Boolean(body.password) });
+  });
+  const user = await authService.login('玩家', '');
+  assert.equal(user.passwordConfigured, false);
+  const protectedUser = await authService.updatePassword(user, '测试密码');
+  assert.equal(protectedUser.passwordConfigured, true);
+  assert.equal((await authService.updatePassword(protectedUser, '')).passwordConfigured, false);
+  assert.deepEqual(calls, [
+    ['POST', '/api/auth/login', { username: '玩家', password: '' }],
+    ['PUT', '/api/auth/password', { password: '测试密码' }],
+    ['PUT', '/api/auth/password', { password: '' }],
+  ]);
+});
+
+test('远程登录不自动提交旧档案，退出错误可见', async t => {
   const storage = browser();
   const calls = [];
   t.mock.method(globalThis, 'fetch', async request => {
@@ -72,18 +96,12 @@ test('远程登录不自动提交旧档案，模式切换沿用会话，退出�
     }
     assert.equal(request.headers.get('X-TRPG-Expected-User'), 'p1');
     assert.equal(request.headers.get('X-TRPG-User-Id'), null);
-    if (path === '/api/auth/mode') {
-      assert.equal(request.method, 'PUT');
-      assert.deepEqual(await request.json(), { mode: 'local' });
-      return Response.json({ mode: 'shared', nextMode: 'local' });
-    }
     return Response.json({ error: 'database_error' }, { status: 500 });
   });
   const user = await authService.login('玩家', '测试密码');
   assert.equal(user.canManageBackups, false);
-  assert.equal((await authService.updateMode(user, 'local')).nextMode, 'local');
   await assert.rejects(authService.logout(user));
-  assert.deepEqual(calls, ['/api/auth/login', '/api/auth/mode', '/api/auth/logout']);
+  assert.deepEqual(calls, ['/api/auth/login', '/api/auth/logout']);
   campaignAccessService.clearAll();
   assert.equal(storage.trpg_campaign_access_c1, undefined);
   assert.ok(storage.trpg_users);
@@ -132,7 +150,7 @@ test('管理员可在远端导入旧档案再登录，密钥仅随本次操作�
     return Response.json({ id: oldProfile.id, username: oldProfile.username, canManageBackups: true, passwordConfigured: true });
   });
   assert.equal((await authService.status()).canImportLegacy, false);
-  const user = await authService.login(oldProfile.username, '新密码一', false, token);
+  const user = await authService.login(oldProfile.username, '新密码一', token);
   assert.equal(user.canManageBackups, true);
   await authService.updatePassword(user, '新密码二');
   assert.deepEqual(calls, ['/api/auth/status', '/api/auth/import-legacy', '/api/auth/login', '/api/auth/password']);

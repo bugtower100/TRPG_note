@@ -26,7 +26,6 @@ type Config struct {
 	DBPath     string `mapstructure:"db_path"`
 	AuthMode   string `mapstructure:"auth_mode"`
 	AdminToken string `mapstructure:"admin_token"`
-	ModeLocked bool   `mapstructure:"-"`
 }
 
 func loadConfig() Config {
@@ -49,18 +48,12 @@ func loadConfig() Config {
 	return cfg
 }
 
-func resolveMode(cfg *Config, db *gorm.DB, host string) (string, error) {
+func resolveMode(cfg *Config, host string) (string, error) {
 	cfg.AuthMode = strings.ToLower(strings.TrimSpace(cfg.AuthMode))
-	forcedLocal := host == "127.0.0.1" || runtime.GOOS == "android"
-	cfg.ModeLocked = cfg.AuthMode != "" || forcedLocal
-	if forcedLocal {
+	if host == "127.0.0.1" || runtime.GOOS == "android" {
 		cfg.AuthMode = auth.Local
 	} else if cfg.AuthMode == "" {
-		mode, _, err := getAppMeta(db, auth.ModeKey)
-		if err != nil {
-			return "", err
-		}
-		cfg.AuthMode = mode
+		cfg.AuthMode = auth.Shared
 	}
 	switch cfg.AuthMode {
 	case auth.Shared:
@@ -68,8 +61,7 @@ func resolveMode(cfg *Config, db *gorm.DB, host string) (string, error) {
 			return "", fmt.Errorf("BTR_ADMIN_TOKEN must be at least 16 bytes")
 		}
 		return "0.0.0.0", nil
-	case "", auth.Local:
-		cfg.AuthMode = auth.Local
+	case auth.Local:
 		return "127.0.0.1", nil
 	default:
 		return "", fmt.Errorf("invalid auth_mode, use local or shared")
@@ -139,7 +131,7 @@ func main() {
 
 	cfg := loadConfig()
 	db := openDB(cfg)
-	host, err := resolveMode(&cfg, db, listenHost)
+	host, err := resolveMode(&cfg, listenHost)
 	if err != nil {
 		log.Fatalf("failed to configure authentication: %v", err)
 	}
@@ -192,7 +184,7 @@ func main() {
 
 func registerAPIRoutes(router *gin.Engine, db *gorm.DB, cfg Config, bundleTokenSigner *bundleWriteTokenSigner, manager *automaticBackupManager) {
 	accounts := auth.Service{
-		DB: db, Mode: cfg.AuthMode, ModeLocked: cfg.ModeLocked,
+		DB: db, Mode: cfg.AuthMode,
 		AdminToken: cfg.AdminToken, AndroidOffline: runtime.GOOS == "android",
 	}
 	router.Use(accounts.Middleware())

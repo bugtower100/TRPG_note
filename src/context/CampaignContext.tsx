@@ -581,8 +581,8 @@ export const CampaignProvider: React.FC<{ children: ReactNode }> = ({ children }
     return () => window.removeEventListener('beforeunload', handler);
   }, [hasUnsavedChanges]);
 
-  const login = useCallback<CampaignSessionContextValue['login']>(async (username, password, createAccount, adminToken) => {
-    const nextUser = await authService.login(username, password, createAccount, adminToken);
+  const login = useCallback<CampaignSessionContextValue['login']>(async (username, password, adminToken) => {
+    const nextUser = await authService.login(username, password, adminToken);
     queryClient.clear();
     campaignAccessService.clearAll();
     setSessionError(null);
@@ -597,10 +597,6 @@ export const CampaignProvider: React.FC<{ children: ReactNode }> = ({ children }
 
   const updateLoginPassword = useCallback(async (password: string) => {
     if (user) setUser(await authService.updatePassword(user, password));
-  }, [user]);
-
-  const updateAuthMode = useCallback<CampaignSessionContextValue['updateAuthMode']>(async (mode) => {
-    if (user) setAuthStatus(await authService.updateMode(user, mode));
   }, [user]);
 
   const logout = useCallback(async () => {
@@ -880,7 +876,6 @@ export const CampaignProvider: React.FC<{ children: ReactNode }> = ({ children }
     login,
     logout,
     updateLoginPassword,
-    updateAuthMode,
     currentCampaignId,
     campaignList,
     isSessionBootstrapping,
@@ -908,7 +903,6 @@ export const CampaignProvider: React.FC<{ children: ReactNode }> = ({ children }
     login,
     logout,
     updateLoginPassword,
-    updateAuthMode,
     currentCampaignId,
     campaignList,
     isSessionBootstrapping,

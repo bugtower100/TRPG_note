@@ -80,12 +80,63 @@ func (f *authFixture) call(method, path, body string, status int, headers ...str
 	return rec
 }
 
-func TestAuthLocalSessionAndModeSwitch(t *testing.T) {
-	f := newAuthFixture(t, auth.Local)
-	defaults := Config{}
-	if host, err := resolveMode(&defaults, f.db, "0.0.0.0"); err != nil || host != "127.0.0.1" || defaults.AuthMode != auth.Local || defaults.ModeLocked {
-		t.Fatal("desktop must start in local mode")
+func TestAuthRemoteNicknameAndOptionalPassword(t *testing.T) {
+	f := newAuthFixture(t, auth.Shared)
+	f.call("GET", "system/health", "", 200)
+	login := f.call("POST", "auth/login", `{"username":"游侠"}`, 200)
+	var player auth.User
+	if err := json.Unmarshal(login.Body.Bytes(), &player); err != nil || player.ID == "" || player.PasswordConfigured || player.CanManageBackups {
+		t.Fatalf("unexpected new player: %s", login.Body)
 	}
+	f.call("GET", "auth/me", "", 200)
+	f.call("GET", "backups/automatic", "", 403)
+	if _, err := createV2Campaign(f.db, player.ID, player.Username, "林中小屋", ""); err != nil {
+		t.Fatal(err)
+	}
+	f.call("POST", "auth/logout", "", 200)
+	if status := f.call("GET", "auth/status", "", 200); strings.Contains(status.Body.String(), "游侠") {
+		t.Fatal("remote sign-in page must not list server profiles")
+	}
+	f.local = true
+	if status := f.call("GET", "auth/status", "", 200); !strings.Contains(status.Body.String(), "游侠") {
+		t.Fatal("local sign-in page lost profile history")
+	}
+	f.local = false
+	f.call("POST", "auth/login", `{"username":"游侠"}`, 200)
+	if list := f.call("GET", "v2/campaigns", "", 200); !strings.Contains(list.Body.String(), "林中小屋") {
+		t.Fatal("nickname login lost the existing campaign")
+	}
+	f.call("PUT", "auth/password", `{"password":"营地密码"}`, 200)
+	f.call("POST", "auth/logout", "", 200)
+	f.call("POST", "auth/login", `{"username":"游侠"}`, 401)
+	f.call("POST", "auth/login", `{"username":"游侠","password":"错误密码"}`, 401)
+	f.call("POST", "auth/login", `{"username":"游侠","password":"营地密码"}`, 200)
+	f.call("PUT", "auth/password", `{"password":""}`, 200)
+	f.call("GET", "auth/me", "", 200)
+	f.call("POST", "auth/logout", "", 200)
+	f.call("POST", "auth/login", `{"username":"游侠"}`, 200)
+	f.call("POST", "auth/login", `{"username":"牧师","password":"首次密码"}`, 200)
+	f.call("POST", "auth/login", `{"username":"牧师"}`, 401)
+	f.call("POST", "auth/login", `{"username":"牧师","password":"首次密码"}`, 200)
+}
+
+func TestAuthDefaultListenerAndLocalOverrides(t *testing.T) {
+	defaults := Config{}
+	if host, err := resolveMode(&defaults, "0.0.0.0"); err != nil || host != "0.0.0.0" || defaults.AuthMode != auth.Shared {
+		t.Fatal("desktop must allow network connections by default")
+	}
+	explicit := Config{AuthMode: auth.Local}
+	if host, err := resolveMode(&explicit, "0.0.0.0"); err != nil || host != "127.0.0.1" || explicit.AuthMode != auth.Local {
+		t.Fatal("explicit local configuration must stay on loopback")
+	}
+	explicit = Config{AuthMode: auth.Shared}
+	if host, err := resolveMode(&explicit, "127.0.0.1"); err != nil || host != "127.0.0.1" || explicit.AuthMode != auth.Local {
+		t.Fatal("portable build must stay on loopback")
+	}
+}
+
+func TestAuthLocalSession(t *testing.T) {
+	f := newAuthFixture(t, auth.Local)
 	f.call("GET", "system/health", "", 200)
 	f.call("GET", "campaigns/public", "", 401, "X-TRPG-User-Id", "gm", "X-TRPG-Username", "gm")
 	f.call("POST", "auth/login", `{"username":"abc"}`, 403, "Origin", "https://other.example")
@@ -103,24 +154,11 @@ func TestAuthLocalSessionAndModeSwitch(t *testing.T) {
 	f.call("POST", "auth/logout", "", 409, "X-TRPG-Expected-User", "other")
 	f.call("GET", "backups/automatic", "", 200)
 	f.call("GET", "storage/all", "", 404)
-	f.call("PUT", "auth/mode", `{"mode":"shared"}`, 403)
 	f.call("PUT", "auth/password", `{"password":"正确密码"}`, 200)
-	rec := f.call("PUT", "auth/mode", `{"mode":"shared"}`, 200)
+	rec := f.call("GET", "auth/status", "", 200)
 	var state auth.Status
-	if err := json.Unmarshal(rec.Body.Bytes(), &state); err != nil || state.Mode != "local" || state.NextMode != "shared" || !state.CanManageMode || len(state.Profiles) != 1 || !state.Profiles[0].HasPassword {
-		t.Fatalf("mode: %s", rec.Body)
-	}
-	cfg := Config{}
-	if host, err := resolveMode(&cfg, f.db, "0.0.0.0"); err != nil || host != "0.0.0.0" || cfg.AuthMode != "shared" || cfg.ModeLocked {
-		t.Fatal("mode did not persist")
-	}
-	explicit := Config{AuthMode: auth.Local}
-	if host, err := resolveMode(&explicit, f.db, "0.0.0.0"); err != nil || host != "127.0.0.1" || !explicit.ModeLocked {
-		t.Fatal("environment or config must take precedence over a saved mode")
-	}
-	explicit = Config{AuthMode: auth.Shared}
-	if host, err := resolveMode(&explicit, f.db, "127.0.0.1"); err != nil || host != "127.0.0.1" || explicit.AuthMode != auth.Local || !explicit.ModeLocked {
-		t.Fatal("portable build must stay on loopback")
+	if err := json.Unmarshal(rec.Body.Bytes(), &state); err != nil || state.Mode != auth.Local || len(state.Profiles) != 1 || !state.Profiles[0].HasPassword {
+		t.Fatalf("local profile: %s", rec.Body)
 	}
 	old := f.cookie
 	f.call("POST", "auth/logout", "", 200)
@@ -165,7 +203,7 @@ func TestAuthAndroidKeepsOfflineOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.router = gin.New()
-	accounts := auth.Service{DB: f.db, Mode: auth.Local, ModeLocked: true, AndroidOffline: true}
+	accounts := auth.Service{DB: f.db, Mode: auth.Local, AndroidOffline: true}
 	f.router.Use(accounts.Middleware())
 	accounts.Register(f.router.Group("/api/auth"))
 	registerV2CampaignRoutes(f.router.Group("/api/v2/campaigns"), f.db, Config{}, nil)
@@ -174,7 +212,7 @@ func TestAuthAndroidKeepsOfflineOwner(t *testing.T) {
 	if !strings.Contains(list.Body.String(), "离线模组") {
 		t.Fatal("missing Android campaign")
 	}
-	f.call("PUT", "auth/mode", `{"mode":"shared"}`, 403)
+	f.call("POST", "auth/login", `{"username":"其他"}`, 400)
 	f.call("PUT", "auth/password", `{"password":"avoid-lockout"}`, 403)
 }
 
@@ -188,22 +226,19 @@ func TestAuthSharedMigrationAndAdminPermissions(t *testing.T) {
 	f.call("POST", "auth/import-legacy", `{"users":[{"username":"小明"}]}`, 403)
 	f.call("POST", "auth/import-legacy", `{"users":[{"username":"小明"}],"adminToken":"incorrect"}`, 403)
 	f.call("POST", "auth/register", `{"username":"小明","password":"newpass"}`, 409)
+	f.call("POST", "auth/login", `{"username":"小明"}`, 409)
 	f.call("POST", "auth/register", `{"username":"普通玩家","password":"newpass"}`, 200)
 	f.call("POST", "auth/register", `{"username":"普通玩家","password":"newpass"}`, 409)
 	f.call("POST", "auth/login", `{"username":"普通玩家","password":"newpass","adminToken":"incorrect"}`, 403)
 	f.call("GET", "backups/automatic", "", 403)
 	f.call("PUT", "backups/automatic/settings", `{}`, 403)
 	f.call("POST", "backups/automatic/run", "", 403)
-	f.call("PUT", "auth/mode", `{"mode":"local"}`, 403)
 	f.call("POST", "auth/import-legacy", `{"users":[{"username":"小明"}],"adminToken":"`+testAdminToken+`"}`, 200)
-	f.call("POST", "auth/login", `{"username":"小明","password":"newpass"}`, 403)
-	f.call("POST", "auth/login", `{"username":"小明","password":"newpass","adminToken":"`+testAdminToken+`"}`, 200)
+	f.call("POST", "auth/login", `{"username":"小明","adminToken":"`+testAdminToken+`"}`, 200)
 	f.call("GET", "backups/automatic", "", 200)
-	f.call("PUT", "auth/mode", `{"mode":"local"}`, 403)
 	admin := f.cookie
-	f.call("POST", "auth/login", `{"username":"小明","password":"newpass"}`, 200)
+	f.call("POST", "auth/login", `{"username":"小明"}`, 200)
 	f.call("GET", "backups/automatic", "", 403)
-	f.call("PUT", "auth/password", `{"password":""}`, 400)
 	f.call("PUT", "auth/password", `{"password":"changed"}`, 200)
 	f.cookie = admin
 	f.call("GET", "auth/me", "", 401)
@@ -220,9 +255,9 @@ func TestAuthSharedMigrationAndAdminPermissions(t *testing.T) {
 func TestAuthRateLimit(t *testing.T) {
 	f := newAuthFixture(t, auth.Shared)
 	for i := 0; i < 20; i++ {
-		f.call("POST", "auth/login", `{"username":"absent"}`, 401)
+		f.call("POST", "auth/login", `{"username":""}`, 400)
 	}
-	f.call("POST", "auth/login", `{"username":"absent"}`, 429)
+	f.call("POST", "auth/login", `{"username":""}`, 429)
 }
 
 func TestCampaignPasswordCompatibility(t *testing.T) {

@@ -39,6 +39,9 @@ func legacyPassword(password string) string {
 }
 
 func newPassword(c *gin.Context, password string) (string, bool) {
+	if password == "" {
+		return "", true
+	}
 	if len([]rune(password)) < 4 || len(password) > 72 {
 		fail(c, 400, "weak_password")
 		return "", false
@@ -77,28 +80,35 @@ func (s Service) signIn(c *gin.Context, register bool) {
 		fail(c, 500, "database_error")
 		return
 	}
-	if register {
-		if s.Mode != Shared {
-			fail(c, 403, "shared_mode_only")
-			return
-		}
-		if err == nil {
+	if register && s.Mode != Shared {
+		fail(c, 403, "shared_mode_only")
+		return
+	}
+	if err == nil {
+		if register {
 			fail(c, 409, "username_exists")
 			return
 		}
-		// The original browser may have been lost. Only a trusted operator can
-		// reclaim its existing membership by registering the old username.
-		id := legacyID(username)
-		var count int64
-		if err := s.DB.Model(&store.V2CampaignMember{}).Where("user_id = ?", id).Count(&count).Error; err != nil {
-			fail(c, 500, "database_error")
+		if !s.verify(c, &user, password) {
 			return
 		}
-		if count == 0 {
-			id = uuid.NewString()
-		} else if !admin && !isLocal(c) {
-			fail(c, 409, "legacy_conflict")
-			return
+	} else {
+		id := legacyID(username)
+		if s.AndroidOffline {
+			id, password = "android-local", ""
+		} else if s.Mode == Shared {
+			// Only a trusted operator may reclaim an unbound legacy membership.
+			var count int64
+			if err := s.DB.Model(&store.V2CampaignMember{}).Where("user_id = ?", id).Count(&count).Error; err != nil {
+				fail(c, 500, "database_error")
+				return
+			}
+			if count == 0 {
+				id = uuid.NewString()
+			} else if !admin && !isLocal(c) {
+				fail(c, 409, "legacy_conflict")
+				return
+			}
 		}
 		hash, ok := newPassword(c, password)
 		if !ok {
@@ -109,45 +119,21 @@ func (s Service) signIn(c *gin.Context, register bool) {
 			fail(c, 409, "username_exists")
 			return
 		}
-	} else if err != nil {
-		if s.Mode != Local {
-			fail(c, 401, "invalid_credentials")
-			return
-		}
-		id := legacyID(username)
-		if s.AndroidOffline {
-			id = "android-local"
-		}
-		user = store.V2User{ID: id, Username: username}
-		if err := s.DB.Create(&user).Error; err != nil {
-			fail(c, 409, "legacy_conflict")
-			return
-		}
-	} else if !s.verify(c, &user, password, admin || isLocal(c)) {
-		return
 	}
 	s.startSession(c, user, admin)
 }
 
-func (s Service) verify(c *gin.Context, user *store.V2User, password string, trusted bool) bool {
+func (s Service) verify(c *gin.Context, user *store.V2User, password string) bool {
 	stored := user.PasswordHash
 	var hash string
 	switch {
 	case stored == "":
-		if s.Mode == Local {
-			return true
-		}
-		if !trusted || password == "" {
-			fail(c, 403, "password_required")
-			return false
-		}
-		var ok bool
-		hash, ok = newPassword(c, password)
-		if !ok {
-			return false
-		}
+		return true
+	case password == "":
+		fail(c, 401, "password_required")
+		return false
 	case strings.HasPrefix(stored, "h_"):
-		if password == "" || !hmac.Equal([]byte(stored), []byte(legacyPassword(password))) {
+		if !hmac.Equal([]byte(stored), []byte(legacyPassword(password))) {
 			fail(c, 401, "invalid_credentials")
 			return false
 		}
@@ -195,14 +181,9 @@ func (s Service) password(c *gin.Context) {
 		fail(c, 400, "invalid_payload")
 		return
 	}
-	password := strings.TrimSpace(req.Password)
-	var hash string
-	if password != "" || s.Mode == Shared {
-		var ok bool
-		hash, ok = newPassword(c, password)
-		if !ok {
-			return
-		}
+	hash, ok := newPassword(c, strings.TrimSpace(req.Password))
+	if !ok {
+		return
 	}
 	id := c.GetString("authUserID")
 	token, _ := c.Cookie(sessionCookie)

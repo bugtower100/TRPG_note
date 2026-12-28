@@ -6,8 +6,8 @@ import type { TopicId } from './OfficialManual';
 
 const desktopUpdates = [
   { id: 'account', title: '旧档案与账号', summary: '首次升级请保留浏览器数据，在主机上用原浏览器打开原地址和端口，导入旧档案。', icon: UserRound },
-  { id: 'online', title: '桌面版联机设置', summary: '默认仅本机访问。联机前请在首页“账号”中设置密码、开启共享模式，彻底退出并重启程序。', icon: Users },
-  { id: 'cloud', title: '共享服务管理', summary: '远程导入旧档案、管理自动备份或整理共享图片时，请使用服务器管理密钥。', icon: Cloud },
+  { id: 'online', title: '默认支持联机', summary: '输入昵称，点击“进入系统”即可建档，密码可选。其他人也能用相同昵称进入免密账号，请只向可信网络开放。', icon: Users },
+  { id: 'cloud', title: '服务器管理', summary: '远程导入旧档案、管理自动备份或整理共享图片时，请使用服务器管理密钥。', icon: Cloud },
 ] as const;
 
 const updates = [
