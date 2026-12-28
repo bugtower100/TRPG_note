@@ -20,178 +20,159 @@ on:
         default: "false"
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  build-packages:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            platform: windows
-            goos: windows
-            goarch: amd64
-            artifact_name: release-windows-amd64
-            package_name: TRPG模组笔记-windows-amd64.zip
-          - os: windows-latest
-            platform: windows
-            goos: windows
-            goarch: arm64
-            artifact_name: release-windows-arm64
-            package_name: TRPG模组笔记-windows-arm64.zip
-          - os: ubuntu-latest
-            platform: linux
-            goos: linux
-            goarch: amd64
-            artifact_name: release-linux-amd64
-            package_name: TRPG模组笔记-linux-amd64.tar.gz
-          - os: ubuntu-latest
-            platform: linux
-            goos: linux
-            goarch: arm64
-            artifact_name: release-linux-arm64
-            package_name: TRPG模组笔记-linux-arm64.tar.gz
-          - os: macos-latest
-            platform: macos
-            goos: darwin
-            goarch: arm64
-            artifact_name: release-macos-arm64
-            package_name: TRPG模组笔记-macos-arm64.zip
-    runs-on: ${{ matrix.os }}
-
+  build-web:
+    name: Desktop frontend
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Resolve app version
+      - name: Resolve release version
         id: version
-        shell: bash
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
-          raw="$(tr -d '\r\n' < version.txt)"
-          raw="${raw#v}"
-          echo "app_version=${raw}" >> "${GITHUB_OUTPUT}"
-          echo "release_tag=v${raw}" >> "${GITHUB_OUTPUT}"
-          echo "package_name=TRPG模组笔记-${raw}-${{ matrix.platform }}-${{ matrix.goarch }}${{ matrix.platform == 'windows' && '.zip' || matrix.platform == 'macos' && '.zip' || '.tar.gz' }}" >> "${GITHUB_OUTPUT}"
-          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
-            echo "effective_tag=${GITHUB_REF_NAME}" >> "${GITHUB_OUTPUT}"
-          elif [[ -n "${{ inputs.release_tag }}" ]]; then
-            echo "effective_tag=${{ inputs.release_tag }}" >> "${GITHUB_OUTPUT}"
-          else
-            echo "effective_tag=v${raw}" >> "${GITHUB_OUTPUT}"
+          version="$(tr -d '\r\n' < version.txt)"
+          version="${version#v}"
+          tag="${RELEASE_TAG:-v$version}"
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            tag="$GITHUB_REF_NAME"
+          elif [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+            echo "release_tag 必须是 vX.Y 或 vX.Y.Z 格式" >&2
+            exit 1
           fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
-      - name: Setup Node
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-web
+          path: server/resource/
+          if-no-files-found: error
 
-      - name: Setup Go
-        uses: actions/setup-go@v5
+  build-windows:
+    name: Windows (${{ matrix.arch }})
+    needs: build-web
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
         with:
           go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-web
+          path: server/resource
 
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build frontend
-        run: npm run build
-
-      - name: Build Windows EXE
-        if: ${{ matrix.platform == 'windows' }}
+      - name: Compile Windows binaries
         working-directory: server
+        shell: bash
         env:
-          GOOS: ${{ matrix.goos }}
-          GOARCH: ${{ matrix.goarch }}
+          GOARCH: ${{ matrix.arch }}
+          APP_VERSION: ${{ needs.build-web.outputs.tag }}
         run: |
-          go build -ldflags "-X main.buildAppVersion=${{ steps.version.outputs.effective_tag }}" -o release/TRPG模组笔记.exe
+          test -s resource/index.html
+          go build -ldflags "-X main.buildAppVersion=$APP_VERSION" -o release/TRPG模组笔记.exe .
           go build -o release/数据库检查工具.exe ./cmd/database-doctor
 
-      - name: Create Windows ZIP
-        if: ${{ matrix.platform == 'windows' }}
-        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows-${{ matrix.arch }}
+          path: server/release/*.exe
+          if-no-files-found: error
+
+  build-linux:
+    name: Linux (${{ matrix.arch }})
+    needs: build-web
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-web
+          path: server/resource
+
+      - name: Compile Linux binaries
+        working-directory: server
+        shell: bash
+        env:
+          GOARCH: ${{ matrix.arch }}
+          APP_VERSION: ${{ needs.build-web.outputs.tag }}
         run: |
-          $staging = "server/release/package"
-          if (Test-Path $staging) {
-            Remove-Item -Path $staging -Recurse -Force
-          }
-          New-Item -Path $staging -ItemType Directory | Out-Null
+          test -s resource/index.html
+          go build -ldflags "-X main.buildAppVersion=$APP_VERSION" -o release/trpg-note .
 
-          Copy-Item -Path "server/release/TRPG模组笔记.exe" -Destination "$staging/TRPG模组笔记.exe" -Force
-          Copy-Item -Path "server/release/数据库检查工具.exe" -Destination "$staging/数据库检查工具.exe" -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-linux-${{ matrix.arch }}
+          path: server/release/trpg-note
+          if-no-files-found: error
 
-          if (Test-Path "server/release/data") {
-            Copy-Item -Path "server/release/data" -Destination "$staging/data" -Recurse -Force
-          } else {
-            New-Item -Path "$staging/data" -ItemType Directory | Out-Null
-          }
+  build-macos:
+    name: macOS (arm64)
+    needs: build-web
+    # A re-run requests the other Apple Silicon image if the first runner was unavailable.
+    runs-on: ${{ github.run_attempt == '1' && 'macos-15' || 'macos-26' }}
+    env:
+      APP_VERSION: ${{ needs.build-web.outputs.tag }}
+      PACKAGE: TRPG模组笔记-${{ needs.build-web.outputs.version }}-macos-arm64.zip
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-web
+          path: server/resource
 
-          Compress-Archive `
-            -Path "$staging/*" `
-            -DestinationPath "${{ steps.version.outputs.package_name }}" `
-            -Force
-
-      - name: Build Linux binary
-        if: ${{ matrix.platform == 'linux' }}
+      - name: Compile macOS app
         working-directory: server
         env:
-          GOOS: ${{ matrix.goos }}
-          GOARCH: ${{ matrix.goarch }}
-        run: go build -ldflags "-X main.buildAppVersion=${{ steps.version.outputs.effective_tag }}" -o release/trpg-note
-
-      - name: Build macOS app binary
-        if: ${{ matrix.platform == 'macos' }}
-        working-directory: server
-        env:
-          GOOS: ${{ matrix.goos }}
-          GOARCH: ${{ matrix.goarch }}
+          GOARCH: arm64
           CGO_ENABLED: 1
-        run: go build -ldflags "-X main.buildAppVersion=${{ steps.version.outputs.effective_tag }}" -o release/trpg-note
-
-      - name: Create Linux tar.gz
-        if: ${{ matrix.platform == 'linux' }}
-        shell: bash
         run: |
-          staging="server/release/package"
-          rm -rf "$staging"
-          mkdir -p "$staging"
+          test -s resource/index.html
+          go build -ldflags "-X main.buildAppVersion=$APP_VERSION" -o release/trpg-note .
 
-          cp "server/release/trpg-note" "$staging/trpg-note"
-          chmod +x "$staging/trpg-note"
-
-          if [ -d "server/release/data" ]; then
-            cp -R "server/release/data" "$staging/data"
-          else
-            mkdir -p "$staging/data"
-          fi
-
-          tar -C "$staging" -czf "${{ steps.version.outputs.package_name }}" .
-
-      - name: Create macOS app package
-        if: ${{ matrix.platform == 'macos' }}
-        shell: bash
-        env:
-          APP_VERSION: ${{ steps.version.outputs.effective_tag }}
+      - name: Package and verify native macOS bundle
         run: |
-          bash ./scripts/package-macos-app.sh "server/release/trpg-note" "${{ steps.version.outputs.package_name }}"
-
-      - name: Verify macOS app bundle structure
-        if: ${{ matrix.platform == 'macos' }}
-        shell: bash
-        run: |
+          bash ./scripts/package-macos-app.sh "server/release/trpg-note" "$PACKAGE"
           APP_PATH="server/release/TRPG模组笔记.app"
-          test -d "$APP_PATH"
-          test -f "$APP_PATH/Contents/Info.plist"
           test -x "$APP_PATH/Contents/MacOS/trpg-note"
           test -x "$APP_PATH/Contents/MacOS/trpg-note-launcher"
           plutil -lint "$APP_PATH/Contents/Info.plist"
 
-      - name: Upload package artifact
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact_name }}
-          path: ${{ steps.version.outputs.package_name }}
+          name: release-macos-arm64
+          path: ${{ env.PACKAGE }}
+          compression-level: 0
           if-no-files-found: error
 
   build-android:
@@ -205,62 +186,67 @@ jobs:
       TRPG_ANDROID_PASSWORD: ${{ secrets.TRPG_ANDROID_PASSWORD }}
 
   publish-release:
-    needs: [build-packages, build-android]
+    name: Package and publish
+    needs: [build-web, build-windows, build-linux, build-macos, build-android]
     runs-on: ubuntu-latest
-
+    permissions:
+      contents: write
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Resolve release meta
-        id: version
-        shell: bash
-        run: |
-          raw="$(tr -d '\r\n' < version.txt)"
-          raw="${raw#v}"
-          file_tag="v${raw}"
-          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
-            tag="${GITHUB_REF_NAME}"
-          elif [[ -n "${{ inputs.release_tag }}" ]]; then
-            tag="${{ inputs.release_tag }}"
-          else
-            tag="${file_tag}"
-          fi
-          if [[ -n "${{ inputs.release_name }}" ]]; then
-            name="${{ inputs.release_name }}"
-          else
-            name="${tag}"
-          fi
-          echo "app_version=${raw}" >> "${GITHUB_OUTPUT}"
-          echo "tag=${tag}" >> "${GITHUB_OUTPUT}"
-          echo "name=${name}" >> "${GITHUB_OUTPUT}"
-
-      - name: Download package artifacts
+      - name: Download platform artifacts
         uses: actions/download-artifact@v4
         with:
           pattern: release-*
-          merge-multiple: true
+          path: artifacts
 
-      - name: Validate release tag
-        if: ${{ github.event_name == 'workflow_dispatch' }}
-        shell: bash
+      - name: Assemble and verify release packages
+        shell: python
+        env:
+          VERSION: ${{ needs.build-web.outputs.version }}
+          APK_NAME: ${{ needs.build-android.outputs.apk_name }}
         run: |
-          if [[ ! "${{ steps.version.outputs.tag }}" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
-            echo "release_tag 必须是 vX.Y 或 vX.Y.Z 格式，例如 v1.2 或 v1.2.0" >&2
-            exit 1
-          fi
+          import os
+          import shutil
+          import tarfile
+          import zipfile
+          from pathlib import Path
+
+          artifacts = Path("artifacts")
+          output = Path("packages")
+          output.mkdir()
+          prefix = "TRPG模组笔记-" + os.environ["VERSION"]
+
+          for arch in ("amd64", "arm64"):
+              windows = artifacts / f"release-windows-{arch}"
+              with zipfile.ZipFile(output / f"{prefix}-windows-{arch}.zip", "w", zipfile.ZIP_DEFLATED) as archive:
+                  for name in ("TRPG模组笔记.exe", "数据库检查工具.exe"):
+                      archive.write(windows / name, name)
+                  archive.mkdir("data/")
+
+              linux = artifacts / f"release-linux-{arch}"
+              (linux / "trpg-note").chmod(0o755)
+              (linux / "data").mkdir()
+              with tarfile.open(output / f"{prefix}-linux-{arch}.tar.gz", "w:gz", compresslevel=6) as archive:
+                  archive.add(linux / "trpg-note", "trpg-note")
+                  archive.add(linux / "data", "data")
+
+          mac = artifacts / "release-macos-arm64" / f"{prefix}-macos-arm64.zip"
+          if not zipfile.is_zipfile(mac):
+              raise SystemExit("Invalid macOS package")
+          shutil.copy2(mac, output)
+          if apk := os.environ["APK_NAME"]:
+              shutil.copy2(artifacts / "release-android-arm64" / apk, output)
 
       - name: Publish Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.version.outputs.tag }}
+          tag_name: ${{ needs.build-web.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          name: ${{ steps.version.outputs.name }}
+          name: ${{ inputs.release_name || needs.build-web.outputs.tag }}
           prerelease: ${{ startsWith(github.ref, 'refs/tags/') && false || (inputs.prerelease == 'true') }}
           draft: false
           make_latest: true
           body: |
-            ## ${{ steps.version.outputs.name }} 更新内容
+            ## ${{ inputs.release_name || needs.build-web.outputs.tag }} 更新内容
             > **升级提醒**　请先退出程序并备份整个 `data` 目录。本版恢复默认联机，未设置密码的账号可用相同昵称直接登录，请只向可信网络开放。
 
             - fix: 移除 1.7.6 新增的“共享模式”开关，恢复桌面版和服务端默认联机，修复放行端口后其他设备仍无法连接的问题。
@@ -270,13 +256,7 @@ jobs:
 
             ${{ needs.build-android.outputs.apk_name && '本次提供桌面安装包和 Android 单机版 APK。' || '本次仅提供桌面安装包。' }}
 
-          files: |
-            TRPG模组笔记-${{ steps.version.outputs.app_version }}-windows-amd64.zip
-            TRPG模组笔记-${{ steps.version.outputs.app_version }}-windows-arm64.zip
-            TRPG模组笔记-${{ steps.version.outputs.app_version }}-linux-amd64.tar.gz
-            TRPG模组笔记-${{ steps.version.outputs.app_version }}-linux-arm64.tar.gz
-            TRPG模组笔记-${{ steps.version.outputs.app_version }}-macos-arm64.zip
-            ${{ needs.build-android.outputs.apk_name }}
+          files: packages/*
           fail_on_unmatched_files: true
           generate_release_notes: true
         env:
